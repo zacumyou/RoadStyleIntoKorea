@@ -4,8 +4,8 @@ using Unity.Entities;
 using Unity.Mathematics;
 namespace RoadStyleIntoKorea { public partial class StyleSystem {
  internal int SpeedBrush,TextBrush;internal bool SignSearchFocused;internal string SignHover="";
- internal void CycleRoadSign(int kind){int count=kind==5?13:RoadSignPolicy.Text.Length;int v=kind==5?SpeedBrush:TextBrush;v=v/count*count+(v%count+1)%count;if(kind==5)SpeedBrush=v;else TextBrush=v;}
- internal void SelectRoadSign(int kind,int value){if(kind==5)SpeedBrush=math.clamp(value,0,38);else if(kind==6)TextBrush=math.clamp(value,0,32);}
+ internal void CycleRoadSign(int kind){if(kind==5)SpeedBrush=SpeedBrush/13*13+(SpeedBrush%13+1)%13;else TextBrush=RoadSignPolicy.NextText(TextBrush);}
+ internal void SelectRoadSign(int kind,int value){if(kind==5)SpeedBrush=math.clamp(value,0,38);else if(kind==6)TextBrush=math.clamp(value,0,RoadSignPolicy.TextValueCount-1);}
  int RoadKmh(Entity road){var ps=World.GetExistingSystemManaged<PrefabSystem>();return ps!=null&&ps.TryGetPrefab<RoadPrefab>(Prefab(road),out var p)&&p!=null?RoadSignPolicy.Kmh(p.m_SpeedLimit):0;}
  string RoadSignAsset(Entity road,ManualDecalChoice c)=>RoadSignPolicy.Asset(c.Kind,c.Symbol,c.Width,c.Kind==5?RoadKmh(road):0);
  bool RoadSignReady(string name){var e=assets.Get(name);return e!=Entity.Null&&EntityManager.HasComponent<ObjectData>(e);}

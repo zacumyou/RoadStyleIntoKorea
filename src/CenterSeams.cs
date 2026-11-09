@@ -1,5 +1,17 @@
-﻿using System.Collections.Generic;using Colossal.Mathematics;using Game.Net;using Unity.Entities;using Unity.Mathematics;
+using System.Collections.Generic;using Colossal.Mathematics;using Game.Net;using Unity.Entities;using Unity.Mathematics;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
+static string SeamCurveText(Bezier4x3 c)=>$"a={c.a} b={c.b} c={c.c} d={c.d}";
+void TraceCenterSeam(bool inspect,string text){
+ if(inspect)captureText?.AppendLine("CENTER_SEAM "+text);
+ else TestTrace.Event("CENTER_SEAM",text);
+}
+void TraceCenterSections(Entity node,Entity lane,List<Bezier4x3> sections,bool inspect){
+ if(!inspect&&!TestTrace.Active)return;
+ for(int i=0;i<sections.Count;i++){
+  var c=sections[i];var chord=c.d-c.a;
+  TraceCenterSeam(inspect,$"section node={node} lane={lane} part={i}/{sections.Count} {SeamCurveText(c)} chordLength={math.length(chord)} forwardStart={math.dot(math.normalizesafe(chord),Geometry.Tangent(c,0))} forwardEnd={math.dot(math.normalizesafe(chord),Geometry.Tangent(c,1))}");
+ }
+}
 int CenterSeamChoice(Entity road,float3 point){
 if(!EntityManager.HasComponent<CenterChoice>(road))return 0;var choice=EntityManager.GetComponentData<CenterChoice>(road);if(!CenterDivided(road))return HasOpposingTraffic(road)?choice.Left:0;
 float best=float.MaxValue;int code=0;foreach(var path in CenterPaths(road,Lanes(road),EdgeStyle.YellowDouble)){
@@ -9,6 +21,7 @@ return code;
 float CenterSeamDistance(Entity road,float3 point){float best=float.MaxValue;foreach(var path in CenterPaths(road,Lanes(road),EdgeStyle.YellowDouble)){best=math.min(best,math.min(math.distancesq(point,path.Curve.a),math.distancesq(point,path.Curve.d)));}return best;}
 void JoinCenterSeam(Entity node,Record record,List<Entity> roads,bool inspect){
 var native=new List<Entity>();foreach(var lane in Lanes(node))if(EntityManager.HasComponent<Game.Net.SecondaryLane>(lane)&&!EntityManager.HasComponent<CarLane>(lane)&&UTurnPolicy.CenterLine(assets.Name(Prefab(lane))))native.Add(lane);
+TraceCenterSeam(inspect,$"context node={node} roads={roads[0]},{roads[1]} nativeCount={native.Count}");
 if(native.Count==0){JoinMissingCenterSeam(node,record,roads,inspect);return;}
 var endpoints=new[]{CenterEndpoints(roads[0],node),CenterEndpoints(roads[1],node)};
 var painted=new List<Bezier4x3>();
@@ -21,13 +34,15 @@ List<Bezier4x3> sections=null;
 var styles=new[]{(EdgeStyle)(a-1),(EdgeStyle)(b-1)};bool valid=true;foreach(var style in styles)if(style!=EdgeStyle.None){var asset=assets.Get(CenterLinePolicy.Asset((int)style));if(asset==Entity.Null||!EntityManager.HasComponent<Game.Prefabs.NetLaneGeometryData>(asset))valid=false;}if(!valid)continue;
 {
  var from=ClosestCenterEndpoint(endpoints[first],curve.a);var to=ClosestCenterEndpoint(endpoints[1-first],curve.d);
- if(from==null||to==null)continue;
+ if(from==null||to==null){TraceCenterSeam(inspect,$"missing-anchor node={node} lane={lane}");continue;}
+ TraceCenterSeam(inspect,$"selected node={node} lane={lane} firstRoad={roads[first]} secondRoad={roads[1-first]} from={from.Point} into={from.Into} to={to.Point} away={-to.Into} source={SeamCurveText(source)}");
  if(math.distance(from.Point,to.Point)<.05f){if(!inspect)Hide(lane,record);continue;}
  if(EdgeJoinPolicy.NativeOffset(source,from.Point,from.Into,to.Point,-to.Into,out var core,out _))
   sections=EdgeJoinPolicy.NativeParts(core,from.Point,from.Into,to.Point,-to.Into);
  else if(EdgeJoinPolicy.TryCurve(from.Point,from.Into,to.Point,-to.Into,out var adjusted))sections=new List<Bezier4x3>{adjusted};
  else continue;
 }
+TraceCenterSections(node,lane,sections,inspect);
 PaintCenterChain(node,record,sections,styles[0],styles[1],inspect);
 painted.Add(source);if(!inspect)Hide(lane,record);
 }
@@ -60,7 +75,13 @@ static CenterEndpoint ClosestCenterEndpoint(List<CenterEndpoint> endpoints,float
 List<CenterEndpoint> CenterEndpoints(Entity road,Entity node){
  var result=new List<CenterEndpoint>();var position=EntityManager.GetComponentData<Node>(node).m_Position;
  var lanes=Lanes(road);
- foreach(var path in StyledCenterPaths(road,lanes)){
+ // A native center line can be split into multiple curves at the edge midpoint.
+ // Collect one node-facing anchor per connected chain, not one per fragment.
+ var paths=StyledCenterPaths(road,lanes);
+ var groups=CenterPathGroups(paths);
+ foreach(var group in groups){
+  CenterEndpoint chainBest=null;float chainDistance=float.MaxValue;
+  foreach(int index in group){var path=paths[index];
   var style=path.Code>1?(EdgeStyle)(path.Code-1):EdgeStyle.YellowSolid;
   CenterEndpoint best=null;float distance=float.MaxValue;
   foreach(var curve in CenterVisible(road,path,style,lanes)){
@@ -68,19 +89,59 @@ List<CenterEndpoint> CenterEndpoints(Entity road,Entity node){
    float d=math.distancesq(point,position);if(d>=distance)continue;distance=d;
    best=new CenterEndpoint{Point=point,Into=Geometry.Tangent(curve,end?1:0)*(end?1:-1),Code=path.Code};
   }
-  if(best!=null&&!result.Exists(e=>math.distance(e.Point,best.Point)<.02f))result.Add(best);
+  // A pedestrian seam still has a native center connection when the adjacent
+  // short segment is entirely clipped by its crossing. The chain is masked below.
+  if(best==null&&PedestrianRoadSeam(node)){
+   var curve=path.Curve;bool end=math.distancesq(curve.d,position)<math.distancesq(curve.a,position);
+   best=new CenterEndpoint{Point=end?curve.d:curve.a,Into=Geometry.Tangent(curve,end?1:0)*(end?1:-1),Code=path.Code};
+  }
+  if(best!=null){float d=math.distancesq(best.Point,position);if(d<chainDistance){chainDistance=d;chainBest=best;}}
+  }
+  if(chainBest!=null&&!result.Exists(e=>math.distance(e.Point,chainBest.Point)<.02f))result.Add(chainBest);
  }
  return result;
+}
+static List<List<int>> CenterPathGroups(List<CenterPath> paths){
+ var groups=new List<List<int>>();var visited=new bool[paths.Count];
+ for(int seed=0;seed<paths.Count;seed++){
+  if(visited[seed])continue;var group=new List<int>{seed};visited[seed]=true;
+  for(int at=0;at<group.Count;at++)for(int next=0;next<paths.Count;next++){
+   if(visited[next])continue;
+   var a=paths[group[at]].Curve;var b=paths[next].Curve;
+   bool joined=false;
+   for(int x=0;x<2&&!joined;x++)for(int y=0;y<2&&!joined;y++){
+    var p=x==0?a.a:a.d;var q=y==0?b.a:b.d;
+    // Close endpoints with a continuous tangent form one chain. Separate
+    // median sides and branches remain independent even near a taper.
+    joined=math.distancesq(p,q)<.0025f&&math.abs(math.dot(
+     math.normalizesafe(Geometry.Tangent(a,x)),math.normalizesafe(Geometry.Tangent(b,y))))>.95f;
+   }
+   if(joined){visited[next]=true;group.Add(next);}
+  }
+  groups.Add(group);
+ }
+ return groups;
 }
 void JoinMissingCenterSeam(Entity node,Record record,List<Entity> roads,bool inspect){
  if(!EntityManager.HasComponent<CenterChoice>(roads[0])&&!EntityManager.HasComponent<CenterChoice>(roads[1]))return;
  var first=CenterEndpoints(roads[0],node);var second=CenterEndpoints(roads[1],node);var firstRoad=roads[0];var secondRoad=roads[1];
  // Both branches of a terminating median must reach the single undivided center.
  if(first.Count<second.Count){var swap=first;first=second;second=swap;firstRoad=roads[1];secondRoad=roads[0];}
+ // Compare lateral order in a common travel direction, not world distance.
+ // On the outgoing road Into points back towards this node, so reverse it.
+ bool orderedPair=first.Count==2&&second.Count==2;
+ if(orderedPair){
+  var leftA=Geometry.Left(math.normalizesafe(first[0].Into+first[1].Into));
+  var leftB=Geometry.Left(math.normalizesafe(-second[0].Into-second[1].Into));
+  first.Sort((a,b)=>math.dot(a.Point-b.Point,leftA).CompareTo(0f));
+  second.Sort((a,b)=>math.dot(a.Point-b.Point,leftB).CompareTo(0f));
+  TraceCenterSeam(inspect,$"pairing node={node} mode=lateral-order firstRoad={firstRoad} secondRoad={secondRoad} leftA={leftA} leftB={leftB}");
+ }
  var used=new HashSet<CenterEndpoint>();
  foreach(var a in first){
   CenterEndpoint best=null;Bezier4x3 seam=default;float distance=float.MaxValue;
   foreach(var b in second){
+   if(orderedPair&&second.IndexOf(b)!=first.IndexOf(a))continue;
    if(second.Count>1&&used.Contains(b))continue;
    // Two-road corners may turn sharply; the fitted curve still passes road/sidewalk masks.
    if(math.distancesq(a.Point,b.Point)>=distance)continue;
@@ -90,6 +151,8 @@ void JoinMissingCenterSeam(Entity node,Record record,List<Entity> roads,bool ins
   if(best==null)continue;used.Add(best);int x=a.Code,y=best.Code;if(x==0&&y==0)continue;
   int ca=MarkingPolicy.InheritCenter(x,y),cb=MarkingPolicy.InheritCenter(y,x);
   var chain=EdgeJoinPolicy.NativeParts(seam,a.Point,a.Into,best.Point,-best.Into);
+  TraceCenterSeam(inspect,$"fallback node={node} firstRoad={firstRoad} secondRoad={secondRoad} from={a.Point} into={a.Into} to={best.Point} away={-best.Into}");
+  TraceCenterSections(node,Entity.Null,chain,inspect);
   PaintCenterChain(node,record,chain,(EdgeStyle)(ca-1),(EdgeStyle)(cb-1),inspect);
  }
 }

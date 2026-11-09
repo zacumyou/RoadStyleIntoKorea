@@ -47,10 +47,12 @@ namespace RoadStyleIntoKorea {
   internal void AdjustCrossingDistance(Entity node,int delta){
    if(!S.Enabled||!S.Crosswalks||!SafeNode(node))return;
    PrioritizeUserEdit();
+   int before=CrossingDistanceValue(node);
    int value=crossingDistanceEdits.Adjust(node,AppliedCrossingDistanceValue(node),delta,UnityEngine.Time.realtimeSinceStartup);
+   if(value!=before)PlayStyleSound(StyleSound.Point);
   }
   bool TickCrossingDistanceEdits(){
-   if(crossingDistanceEdits.Count==0||approachWork!=null||restoreRequested)return false;
+   if(crossingDistanceEdits.Count==0||restoreRequested)return false;
    if(!crossingDistanceEdits.Take(UnityEngine.Time.realtimeSinceStartup,out var node,out int value,out int clicks))return false;
    if(!SafeNode(node))return false;
    int old=AppliedCrossingDistanceValue(node);if(value==old)return false;
@@ -66,7 +68,7 @@ namespace RoadStyleIntoKorea {
    EnqueueCrossOnly(node);EnqueueCenterOnly(node);crossingDistancePriority.Add(node);
    foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true)){
     var road=link.m_Edge;if(!IsRoad(road))continue;
-    EnqueueCrossOnly(road);RefreshCrosswalkApproach(road);crossingDistancePriority.Add(road);
+    EnqueueCrossOnly(road);RefreshCrosswalkApproach(road,node);crossingDistancePriority.Add(road);
    }
    queue.Promote(crossingDistancePriority);
    return true;

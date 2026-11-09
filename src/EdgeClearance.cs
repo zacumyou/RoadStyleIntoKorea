@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Game.Net;
 using Game.Prefabs;
@@ -96,8 +96,8 @@ namespace RoadStyleIntoKorea
             internal Bezier4x3 Left,Right;internal Geometry.Arc Center;
             internal bool HasLeftCurb,HasRightCurb;
             RoadSurfaceFootprint surface;
-            internal bool ContainsPaint(float3 point,float half)
-            {if(surface==null)surface=new RoadSurfaceFootprint(Left,Right);return surface.ContainsPaint(point,half);}
+            internal RoadSurfaceFootprint Surface=>surface??(surface=RoadSurfaceFootprint.Shared(Left,Right));
+            internal bool ContainsPaint(float3 point,float half)=>Surface.ContainsPaint(point,half);
         }
         void AddRoadRibbon(List<RoadRibbon> result,Entity cp,Segment segment,float origin,float width)
         {
@@ -130,7 +130,7 @@ namespace RoadStyleIntoKorea
         readonly Dictionary<Entity,SidewalkFootprint> sidewalkFrameCache=new Dictionary<Entity,SidewalkFootprint>();
         List<RoadRibbon> EdgeRoadRibbons(Entity owner){if(roadRibbonFrameCache.Count>=128)roadRibbonFrameCache.Clear();if(!roadRibbonFrameCache.TryGetValue(owner,out var value))roadRibbonFrameCache[owner]=value=BuildRoadRibbons(owner);return value;}
         List<RoadRibbon> BuildRoadRibbons(Entity owner)
-        {
+        {using(TestTrace.Measure("Analysis.BuildRoadRibbons")){
             var result=new List<RoadRibbon>();
             if(EntityManager.HasComponent<Edge>(owner))
             {
@@ -156,7 +156,7 @@ namespace RoadStyleIntoKorea
                     AddRoadRibbon(result,cp,g.m_Right,data.m_MiddleOffset,data.m_Width/2-data.m_MiddleOffset);
                 }
             return result;
-        }
+        }}
         float EdgePaintHalfWidth(EdgeStyle style)
         {
             // The 1.2m NetLane projection box includes transparent pixels.
@@ -185,7 +185,7 @@ namespace RoadStyleIntoKorea
         }
         SidewalkFootprint EdgeSidewalks(Entity owner){if(sidewalkFrameCache.Count>=128)sidewalkFrameCache.Clear();if(!sidewalkFrameCache.TryGetValue(owner,out var value))sidewalkFrameCache[owner]=value=BuildEdgeSidewalks(owner);return value;}
         SidewalkFootprint BuildEdgeSidewalks(Entity owner)
-        {
+        {using(TestTrace.Measure("Analysis.BuildSidewalks")){
             var result=new SidewalkFootprint();var roads=new HashSet<Entity>();var nodes=new HashSet<Entity>();
             if(IsRoad(owner)){roads.Add(owner);var ends=EntityManager.GetComponentData<Edge>(owner);nodes.Add(ends.m_Start);nodes.Add(ends.m_End);}
             else nodes.Add(owner);
@@ -214,12 +214,30 @@ namespace RoadStyleIntoKorea
                 }
             }
             return result;
-        }
+        }}
         IEnumerable<Bezier4x3> RoadOnlyEdge(Entity owner,EdgeStyle style,Bezier4x3 curve,List<RoadRibbon> ribbons=null,SidewalkFootprint sidewalks=null,float? paintHalf=null,bool unionSurface=false)
+        {using(TestTrace.Measure("Analysis.RoadOnlyEdge")){
+            if(ribbons==null)ribbons=EdgeRoadRibbons(owner);if(sidewalks==null)sidewalks=EdgeSidewalks(owner);
+            float half=paintHalf??EdgePaintHalfWidth(style);string key=null;
+            if(Mod.CurveResults!=null){using(TestTrace.Measure("Analysis.ClipResultKey"))using(var stream=new System.IO.MemoryStream())using(var writer=new System.IO.BinaryWriter(stream)){
+                writer.Write("RSIK-road-only-313-v1");CurveResultData.Write(writer,curve);writer.Write(half);writer.Write(unionSurface);
+                writer.Write(ribbons.Count);foreach(var ribbon in ribbons){CurveResultData.Write(writer,ribbon.Left);CurveResultData.Write(writer,ribbon.Right);}
+                writer.Write(sidewalks.ResultFingerprint);writer.Flush();key=PavingResultCache.Hash(stream.ToArray());
+            }
+            if(Mod.CurveResults.TryRaw(key,out var bytes,out bool disk)){
+                TestTrace.Count(disk?"analysis.clipDiskHit":"analysis.clipMemoryHit");return CurveResultData.Decode(bytes);
+            }TestTrace.Count("analysis.clipMiss");}
+            long hits=RoadSurfaceFootprint.CacheHits,misses=RoadSurfaceFootprint.CacheMisses;
+            var result=new List<Bezier4x3>(RoadOnlyEdgeCore(owner,style,curve,ribbons,sidewalks,half,unionSurface));
+            if(key!=null)Mod.CurveResults.PutRaw(key,CurveResultData.Encode(result));
+            TestTrace.Count("analysis.surfaceHit",RoadSurfaceFootprint.CacheHits-hits);TestTrace.Count("analysis.surfaceMiss",RoadSurfaceFootprint.CacheMisses-misses);
+            return result;
+        }}
+        IEnumerable<Bezier4x3> RoadOnlyEdgeCore(Entity owner,EdgeStyle style,Bezier4x3 curve,List<RoadRibbon> ribbons,SidewalkFootprint sidewalks,float? paintHalf,bool unionSurface)
         {
             if(ribbons==null)ribbons=EdgeRoadRibbons(owner);if(sidewalks==null)sidewalks=EdgeSidewalks(owner);float half=paintHalf??EdgePaintHalfWidth(style);
             var surfaces=new List<RoadSurfaceFootprint>();Geometry.Arc unionArc=null;
-            if(unionSurface){foreach(var ribbon in ribbons)surfaces.Add(new RoadSurfaceFootprint(ribbon.Left,ribbon.Right));unionArc=new Geometry.Arc(curve);}
+            if(unionSurface){foreach(var ribbon in ribbons)surfaces.Add(ribbon.Surface);unionArc=new Geometry.Arc(curve);}
             // Keep intact cubics and cut unsafe runs. Do not turn a curved
             // correction into hundreds of .125 m paint entities.
             foreach(var part in Geometry.ClearSlices(curve,p=>

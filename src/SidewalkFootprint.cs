@@ -9,6 +9,20 @@ namespace RoadStyleIntoKorea
         internal readonly List<Bezier4x3> Boundaries=new List<Bezier4x3>();
         const float CellSize=4;
         readonly Dictionary<long,List<Triangle>> cells=new Dictionary<long,List<Triangle>>();
+        string resultFingerprint;
+        internal ulong HeightRevision {get;private set;}
+        internal string ResultFingerprint {
+            get {
+                if(resultFingerprint!=null)return resultFingerprint;
+                using(var stream=new System.IO.MemoryStream())using(var writer=new System.IO.BinaryWriter(stream)){
+                    var keys=new List<long>(cells.Keys);keys.Sort();writer.Write(keys.Count);
+                    foreach(long key in keys){writer.Write(key);var bucket=cells[key];writer.Write(bucket.Count);foreach(var t in bucket){
+                        writer.Write(t.A.x);writer.Write(t.A.y);writer.Write(t.A.z);writer.Write(t.B.x);writer.Write(t.B.y);writer.Write(t.B.z);writer.Write(t.C.x);writer.Write(t.C.y);writer.Write(t.C.z);
+                    }}
+                    writer.Flush();return resultFingerprint=PavingResultCache.Hash(stream.ToArray());
+                }
+            }
+        }
         static long Key(int x,int z)=>((long)x<<32)|(uint)z;
         internal void Add(Bezier4x3 a,Bezier4x3 b)
         {
@@ -33,6 +47,7 @@ namespace RoadStyleIntoKorea
         }
         internal void Add(List<float3> points,List<int> indices)
         {
+            resultFingerprint=null;HeightRevision++;
             for(int i=0;i<indices.Count;i+=3)
             {
                 var x=points[indices[i]];var y=points[indices[i+1]];var z=points[indices[i+2]];
@@ -46,6 +61,21 @@ namespace RoadStyleIntoKorea
                     bucket.Add(triangle);
                 }
             }
+        }
+        // Copy value-type triangles into independent buckets; cached masks are never mutated.
+        internal long EstimatedBytes { get { long n=Boundaries.Count*48L+cells.Count*64L;foreach(var b in cells.Values)n+=b.Count*96L;return n; } }
+        internal void AppendCopy(SidewalkFootprint source){
+            resultFingerprint=null;HeightRevision++;
+            foreach(var pair in source.cells){
+                if(!cells.TryGetValue(pair.Key,out var bucket))cells[pair.Key]=bucket=new List<Triangle>(pair.Value.Count);
+                bucket.AddRange(pair.Value);
+            }
+            Boundaries.AddRange(source.Boundaries);
+        }
+        internal void Raise(float dy){
+            resultFingerprint=null;HeightRevision++;
+            foreach(var bucket in cells.Values)for(int i=0;i<bucket.Count;i++){var t=bucket[i];t.A.y+=dy;t.B.y+=dy;t.C.y+=dy;bucket[i]=t;}
+            for(int i=0;i<Boundaries.Count;i++)Boundaries[i]=RenderReusePolicy.Raise(Boundaries[i],dy);
         }
         static float Cross(float2 a,float2 b)=>a.x*b.y-a.y*b.x;
         internal bool TryHeight(float3 p,out float height,float maxDistance=.6f)

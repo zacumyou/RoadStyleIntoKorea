@@ -14,8 +14,8 @@ namespace RoadStyleIntoKorea
         internal const string BoundaryCrack="CSKRLaneBoundaryCrack8mNetLane";
         internal const string UTurnZone="CSKRUTurnZone8mNetLane";
         internal const string Diamond="CSKRRoadMarkingCrosswalkWarningDecal";
-        internal readonly Dictionary<string,Entity> Named=new Dictionary<string,Entity>(StringComparer.Ordinal);
-        internal readonly Dictionary<Entity,string> Names=new Dictionary<Entity,string>();
+        internal Dictionary<string,Entity> Named {get;private set;}=new Dictionary<string,Entity>(StringComparer.Ordinal);
+        internal Dictionary<Entity,string> Names {get;private set;}=new Dictionary<Entity,string>();
         internal static string Arrow(string type)=>"CSKRLaneDirectionArrow"+type+"Decal";
         internal static string Edge(EdgeStyle s)=>s==EdgeStyle.WhiteSolid?White:s==EdgeStyle.YellowSolid?"CSKREdgeYellowSolid6mNetLane":s==EdgeStyle.YellowDouble?"CSKREdgeYellowDouble6mNetLane":s==EdgeStyle.YellowZigzag?"CSKREdgeYellowZigzag6mNetLane":"";
         internal Entity Get(string name)=>Named.TryGetValue(name,out var e)?e:Entity.Null;
@@ -28,11 +28,23 @@ namespace RoadStyleIntoKorea
         }
         internal void Refresh(EntityManager em,PrefabSystem ps)
         {
-            prefabSystem=ps;
-            Named.Clear();Names.Clear();
+            foreach(var step in RefreshSteps(em,ps)){}
+        }
+        // Only managed entity IDs cross frames. Publish a complete catalog atomically;
+        // disposal during preload/cancellation leaves the previous catalog intact.
+        internal IEnumerable<int> RefreshSteps(EntityManager em,PrefabSystem ps)
+        {
+            Entity[] snapshot;
             using(var q=em.CreateEntityQuery(ComponentType.ReadOnly<PrefabData>()))
-            using(var entities=q.ToEntityArray(Allocator.Temp))foreach(var e in entities)
-                if(ps.TryGetPrefab<PrefabBase>(e,out var p)&&p!=null){Named[p.name]=e;Names[e]=p.name;}
+            using(var entities=q.ToEntityArray(Allocator.Temp))snapshot=entities.ToArray();
+            yield return 0;
+            var named=new Dictionary<string,Entity>(StringComparer.Ordinal);var names=new Dictionary<Entity,string>();
+            for(int i=0;i<snapshot.Length;i++){
+                var e=snapshot[i];
+                if(em.Exists(e)&&ps.TryGetPrefab<PrefabBase>(e,out var p)&&p!=null){named[p.name]=e;names[e]=p.name;}
+                if((i&255)==255)yield return 0;
+            }
+            prefabSystem=ps;Named=named;Names=names;
         }
         int requirementMask=-1;
         readonly HashSet<string> required=new HashSet<string>();
@@ -46,7 +58,7 @@ namespace RoadStyleIntoKorea
             if(s.UTurnZones)required.Add(UTurnZone);
             if(s.LaneBoundaryCracks)required.Add(BoundaryCrack);
             if(s.Crosswalks)foreach(int size in new[]{2,3,4,13})required.Add(Crosswalk(size));
-            if(s.SolidApproach||s.LeftGuides)required.Add(White);
+            required.Add(White); // Automatic staggered lane dividers also use the solid white asset.
             if(s.StopLines)required.Add("NA Car Stop Line");
             if(s.Diamonds)required.Add(Diamond);
             if(s.EdgeLines)foreach(var v in new[]{EdgeStyle.WhiteSolid,EdgeStyle.YellowSolid,EdgeStyle.YellowDouble,EdgeStyle.YellowZigzag})required.Add(Edge(v));

@@ -33,6 +33,16 @@ export function useMenuPlacement(){
   const value=JSON.stringify({version:1,environment:env.current,layout,position});
   if(value!==lastSaved.current){trigger('RoadStyleIntoKorea','saveMenuPlacement',value);lastSaved.current=value;}dirty.current=false;
  },[layout,position,commit,isOpen,saved]);
+ // Cohtml applies layout after React effects: measure on the next rendered frames.
+ React.useEffect(()=>{
+  if(!isOpen)return;let second=0;
+  const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{
+   const r=shell.current?.getBoundingClientRect();if(!r)return;
+   const x=Math.max(8,Math.min(r.left,window.innerWidth-r.width-8));
+   const y=Math.max(8,Math.min(r.top,window.innerHeight-r.height-88));
+   if(Math.abs(x-r.left)>.5||Math.abs(y-r.top)>.5){dirty.current=true;setPosition({x,y});setCommit(v=>v+1);}
+  });});return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);};
+ },[layout,isOpen]);
  const changeLayout=(value:number)=>{dirty.current=true;setLayout(value);};
  return {layout,position,shell,drag,setLayout:changeLayout};
 }

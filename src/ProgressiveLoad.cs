@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Game.Net;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -6,13 +6,23 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  readonly Dictionary<Entity,int> deferredLoad=new Dictionary<Entity,int>();
  readonly RotationQueue<Entity> loadCandidates=new RotationQueue<Entity>();
  readonly HashSet<Entity> loadCandidateSet=new HashSet<Entity>();
- int loadScanFrame=-1;
- bool progressiveLoad,loadBatchActive;float loadReadyAt,lastUserEdit=-100;
+ int loadScanFrame=-1,loadScanWaves;
+ bool progressiveLoad,loadBatchActive,admittingLoad;float loadReadyAt,lastUserEdit=-100;
  float loadStartedAt;bool visibleLoadReported;
- void CancelProgressiveLoad(){deferredLoad.Clear();loadCandidates.Clear();loadCandidateSet.Clear();loadScanFrame=-1;progressiveLoad=loadBatchActive=false;}
+ void CancelProgressiveLoad(){deferredLoad.Clear();loadCandidates.Clear();loadCandidateSet.Clear();loadScanFrame=-1;progressiveLoad=loadBatchActive=false;ResetLoadProgress();}
  internal void PrioritizeUserEdit(){lastUserEdit=UnityEngine.Time.realtimeSinceStartup;loadBatchActive=false;}
  void DeferLoad(Entity owner,int flags){if(owner==Entity.Null)return;deferredLoad.TryGetValue(owner,out int old);deferredLoad[owner]=old|flags;if(loadCandidateSet.Add(owner))loadCandidates.Enqueue(owner);}
+ // A normal refresh can fulfill saved load work before camera admission reaches it.
+ // Consume only the category actually starting; later live invalidations stay queued.
+ void ConsumeDeferredLoad(Entity owner,int flags){
+  if(!deferredLoad.TryGetValue(owner,out int mask))return;
+  int removed=mask&flags;if(removed==0)return;
+  mask&=~flags;if(mask==0)deferredLoad.Remove(owner);else deferredLoad[owner]=mask;
+  TestTrace.Event("LOAD_FULFILLED",$"owner={owner} flags={removed} remaining={mask}");
+ }
  void StageLoadWork(){
+  trafficReclipOnly.Clear();
+  foreach(var owner in new List<Entity>(ownerWork.Keys))CancelOwnerWork(owner);
   foreach(var e in centerOnlyPending)DeferLoad(e,1);
   foreach(var e in edgeOnlyPending)DeferLoad(e,2);
   foreach(var e in crossOnlyPending)DeferLoad(e,4);
@@ -24,14 +34,23 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   queue.Clear();pending.Clear();centerOnlyPending.Clear();edgeOnlyPending.Clear();crossOnlyPending.Clear();pavingOnlyPending.Clear();approachPending.Clear();guideDirty.Clear();
   progressiveLoad=deferredLoad.Count>0;loadBatchActive=false;
   loadStartedAt=UnityEngine.Time.realtimeSinceStartup;visibleLoadReported=false;loadReadyAt=loadStartedAt;
-  if(progressiveLoad)targetedActive=true;
+  StartLoadProgress();if(progressiveLoad)targetedActive=true;
  }
- void QueueDerivedGuide(Entity node){
-  if(!Live(node)||!EntityManager.HasBuffer<GuideChoice>(node))return;
+ void QueueDerivedGuide(Entity node,Entity source=default){
+  if(!Live(node)||!EntityManager.HasBuffer<GuideChoice>(node)||!DerivedEndpointAllowed(node,source))return;
   if(EntityManager.GetBuffer<GuideChoice>(node,true).Length==0&&!guideRecords.ContainsKey(node))return;
-  if(progressiveLoad)DeferLoad(node,32);else guideDirty.Add(node);
+  if(progressiveLoad)DeferLoad(node,32);else if(guideDirty.Add(node))TestTrace.Event("GUIDE_REFRESH",$"node={node} source={source}");
  }
  bool BoundaryWorkPending(Entity owner)=>pending.Contains(owner)&&(!pavingOnlyPending.Contains(owner)||centerOnlyPending.Contains(owner)||crossOnlyPending.Contains(owner)||edgeOnlyPending.Contains(owner)||markingsOnlyPending.Contains(owner));
+ bool ManualLoadDependenciesPending(Entity owner)=>BoundaryWorkPending(owner)||approachPending.Contains(owner)||approachStopsPending.Contains(owner)||(approachWork!=null&&approachOwner==owner)||(deferredLoad.TryGetValue(owner,out int mask)&&LoadBudgetPolicy.ManualDependency(mask));
+ bool PavingNodeDependenciesPending(Entity node){
+  if(!Live(node)||!EntityManager.HasComponent<Node>(node)||!EntityManager.HasBuffer<ConnectedEdge>(node))return false;
+  foreach(var item in EntityManager.GetBuffer<ConnectedEdge>(node,true)){
+   var edge=item.m_Edge;if(!IsRoad(edge))continue;
+   deferredLoad.TryGetValue(edge,out int mask);
+   if(LoadBudgetPolicy.PavingDependency(mask,pavingOnlyPending.Contains(edge),nativePavingWaiting.Contains(edge)))return true;
+  }return false;
+ }
  bool GuideDependenciesPending(Entity node){
   if(BoundaryWorkPending(node))return true;
   if(deferredLoad.TryGetValue(node,out int own)&&PaintRecoveryPolicy.GuideDependency(own))return true;
@@ -40,27 +59,36 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(BoundaryWorkPending(edge.m_Edge)||approachPending.Contains(edge.m_Edge)||approachStopsPending.Contains(edge.m_Edge)||manualDirty.Contains(edge.m_Edge)||(approachWork!=null&&approachOwner==edge.m_Edge)||(deferredLoad.TryGetValue(edge.m_Edge,out int mask)&&PaintRecoveryPolicy.GuideDependency(mask)))return true;
   return false;
  }
+ bool LoadNodeBoundaryPending(Entity node){
+  if(!SafeNode(node))return false;
+  foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true)){
+   var edge=link.m_Edge;
+   if(BoundaryWorkPending(edge)||approachPending.Contains(edge)||approachStopsPending.Contains(edge)||(approachWork!=null&&approachOwner==edge)||
+      deferredLoad.TryGetValue(edge,out int mask)&&(mask&(1|2|4|16))!=0)return true;
+  }return false;
+ }
  float LoadDistance(Entity owner,float3 focus){
   if(!Live(owner))return float.MaxValue;
   if(EntityManager.HasComponent<Node>(owner))return math.distancesq(focus.xz,EntityManager.GetComponentData<Node>(owner).m_Position.xz);
   if(EntityManager.HasComponent<Curve>(owner)){var c=CurveOf(owner);return math.min(math.distancesq(focus.xz,c.a.xz),math.min(math.distancesq(focus.xz,c.d.xz),math.distancesq(focus.xz,Geometry.Position(c,.5f).xz)));}
   return float.MaxValue;
  }
- bool HasStyleLoadWork()=>curbDirty.Count>0||manualDirty.Count>0||queue.Count>0||approachWork!=null||approachPending.Count>0||approachStopsPending.Count>0||guideDirty.Count>0||guideCommands.Count>0||localStyleCommands.Count>0;
- bool AdmitLoadWork(){{
+ bool HasStyleLoadWork()=>drawnWork!=null||curbDirty.Count>0||manualDirty.Count>0||queue.Count>0||approachWork!=null||approachPending.Count>0||approachStopsPending.Count>0||guideDirty.Count>0||guideCommands.Count>0||localStyleCommands.Count>0;
+ bool AdmitLoadWork(){using(TestTrace.Measure("ProgressiveLoad.AdmitLoadWork")){{
   if(!progressiveLoad)return false;
   if(restoreRequested||!S.Enabled){CancelProgressiveLoad();return false;}
   if(localStyleCommands.Count>0||guideCommands.Count>0)return false;
   if(!HasStyleLoadWork())loadBatchActive=false;
-  if(deferredLoad.Count==0){if(HasStyleLoadWork()||flowPlans.Count>0||nativeCrossingRequests.Count>0||nativeCrossingWaiting.Count>0)return false;progressiveLoad=false;loadCandidates.Clear();loadCandidateSet.Clear();return false;}
+  if(deferredLoad.Count==0){if(loadProgressOwners.Count>0||HasStyleLoadWork()||flowPlans.Count>0||nativeCrossingRequests.Count>0||nativeCrossingWaiting.Count>0||nativePavingWaiting.Count>0)return false;FinishLoadProgress();progressiveLoad=false;loadCandidates.Clear();loadCandidateSet.Clear();return false;}
   float now=UnityEngine.Time.realtimeSinceStartup;if(now<loadReadyAt)return false;
-  if(!LoadBudgetPolicy.VisibleAdmission(queue.Count+approachPending.Count+manualDirty.Count+curbDirty.Count,now-lastUserEdit))return false;
-  var camera=World.GetExistingSystemManaged<Game.Rendering.CameraUpdateSystem>();if(camera?.activeCameraController==null)return false;
+  if(!LoadBudgetPolicy.VisibleAdmission(queue.Count+approachPending.Count+manualDirty.Count+curbDirty.Count,now-lastUserEdit,LoadingThroughput))return false;
+  var camera=World.GetExistingSystemManaged<Game.Rendering.CameraUpdateSystem>();if(!cityLoading&&camera?.activeCameraController==null)return false;
   // A city-sized dictionary must not be walked six times each frame as the camera moves.
   // Rotate a bounded window. Visible roads come first, but offscreen work must also finish.
-  if(loadScanFrame==UnityEngine.Time.frameCount)return false;
-  loadScanFrame=UnityEngine.Time.frameCount;
-  float3 focus=camera.activeCameraController.pivot;
+  if(loadScanFrame!=UnityEngine.Time.frameCount){loadScanFrame=UnityEngine.Time.frameCount;loadScanWaves=0;}
+  if(loadScanWaves>=4){TestTrace.Count("load.admissionWaveLimit");return false;}
+  loadScanWaves++;
+  float3 focus=cityLoading?float3.zero:camera.activeCameraController.pivot;
   var candidates=new List<(Entity Owner,float Distance,bool Visible)>();
   int scanned=math.min(64,loadCandidates.Count);
   for(int i=0;i<scanned;i++){
@@ -69,25 +97,33 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(!Live(owner)){deferredLoad.Remove(owner);loadCandidateSet.Remove(owner);continue;}
    loadCandidates.Enqueue(owner);
    if(pending.Contains(owner)||approachPending.Contains(owner)||approachStopsPending.Contains(owner)||manualDirty.Contains(owner)||curbDirty.Contains(owner)||(approachWork!=null&&approachOwner==owner))continue;
+   if((LoadBudgetPolicy.First(flags)&7)!=0&&LoadNodeBoundaryPending(owner))continue;
    if(LoadBudgetPolicy.First(flags)==32&&GuideDependenciesPending(owner))continue;
-   float distance=LoadDistance(owner,focus);candidates.Add((owner,distance,LoadEligible(owner)));
+   if(LoadBudgetPolicy.First(flags)==64&&ManualLoadDependenciesPending(owner))continue;
+   if(LoadBudgetPolicy.First(flags)==8&&PavingNodeDependenciesPending(owner))continue;
+   float distance=cityLoading?0:LoadDistance(owner,focus);candidates.Add((owner,distance,cityLoading||LoadEligible(owner)));
   }
+  TestTrace.Count("load.candidatesScanned",scanned);TestTrace.Count("load.candidatesReady",candidates.Count);
   if(candidates.Count==0){if(scanned>=loadCandidates.Count&&!HasStyleLoadWork()&&!visibleLoadReported){visibleLoadReported=true;}if(scanned>=loadCandidates.Count)loadReadyAt=now+.1f;return false;}
   candidates.Sort((a,b)=>a.Visible==b.Visible?a.Distance.CompareTo(b.Distance):(a.Visible?-1:1));
-  int limit=LoadBudgetPolicy.AdmissionCount(queue.Count+approachPending.Count+manualDirty.Count+curbDirty.Count,UnityEngine.Time.unscaledDeltaTime);
+  int limit=LoadBudgetPolicy.RestoreAdmissionCount(queue.Count+approachPending.Count+manualDirty.Count+curbDirty.Count,LoadingThroughput);
   bool admitted=false;
   for(int i=0;i<math.min(limit,candidates.Count);i++){
   var selected=candidates[i].Owner;float best=candidates[i].Distance;
   // Re-evaluate camera distance before the timer so approaching promotes distant work.
-  if(!LoadBudgetPolicy.VisibleAdmission(queue.Count+approachPending.Count+manualDirty.Count+curbDirty.Count,now-lastUserEdit))break;
+  if(!LoadBudgetPolicy.VisibleAdmission(queue.Count+approachPending.Count+manualDirty.Count+curbDirty.Count,now-lastUserEdit,LoadingThroughput))break;
   int mask=deferredLoad[selected],part=LoadBudgetPolicy.First(mask);
   if(part==32&&GuideDependenciesPending(selected))continue;
   mask&=~part;
   if(mask==0)deferredLoad.Remove(selected);else deferredLoad[selected]=mask;
   visibleLoadReported=false;loadBatchActive=true;
-  switch(part){case 1:EnqueueCenterOnly(selected);break;case 2:EnqueueEdgeOnly(selected);break;case 4:EnqueueCrossOnly(selected);break;case 8:EnqueuePaving(selected);break;case 16:approachPending.Add(selected);break;case 32:guideDirty.Add(selected);break;case 64:manualDirty.Add(selected);break;case 128:curbDirty.Add(selected);break;}
-admitted=true;
+  admittingLoad=true;
+  try{
+   if((part&7)!=0){if((part&1)!=0)EnqueueCenterOnly(selected);if((part&2)!=0)EnqueueEdgeOnly(selected);if((part&4)!=0)EnqueueCrossOnly(selected);}
+   else switch(part){case 8:EnqueuePaving(selected);break;case 16:approachPending.Add(selected);break;case 32:guideDirty.Add(selected);break;case 64:manualDirty.Add(selected);break;case 128:curbDirty.Add(selected);break;}
+  }finally{admittingLoad=false;}
+TestTrace.Count("load.admittedOwners");admitted=true;
   }
   return admitted;
- }}
+ }}}
 }}

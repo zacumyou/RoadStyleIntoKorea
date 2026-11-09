@@ -1,4 +1,4 @@
-﻿using Colossal.Mathematics;
+using Colossal.Mathematics;
 using Unity.Mathematics;
 
 namespace RoadStyleIntoKorea
@@ -59,15 +59,46 @@ namespace RoadStyleIntoKorea
         {
             const int Steps=64;
             internal readonly Bezier4x3 Curve;
-            readonly float[] distances=new float[Steps+1];
-            readonly float3[] samples=new float3[Steps+1];
-            readonly float2[] blockMin=new float2[8],blockMax=new float2[8];
+            readonly float[] distances;
+            readonly float3[] samples;
+            readonly float2[] blockMin,blockMax;
+            readonly struct Key:System.IEquatable<Key>{
+                readonly float3 a,b,c,d;
+                internal Key(Bezier4x3 curve){a=curve.a;b=curve.b;c=curve.c;d=curve.d;}
+                public bool Equals(Key k)=>a.Equals(k.a)&&b.Equals(k.b)&&c.Equals(k.c)&&d.Equals(k.d);
+                public override bool Equals(object o)=>o is Key k&&Equals(k);
+                public override int GetHashCode(){unchecked{return ((a.GetHashCode()*397^b.GetHashCode())*397^c.GetHashCode())*397^d.GetHashCode();}}
+            }
+            sealed class Memo {
+                internal readonly System.Collections.Generic.Dictionary<Key,System.Collections.Generic.LinkedListNode<Arc>> Entries=new System.Collections.Generic.Dictionary<Key,System.Collections.Generic.LinkedListNode<Arc>>();
+                internal readonly System.Collections.Generic.LinkedList<Arc> Recent=new System.Collections.Generic.LinkedList<Arc>();
+                internal long Hits,Misses;
+            }
+            // Immutable numeric tables only. Exact controls include height/direction;
+            // no entity, prefab, material or save identity is retained. Thread-local
+            // ownership also keeps future worker callers independent of the UI thread.
+            [System.ThreadStatic] static Memo memo;
+            internal static long CacheHits=>memo?.Hits??0;
+            internal static long CacheMisses=>memo?.Misses??0;
+            internal static int CacheCount=>memo?.Entries.Count??0;
+            internal static void ClearCache(){memo=null;}
             readonly bool uniformLine;
             readonly float3 boundsMin,boundsMax;
             internal bool MayBeNear(float3 p,float radius,float height=2)=>math.all(p.xz>=boundsMin.xz-radius)&&math.all(p.xz<=boundsMax.xz+radius)&&p.y>=boundsMin.y-height&&p.y<=boundsMax.y+height;
             internal float Length=>distances[Steps];
-            internal Arc(Bezier4x3 curve)
+            internal bool UniformLine=>uniformLine;
+            internal float4 ProjectionSample(int i)=>new float4(samples[i],distances[i]);
+            internal float4 ProjectionBlock(int i)=>new float4(blockMin[i],blockMax[i]);
+            internal Arc(Bezier4x3 curve,bool cache=true)
             {
+                Curve=curve;
+                var store=cache?(memo??(memo=new Memo())):null;var key=new Key(curve);
+                if(store!=null&&store.Entries.TryGetValue(key,out var entry)){
+                    var saved=entry.Value;distances=saved.distances;samples=saved.samples;blockMin=saved.blockMin;blockMax=saved.blockMax;
+                    boundsMin=saved.boundsMin;boundsMax=saved.boundsMax;uniformLine=saved.uniformLine;
+                    store.Recent.Remove(entry);store.Recent.AddLast(entry);store.Hits++;return;
+                }
+                distances=new float[Steps+1];samples=new float3[Steps+1];blockMin=new float2[8];blockMax=new float2[8];
                 // Native long straight roads contain millimetre control-point
                 // noise. A 0.1mm threshold sent them through 64 segment searches
                 // and 24 cubic evaluations for every clearance sample.
@@ -78,6 +109,11 @@ namespace RoadStyleIntoKorea
                     var lo=samples[block*8].xz;var hi=lo;
                     for(int i=1;i<=8;i++){lo=math.min(lo,samples[block*8+i].xz);hi=math.max(hi,samples[block*8+i].xz);}
                     blockMin[block]=lo;blockMax[block]=hi;
+                }
+                if(store!=null){
+                    store.Misses++;
+                    if(store.Entries.Count>=2048){var oldest=store.Recent.First;store.Entries.Remove(new Key(oldest.Value.Curve));store.Recent.RemoveFirst();}
+                    store.Entries.Add(key,store.Recent.AddLast(this));
                 }
             }
             internal float T(float distance)
@@ -121,6 +157,7 @@ namespace RoadStyleIntoKorea
             readonly System.Collections.Generic.List<Arc> parts=new System.Collections.Generic.List<Arc>();
             internal float Length {get;private set;}
             internal Route(Bezier4x3 c){Append(new Arc(c));}
+            internal Route(Route source){parts.AddRange(source.parts);Length=source.Length;}
             internal void Append(Arc part){parts.Add(part);Length+=part.Length;}
             internal void Append(Route route){foreach(var part in route.parts)Append(part);}
             Arc Part(ref float distance)

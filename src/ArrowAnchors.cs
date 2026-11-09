@@ -22,7 +22,9 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   if(drive.Stop<0){var b=ArrowBounds(symbol);return CrosswalkDecalClear(drive.Owner,drive,at,math.max(math.abs(b.x),math.abs(b.y)));}
   var normal=drive.Arc.Direction(drive.Stop);
   if(drive.Crossing!=Unity.Entities.Entity.Null)normal=CrossingAlignmentPolicy.StopNormal(CrosswalkCurve(drive.Crossing),normal);
-  var bounds=ArrowBounds(symbol);var prefab=assets.Get(AssetCatalog.Arrow(symbol));
+  var bounds=ArrowBounds(symbol);
+  if(drive.ContinuationOwner!=Unity.Entities.Entity.Null&&!CrosswalkDecalClear(drive.ContinuationOwner,drive,at,math.max(math.abs(bounds.x),math.abs(bounds.y))))return false;
+  var prefab=assets.Get(AssetCatalog.Arrow(symbol));
   float halfWidth=drive.Width*.5f;
   if(EntityManager.HasComponent<ObjectGeometryData>(prefab)){var b=EntityManager.GetComponentData<ObjectGeometryData>(prefab).m_Bounds;halfWidth=math.max(math.abs(b.min.x),math.abs(b.max.x));}
   var forward=drive.Arc.Direction(at);var position=drive.Arc.At(at);var stop=drive.Arc.At(drive.Stop);

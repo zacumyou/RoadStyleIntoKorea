@@ -20,7 +20,7 @@ namespace RoadStyleIntoKorea {
   struct NativeCrossingRequest {internal Entity Edge;internal bool Start,Reset;internal float Due;}
   readonly List<NativeCrossingRequest> nativeCrossingRequests=new List<NativeCrossingRequest>();
   readonly List<NativeCrossingRequest> nativeCrossingWaiting=new List<NativeCrossingRequest>();
-  void CheckNativeCrossings(){{
+  void CheckNativeCrossings(){using(TestTrace.Measure("NativeCrossing.CheckNativeCrossings")){{
    float now=UnityEngine.Time.realtimeSinceStartup;
    for(int i=nativeCrossingWaiting.Count-1;i>=0;i--){
     var request=nativeCrossingWaiting[i];if(now<request.Due+.25f)continue;
@@ -31,7 +31,7 @@ namespace RoadStyleIntoKorea {
     if(found){var ends=EntityManager.GetComponentData<Edge>(request.Edge);crossingPlans.Clear();crossingSizes.Clear();RefreshCrosswalkDependents(request.Edge,request.Start?ends.m_Start:ends.m_End);}
     else Status="게임이 횡단보도를 생성하지 못했습니다. 보행 연결·도로 구성을 확인하세요 / No native crossing generated; check pedestrian connections and road configuration";
    }
-  }}
+  }}}
   bool NativeCrossingSide(Entity edge,bool start,out bool left){
    left=false;if(!IsRoad(edge)||!EntityManager.HasComponent<Composition>(edge))return false;
    var cp=EntityManager.GetComponentData<Composition>(edge);
@@ -51,7 +51,7 @@ namespace RoadStyleIntoKorea {
    nativeCrossingRequests.RemoveAll(x=>x.Edge==edge&&x.Start==start);
    nativeCrossingRequests.Add(new NativeCrossingRequest{Edge=edge,Start=start,Reset=reset});return true;
   }
-  internal void ApplyNativeCrossingRequests(){
+  internal void ApplyNativeCrossingRequests(){using(TestTrace.Measure("NativeCrossing.ApplyNativeCrossingRequests")){
    if(nativeCrossingRequests.Count==0)return;
    EntityManager.CompleteAllTrackedJobs();
    var requests=nativeCrossingRequests.ToArray();nativeCrossingRequests.Clear();
@@ -81,6 +81,6 @@ namespace RoadStyleIntoKorea {
     foreach(var owner in new[]{edge,request.Start?ends.m_Start:ends.m_End})if(Live(owner)&&!EntityManager.HasComponent<Updated>(owner))EntityManager.AddComponent<Updated>(owner);
     RefreshCrosswalkDependents(edge,request.Start?ends.m_Start:ends.m_End);
    }
-  }
+  }}
  }
 }

@@ -3,7 +3,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
 sealed class TransportMaterial {internal Material Material;internal Texture Original;}
 readonly List<TransportMaterial> transportMaterials=new List<TransportMaterial>();Texture2D transportClear;
 bool transportScanned,transportSettingsSeen,lastTransportText;float transportScanAt;int transportBatchCount=-1;
-void UpdateTransportAppearance(){
+void UpdateTransportAppearance(){using(TestTrace.Measure("TransportAppearance.UpdateTransportAppearance")){
 bool running=S.Enabled&&ready&&!restoring&&!restoreRequested;
 if(running&&transportSettingsSeen&&lastTransportText!=S.HideTransportText){using(var edges=roads.ToEntityArray(Allocator.Temp))foreach(var edge in edges){if(EntityManager.HasComponent<ApproachChoice>(edge)&&EntityManager.GetComponentData<ApproachChoice>(edge).Enabled)approachPending.Add(edge);if(active){EnqueueMarkings(edge);var ends=EntityManager.GetComponentData<Game.Net.Edge>(edge);EnqueueMarkings(ends.m_Start);EnqueueMarkings(ends.m_End);}}}
 lastTransportText=S.HideTransportText;transportSettingsSeen=true;
@@ -27,7 +27,7 @@ foreach(var entry in batches.materials){
  transportMaterials.Add(new TransportMaterial{Material=material,Original=material.GetTexture(property)});
  material.SetTexture(property,transportClear);
 }
-}
+}}
 float transportFullScanAt;
 void RestoreTransportMaterials(){
 foreach(var item in transportMaterials)if(item.Material!=null&&item.Material.GetTexture("_BaseColorMap")==transportClear)item.Material.SetTexture("_BaseColorMap",item.Original);

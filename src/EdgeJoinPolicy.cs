@@ -1,4 +1,4 @@
-﻿using Colossal.Mathematics;
+using Colossal.Mathematics;
 using Unity.Mathematics;
 
 namespace RoadStyleIntoKorea
@@ -25,7 +25,26 @@ namespace RoadStyleIntoKorea
             if(math.distance(start,core.a)>.001f)result.Add(Game.Net.NetUtils.FitCurve(start,into,Geometry.Tangent(core,0),core.a));
             result.Add(core);
             if(math.distance(core.d,end)>.001f)result.Add(Game.Net.NetUtils.FitCurve(core.d,Geometry.Tangent(core,1),away,end));
+            // An offset native curve can overshoot the trimmed segment anchor.
+            // FitCurve then creates a backwards connector with forward tangents.
+            foreach(var part in result){
+                var chord=math.normalizesafe(part.d-part.a);
+                if(math.distance(part.a,part.d)>.025f&&
+                   (math.dot(chord,Geometry.Tangent(part,0))<-.1f||math.dot(chord,Geometry.Tangent(part,1))<-.1f)){
+                    if(TryCurve(start,into,end,away,out var direct)){
+                        TestTrace.Event("JOIN_REFIT",$"reason=backward-connector start={start} end={end} oldParts={result.Count}");
+                        return new System.Collections.Generic.List<Bezier4x3>{direct};
+                    }
+                }
+            }
             return result;
+        }
+        internal static System.Collections.Generic.List<Bezier4x3> TrimmedJunctionParts(Bezier4x3 core,float3 start,float3 into,float3 end,float3 away){
+            var parts=new System.Collections.Generic.List<Bezier4x3>();
+            if(TryCurve(start,into,core.a,Geometry.Tangent(core,0),out var before))parts.Add(before);
+            parts.Add(core);
+            if(TryCurve(core.d,Geometry.Tangent(core,1),end,away,out var after))parts.Add(after);
+            return parts;
         }
         internal static bool NativeChain(System.Collections.Generic.List<Bezier4x3> candidates,float3 start,float3 end,out System.Collections.Generic.List<Bezier4x3> path)
         {

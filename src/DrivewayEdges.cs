@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Game.Net;
 using Game.Prefabs;
@@ -14,6 +14,7 @@ namespace RoadStyleIntoKorea
         float drivewaySince=-1,drivewayLast;
         bool SideVehicleConnection(Entity lane)=>EntityManager.HasComponent<CarLane>(lane)
             &&(EntityManager.GetComponentData<CarLane>(lane).m_Flags&CarLaneFlags.SideConnection)!=0;
+        bool SidePedestrianConnection(Entity lane)=>EntityManager.HasComponent<Game.Net.PedestrianLane>(lane)&&RefreshPolicy.PedestrianSide(EntityManager.GetComponentData<Game.Net.PedestrianLane>(lane).m_Flags);
         float2 DrivewayWidths(Entity lane)
         {
             var widths=new float2(Width(lane));
@@ -64,7 +65,8 @@ namespace RoadStyleIntoKorea
                 float3 first=opening.CutSurface?opening.MarkPath(-1)[0]:opening.Bend(-1,inset).a;
                 float3 last=opening.CutSurface?opening.MarkPath(1)[0]:opening.Bend(1,inset).a;
                 float a=arc.Distance(arc.Nearest(first)),b=arc.Distance(arc.Nearest(last));
-                bends.Add((math.min(a,b),math.max(a,b),opening,inset));
+                float clearance=opening.CutSurface?.2f:0f;
+                bends.Add((math.max(0,math.min(a,b)-clearance),math.min(arc.Length,math.max(a,b)+clearance),opening,inset));
             }
             bends.Sort((a,b)=>a.Lo.CompareTo(b.Lo));
             foreach(var item in bends){
@@ -111,7 +113,7 @@ namespace RoadStyleIntoKorea
             if(arc.Length-from>.025f)PaintLane(owner,record,solid,arc.Slice(from,arc.Length));
         }
         bool HasStyledEdge(Entity owner)=>S!=null&&S.EdgeLines&&Live(owner)&&records.TryGetValue(owner,out var record)
-            &&(record.EdgePaint.Count>0||record.EdgeJoins.Count>0||record.EdgeHidden.Count>0);
+            &&(HasEdgeBundles(record)||record.EdgePaint.Count>0||record.EdgeJoins.Count>0||record.EdgeHidden.Count>0);
         void QueueDrivewayEdge(Entity owner)
         {
             QueueDrivewayOwner(owner);

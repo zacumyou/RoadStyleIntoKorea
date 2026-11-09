@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Colossal.IO.AssetDatabase;
 using Colossal.Mathematics;
@@ -58,7 +58,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
      if(material.FindPass("DBufferMesh")<0)throw new InvalidOperationException("Red pavement requires the depth-free DBufferMesh pass");
      pavingMaterials.Add(key,material);pavingTextures.AddRange(acquired);
      RedPavingHint="";return material;
-    }catch(Exception ){foreach(var texture in acquired)texture.Unload();if(material!=null)UnityEngine.Object.Destroy(material);}
+    }catch(Exception traceError){TestTrace.Event("ERROR", "RedPaving.cs "+traceError);foreach(var texture in acquired)texture.Unload();if(material!=null)UnityEngine.Object.Destroy(material);}
     finally{surface.Unload();}
    }
   }
@@ -85,7 +85,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   foreach(var candidate in penLanes){if(candidate.Owner!=piece.Road)continue;float t=candidate.Arc.Nearest(center);float d=math.distancesq(Geometry.Position(candidate.Curve,t),center);if(d<distance){distance=d;best=candidate;}}
   return best;
  }
- internal void RedPavingTool(Entity target,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer overlay,bool press,bool reset,bool allLanes){
+ internal void RedPavingTool(Entity target,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer overlay,bool press,bool reset,bool allLanes){using(TestTrace.Measure("RedPaving.RedPavingTool")){
   if(!redPavingMode){EndLineEdit();redPavingMode=true;ColorGuideMode=true;}
   if(!S.Enabled||!ready||!LineOwner(target)){if(press||reset)CancelRedPavingClick();return;}
   CacheLinePoints(target);
@@ -96,8 +96,11 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    var startLane=penLanes.Find(p=>p.Lane==lineStart.Lane);
    if(startLane!=null&&EntityManager.HasComponent<Game.Net.CarLane>(point.Lane)&&EntityManager.HasComponent<Game.Net.CarLane>(lineStart.Lane)&&
       (EntityManager.GetComponentData<Game.Net.CarLane>(point.Lane).m_CarriagewayGroup&255)==(EntityManager.GetComponentData<Game.Net.CarLane>(lineStart.Lane).m_CarriagewayGroup&255)){
-    float t=startLane.Arc.Nearest(point.Position);var tangent=Geometry.Tangent(startLane.Curve,t);
-    if(math.dot(tangent,point.Tangent)>.8f){point.Lane=startLane.Lane;point.T=t;point.Position=Geometry.Position(startLane.Curve,t);point.Tangent=tangent;}
+    // Only project a parallel lane at the same cross-section. A later native
+    // piece of this lane must not be clamped back to the first piece's cap.
+    bool overlaps=RedPavingPolicy.CrossSection(startLane.Curve,point.Position,point.Tangent,out float t);
+    var tangent=Geometry.Tangent(startLane.Curve,t);
+    if(overlaps&&math.dot(tangent,point.Tangent)>.8f){point.Lane=startLane.Lane;point.T=t;point.Position=Geometry.Position(startLane.Curve,t);point.Tangent=tangent;}
    }
   }
   var lane=penLanes.Find(p=>p.Lane==point.Lane);if(lane==null)return;
@@ -110,7 +113,11 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(lineStarted){
    DrawGuidePoint(overlay,lineStart.Position,Color.white);
    // No free connection, lateral lane change, road-center fallback or opposite carriageway.
-   valid=(lineStartOwner!=owner||lineStart.Lane==point.Lane)&&(lineStart.Lane==point.Lane||math.dot(lineStart.Tangent,point.Tangent)>.5f)&&PenRoute(lineStart,point);
+   // Native roads split one drive lane into multiple entities. PenRoute
+   // requires matching PathNodes plus coincident, aligned curve endpoints.
+   // On one owner, never leave the road and return via a junction lane change.
+   valid=(lineStart.Lane==point.Lane||math.dot(lineStart.Tangent,point.Tangent)>.5f)&&PenRoute(lineStart,point);
+   if(valid&&lineStartOwner==owner)foreach(var piece in lineRoute)if(piece.Road!=owner){valid=false;break;}
    if(valid&&allLanes)for(int i=0;i<lineRoute.Count;i++)lineRoute[i]=RedCarriageway(lineRoute[i],RedReference(lineRoute[i]));
    if(valid)for(int i=0;i<lineRoute.Count;i++)lineRoute[i]=RedFillCenterGap(lineRoute[i]);
    if(valid)AlignRedCaps(lineStart,point);
@@ -122,7 +129,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!lineStarted){lineStart=point;lineStartOwner=owner;lineStarted=true;return;}
   if(valid&&math.distance(lineStart.Position,point.Position)>.25f)QueueRedPaving();
   CancelRedPavingClick();
- }
+ }}
  void QueueRedPaving(){
   if(lineMutationPending)return;var pieces=lineRoute.ToArray();int style=RedPavingBrush==0?RedPavingPolicy.Solid:RedPavingPolicy.Striped;lineMutationPending=true;
   localStyleCommands.Enqueue(()=>{try{
@@ -133,13 +140,13 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    float phase=style==RedPavingPolicy.Striped?RedPavingPolicy.Phase(total):0;long group=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0);
    foreach(var p in pieces){var choices=EntityManager.HasBuffer<DrawnLineChoice>(p.Road)?EntityManager.GetBuffer<DrawnLineChoice>(p.Road):EntityManager.AddBuffer<DrawnLineChoice>(p.Road);
     choices.Add(new DrawnLineChoice{Style=style,Group=group,Local=LineTransform(p.Road,p.Curve,true),Width=p.Width,Phase=phase});phase+=new Geometry.Arc(p.Curve).Length;manualDirty.Add(p.Road);}
-   InvalidateToolPreview();lineRevision=-1;targetedActive=true;  }finally{lineMutationPending=false;}});
+   InvalidateToolPreview();lineRevision=-1;targetedActive=true;PlayStyleSound(StyleSound.Build);  }finally{lineMutationPending=false;}});
  }
- SidewalkFootprint RedRoadSurface(Entity owner){
+ SidewalkFootprint RedRoadSurface(Entity owner,SidewalkFootprint accumulated=null){
   if(!EntityManager.HasComponent<EdgeGeometry>(owner)||!EntityManager.HasComponent<Composition>(owner))return null;
   var cp=EntityManager.GetComponentData<Composition>(owner).m_Edge;
   if(!EntityManager.HasBuffer<NetCompositionPiece>(cp)||!EntityManager.HasComponent<NetCompositionData>(cp))return null;
-  float width=EntityManager.GetComponentData<NetCompositionData>(cp).m_Width;var shape=EntityManager.GetComponentData<EdgeGeometry>(owner);var result=new SidewalkFootprint();
+  float width=EntityManager.GetComponentData<NetCompositionData>(cp).m_Width;var shape=EntityManager.GetComponentData<EdgeGeometry>(owner);var result=accumulated??new SidewalkFootprint();
   foreach(var piece in EntityManager.GetBuffer<NetCompositionPiece>(cp,true)){
    if((piece.m_SectionFlags&(NetSectionFlags.Hidden|NetSectionFlags.HiddenSurface|NetSectionFlags.Underground))!=0||(piece.m_PieceFlags&(NetPieceFlags.Side|NetPieceFlags.Bottom|NetPieceFlags.HasRoadLanes))!=NetPieceFlags.HasRoadLanes)continue;
    var template=NativePavingTemplate(piece.m_Piece);if(template==null)continue;
@@ -149,14 +156,18 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    result.Add(vertices,indices);
   }return result;
  }
- void BuildRedPaving(Entity owner,Record record,DrawnLineChoice choice,SidewalkFootprint surface){
-  var material=RedPavingMaterial();if(material==null||!LineOwner(owner)||choice.Width<=0){return;}
+ bool AdvanceRedPaving(IEnumerator<int> steps){try{return steps.MoveNext();}catch(Exception error){TestTrace.Event("ERROR","RedPaving: "+error);return false;}}
+ IEnumerable<int> SafeRedPavingSteps(Entity owner,Record record,DrawnLineChoice choice,SidewalkFootprint surface){
+  using(var steps=BuildRedPavingSteps(owner,record,choice,surface).GetEnumerator())while(AdvanceRedPaving(steps))yield return steps.Current;
+ }
+ IEnumerable<int> BuildRedPavingSteps(Entity owner,Record record,DrawnLineChoice choice,SidewalkFootprint surface){
+  var material=RedPavingMaterial();if(material==null||!LineOwner(owner)||choice.Width<=0){yield break;}
   int before=record.PavingSurfaces.Count;
   var curve=LineTransform(owner,choice.Local,false);var arc=new Geometry.Arc(curve);
   foreach(var span in RedPavingPolicy.Spans(arc.Length,choice.Style==RedPavingPolicy.Striped,choice.Phase)){
    // Native DefaultDecal projects inside a closed volume, not a surface ribbon.
    for(float start=span.x;start<span.y-.001f;start+=4)
-    CreateRedPavingVolume(record,material,arc,start,math.min(start+4,span.y),choice.Width,choice.Phase,surface);
+    {using(TestTrace.Measure("RedPaving.VolumeStep"))CreateRedPavingVolume(record,material,arc,start,math.min(start+4,span.y),choice.Width,choice.Phase,surface);yield return 0;}
   }
  }
 }}

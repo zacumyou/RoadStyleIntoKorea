@@ -30,7 +30,7 @@ namespace RoadStyleIntoKorea {
    return new SideRoadHeightGeometry(triangles);
   }
   // Managed snapshots only: never retain TerrainSystem native arrays between frames.
-  void PrepareSideRoadHeights(Entity road,List<SideRoadOpening> openings){{
+  void PrepareSideRoadHeights(Entity road,List<SideRoadOpening> openings){using(TestTrace.Measure("SideRoadGround.PrepareSideRoadHeights")){{
    if(openings.Count==0)return;
    var cp=EntityManager.GetComponentData<Composition>(road).m_Edge;
    bool clipped=nativeSideRoadCuts.TryGetValue(road,out var cut)&&cp==cut.Composition;
@@ -63,7 +63,7 @@ namespace RoadStyleIntoKorea {
       float hi=math.max(source.UV[a].x,math.max(source.UV[b].x,source.UV[c].x));
       if(PavingPolicy.Kind(name)>0&&lo>=.28f&&hi<=.30f){stones.Add(world[a]);stones.Add(world[b]);stones.Add(world[c]);}
      }
-    }catch(Exception ){}
+    }catch(Exception traceError){TestTrace.Event("ERROR", "SideRoadGround.cs "+traceError);}
    }
    var terrain=World.GetExistingSystemManaged<TerrainSystem>();
    var height=terrain!=null?terrain.GetHeightData(false):default;
@@ -104,6 +104,6 @@ namespace RoadStyleIntoKorea {
     }
     if(valid)opening.GroundHeights=samples;
    }
-  }}
+  }}}
  }
 }

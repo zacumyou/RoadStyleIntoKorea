@@ -8,3 +8,11 @@
 .controls{display:flex;align-items:center;justify-content:space-between;margin-top:8rem;font-size:12rem}
 .controls button{width:48rem;padding:5rem;background:#344c5a;border:1rem solid #6993aa;border-radius:4rem;color:white;font-size:16rem}.controls button:disabled{opacity:.35}
 .exit{width:100%;margin-top:8rem;padding:6rem;border:1rem solid #52616b;border-radius:4rem;background:transparent;color:#c8d5de;font-size:11rem}.exit:hover{background:rgba(255,255,255,.1)}
+
+.actions{flex-direction:column;align-items:flex-start}.actions>span{margin-bottom:4rem}
+.keys kbd{flex-shrink:0}
+@keyframes hintIn {from{opacity:0}to{opacity:1}}
+.card,.docked {animation:hintIn 140ms ease-out}
+.current{animation:hintIn 120ms ease-out}
+.docked button{transition:background-color 120ms ease-out,border-color 120ms ease-out,transform 90ms ease-out}
+.docked button:active{transform:scale(.97)}

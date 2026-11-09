@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Game.Net;
 using Game.Tools;
@@ -18,8 +18,15 @@ public partial class StyleSystem {
  }
  bool targetedActive;
  void EnqueueSelective(Entity owner,HashSet<Entity> category){
-  if(owner==Entity.Null)return;targetedActive=true;
+  if(owner==Entity.Null)return;
   int mask=category==centerOnlyPending?1:category==edgeOnlyPending?2:category==crossOnlyPending?4:category==pavingOnlyPending?8:0;
+  if(progressiveLoad&&!admittingLoad&&!soundScope&&!userCommandScope&&!userWork.Contains(owner)&&deferredLoad.ContainsKey(owner)&&!pending.Contains(owner)){
+   DeferLoad(owner,mask);TestTrace.Count("load.derivedCoalesced");return;
+  }
+  if(mask==4||!crossOnlyPending.Contains(owner))trafficReclipOnly.Remove(owner);NoteToolSoundWork();MarkUserWork(owner);
+  if(ownerWork.TryGetValue(owner,out var partial)&&WorkSchedulingPolicy.KeepPartial(partial.Kind,mask,soundScope||userCommandScope||userWork.Contains(owner)))TestTrace.Count("work.otherCategoryPreserved");
+  else CancelOwnerWork(owner);
+  targetedActive=true;
   if(mask!=0&&DeferDefaultNode(owner,mask))return;
   if(pending.Contains(owner)){if(centerOnlyPending.Contains(owner)||crossOnlyPending.Contains(owner)||edgeOnlyPending.Contains(owner)||pavingOnlyPending.Contains(owner))category.Add(owner);return;}
   Enqueue(owner);category.Add(owner);
@@ -33,20 +40,20 @@ public partial class StyleSystem {
   bulkCategory=S.BulkCategory;bulkStyle=bulkCategory==ReplaceCategory.Center?(int)S.BulkCenter:bulkCategory==ReplaceCategory.Edge?(int)S.BulkEdge:bulkCategory==ReplaceCategory.Crosswalk?(int)S.BulkCrosswalk:(int)S.BulkPaving;
   string name=bulkCategory==ReplaceCategory.Center?CenterLinePolicy.Asset(bulkStyle):bulkCategory==ReplaceCategory.Edge?AssetCatalog.Edge((EdgeStyle)bulkStyle):bulkCategory==ReplaceCategory.Crosswalk?AssetCatalog.Crosswalk(bulkStyle):"";
   if(!string.IsNullOrEmpty(name)&&assets.Get(name)==Entity.Null){Status="에셋 누락 / Missing: "+name;return;}
-  bulkRoads.Clear();using(var a=roads.ToEntityArray(Allocator.Temp))foreach(var edge in a)if(IsRoad(edge))bulkRoads.Enqueue(edge);
-  Status="분야별 교체 대기 / Category replacement queued: "+bulkRoads.Count;
+  bulkRoads.Clear();using(var a=roads.ToEntityArray(Allocator.Temp))foreach(var edge in a)if(StyleRoad(edge))bulkRoads.Enqueue(edge);
+  Status="분야별 교체 대기 / Category replacement queued: "+bulkRoads.Count;if(bulkRoads.Count>0)PlayStyleSound(StyleSound.Build);
  }
- void TickBulk(){
+ void TickBulk(){using(TestTrace.Measure("BulkReplace.TickBulk")){
   if(!S.Enabled){bulkRoads.Clear();return;}if(bulkRoads.Count==0)return;
   var timer=System.Diagnostics.Stopwatch.StartNew();int n=0;
   while(bulkRoads.Count>0&&n++<4&&timer.Elapsed.TotalMilliseconds<1){
-   var edge=bulkRoads.Dequeue();if(!IsRoad(edge))continue;var ends=EntityManager.GetComponentData<Edge>(edge);
+   var edge=bulkRoads.Dequeue();if(!StyleRoad(edge))continue;var ends=EntityManager.GetComponentData<Edge>(edge);
    if(bulkCategory==ReplaceCategory.Center){if(!EntityManager.HasComponent<CenterChoice>(edge))EntityManager.AddComponent<CenterChoice>(edge);EntityManager.RemoveComponent<CenterPathChoice>(edge);EntityManager.SetComponentData(edge,new CenterChoice{Left=bulkStyle+1,Right=bulkStyle+1});EnqueueCenterOnly(edge);EnqueueCenterOnly(ends.m_Start);EnqueueCenterOnly(ends.m_End);}
    else if(bulkCategory==ReplaceCategory.Edge){if(!EntityManager.HasComponent<EdgeChoice>(edge))EntityManager.AddComponent<EdgeChoice>(edge);EntityManager.SetComponentData(edge,new EdgeChoice{Left=bulkStyle+1,Right=bulkStyle+1});EnqueueEdgeOnly(edge);EnqueueEdgeOnly(ends.m_Start);EnqueueEdgeOnly(ends.m_End);}
    else if(bulkCategory==ReplaceCategory.Crosswalk){if(!EntityManager.HasComponent<CrosswalkChoice>(edge))EntityManager.AddComponent<CrosswalkChoice>(edge);EntityManager.SetComponentData(edge,new CrosswalkChoice{Start=bulkStyle,End=bulkStyle});crossingPlans.Clear();crossingTrafficPlans.Clear();crossingSizes.Clear();EnqueueCrossOnly(edge);EnqueueCrossOnly(ends.m_Start);EnqueueCrossOnly(ends.m_End);RefreshCrosswalkApproach(edge);}
    else {var old=S.PavingBrush;try{S.PavingBrush=(PavingStyle)bulkStyle;foreach(var region in PavingRegions(edge))ChoosePaving(edge,region,false);}finally{S.PavingBrush=old;}}
   }
- }
+ }}
 }}
 
 

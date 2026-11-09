@@ -1,0 +1,10 @@
+.panel{position:absolute;left:24rem;bottom:130rem;width:228rem;padding:12rem 14rem;background-color:rgba(22,28,31,.9);border:1rem solid rgba(149,205,225,.3);border-radius:7rem;color:#edf7fc;pointer-events:none;font-family:"Noto Sans KR";z-index:10}
+.title{font-size:14rem;line-height:20rem;margin-bottom:6rem}
+.count{font-size:13rem;line-height:20rem;display:flex;justify-content:space-between;color:#c8dce5}
+.track{height:6rem;margin-top:7rem;background-color:rgba(255,255,255,.15);border-radius:3rem;overflow:hidden}
+.fill{height:100%;background-color:#4bc5ed}
+@keyframes progressIn {from{opacity:0;transform:translateY(10rem)}to{opacity:1;transform:translateY(0)}}
+@keyframes progressOut {from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(10rem)}}
+.panel{animation:progressIn 160ms ease-out}
+.panel[data-leaving="yes"]{animation:progressOut 160ms ease-in forwards}
+.fill{transition:width 150ms ease-out}

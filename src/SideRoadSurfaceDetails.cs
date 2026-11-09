@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Colossal.Mathematics;
 using Game.Prefabs;
@@ -26,9 +26,21 @@ namespace RoadStyleIntoKorea {
     material.SetColor("_BaseColor",surface.TryGetColorProperty("_BaseColor",out var color)?color:Color.white);
     material.SetFloat("_Metallic",0);material.SetFloat("_Smoothness",.12f);
     material.SetFloat("_AlphaCutoffEnable",1);material.SetFloat("_AlphaCutoff",.1f);
-    HDMaterial.ValidateMaterial(material);pavingMaterials.Add(key,material);sideRoadMarkUV[key]=area;return material;
+    material.SetFloat("_SupportDecals",0);
+    HDMaterial.ValidateMaterial(material);
+    TestTrace.Event("SURFACE_RECEIVER",material.name+" supportDecals="+material.GetFloat("_SupportDecals")+" disabledKeyword="+material.IsKeywordEnabled("_DISABLE_DECALS"));pavingMaterials.Add(key,material);sideRoadMarkUV[key]=area;return material;
    }catch{if(material!=null)UnityEngine.Object.Destroy(material);throw;}
    finally{surface.Unload();}
+  }
+  Bounds2 SideRoadPaintUV(EdgeStyle style,Bounds2 area){
+   var system=World.GetExistingSystemManaged<PrefabSystem>();
+   if(!system.TryGetPrefab<PrefabBase>(assets.Get(AssetCatalog.Edge(style)),out var source)||!(source is NetLaneGeometryPrefab lane)||lane.m_Meshes.Length==0)return area;
+   var bounds=lane.m_Meshes[0].m_Mesh.bounds;float width=bounds.max.x-bounds.min.x;
+   if(width<=0||bounds.min.x>-.08f||bounds.max.x<.08f)return area;
+   float lo=math.lerp(area.min.x,area.max.x,(-.08f-bounds.min.x)/width);
+   float hi=math.lerp(area.min.x,area.max.x,(.08f-bounds.min.x)/width);
+   area.min.x=lo;area.max.x=hi;
+   TestTrace.Event("SIDE_ROAD_PAINT_UV",$"style={style} projectionWidth={width} paintWidth=.16 u0={lo} u1={hi}");return area;
   }
   static void ClearSideRoadMarks(Record record){
    if(record.SideRoadMarks==null)return;
@@ -38,14 +50,14 @@ namespace RoadStyleIntoKorea {
   void PaintSideRoadMarkPath(Record record,EdgeStyle style,SideRoadOpening opening,List<float3> path){
    if(record.SideRoadMarks==null)record.SideRoadMarks=new Record();
    style=style==EdgeStyle.WhiteSolid?EdgeStyle.WhiteSolid:EdgeStyle.YellowSolid;
-   var material=SideRoadMarkMaterial(style,out var area);
+   var material=SideRoadMarkMaterial(style,out var area);area=SideRoadPaintUV(style,area);
    SideRoadMarkGeometry.Build(opening,path,area.min.x,area.max.x,out var vertices,out var indices,out var uv);
    CreatePavingMesh(record.SideRoadMarks,material,vertices,indices,uv,0);
   }
   float PaintSideRoadMark(Record record,EdgeStyle style,SideRoadOpening opening,Bezier4x3 curve,float phase=0){
    if(record.SideRoadMarks==null)record.SideRoadMarks=new Record();
    style=style==EdgeStyle.WhiteSolid?EdgeStyle.WhiteSolid:EdgeStyle.YellowSolid;
-   var material=SideRoadMarkMaterial(style,out var area);
+   var material=SideRoadMarkMaterial(style,out var area);area=SideRoadPaintUV(style,area);
    // Physical 16 cm dashes; the decal projection box is not the paint width.
    // Carry the dash phase across the bend and its straight continuation.
    var arc=new Geometry.Arc(curve);
@@ -75,10 +87,12 @@ namespace RoadStyleIntoKorea {
    }
    CreatePavingMesh(record,material,vertices,indices,uv,0);
   }
-  void PaintSideRoadCurbRims(Entity road,Record record){{
-   var openings=SideRoadOpenings(road);if(openings.Count==0)return;
+  IEnumerable<int> PaintSideRoadCurbRimSteps(Entity road,Record record,List<SideRoadOpening> openings){
+   if(openings.Count==0)yield break;
    var material=CurbMaterial();
    foreach(var opening in openings)foreach(int end in new[]{-1,1}){
+    yield return 0;
+    using(TestTrace.Measure("SideRoad.CurbRimStep")){
     if(opening.CutSurface){
      SideRoadCurbGeometry.Build(opening,end,out var vertices,out var indices,out var uv);
      CreatePavingMesh(record,material,vertices,indices,uv,.002f,true);continue;

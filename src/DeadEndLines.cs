@@ -1,8 +1,8 @@
-﻿using System.Collections.Generic;using Colossal.Mathematics;using Game.Net;using Unity.Entities;using Unity.Mathematics;
+using System.Collections.Generic;using Colossal.Mathematics;using Game.Net;using Unity.Entities;using Unity.Mathematics;
 namespace RoadStyleIntoKorea { public partial class StyleSystem {
-void JoinCenterEnds(Entity node,Record record,bool inspect=false){
+void JoinCenterEnds(Entity node,Record record,bool inspect=false){using(TestTrace.Measure("Analysis.JoinCenterEnds")){
 if(!SafeNode(node))return;var roads=new HashSet<Entity>();foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(IsRoad(e.m_Edge))roads.Add(e.m_Edge);if(roads.Count==2){JoinCenterSeam(node,record,new List<Entity>(roads),inspect);return;}if(roads.Count!=1)return;foreach(var road in roads)JoinDeadEnd(node,record,road,true,inspect);
-}
+}}
 void JoinDeadEnd(Entity node,Record record,Entity road,bool central,bool inspect){
 if(central&&(!CenterDivided(road)||!EntityManager.HasComponent<CenterChoice>(road)))return;
 var centerChoice=EntityManager.HasComponent<CenterChoice>(road)?EntityManager.GetComponentData<CenterChoice>(road):default;
@@ -32,7 +32,7 @@ int before=record.Paint.Count;if(central)PaintLane(node,record,assets.Get(Center
 }
 }
 void JoinDeadEndEdgeGap(Entity node,Record record,Entity road,EdgeStyle style,bool left,Bezier4x3 turn,bool inspect){
- var lanes=Lanes(road);var paths=new List<EdgeBoundary>();Edges(road,record,lanes,Drives(lanes),paths);
+ var lanes=Lanes(road);var paths=new List<EdgeBoundary>();Edges(road,record,lanes,null,paths);
  var crossings=Crossings(road,lanes);var context=new EdgeClearanceContext{Owner=road,Ribbons=EdgeRoadRibbons(road)};
  float best=64;Bezier4x3 join=default;bool found=false;
  foreach(var path in paths){

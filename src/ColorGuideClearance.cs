@@ -6,6 +6,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  sealed class ColorObstacle {
+  internal Entity Entity;
   internal Geometry.Arc Arc;internal float Radius;
   internal float3 Position,Min,Max;internal quaternion Inverse;
  }
@@ -14,10 +15,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(HasColorGuide(owner))manualDirty.Add(owner);
   if(IsRoad(owner)){var edge=EntityManager.GetComponentData<Edge>(owner);if(HasColorGuide(edge.m_Start))manualDirty.Add(edge.m_Start);if(HasColorGuide(edge.m_End))manualDirty.Add(edge.m_End);}
  }
- List<ColorObstacle> ColorGuideObstacles(Entity owner){
-  var owners=new HashSet<Entity>{owner};
-  if(IsRoad(owner)){var edge=EntityManager.GetComponentData<Edge>(owner);owners.Add(edge.m_Start);owners.Add(edge.m_End);}
-  else if(SafeNode(owner))foreach(var edge in EntityManager.GetBuffer<ConnectedEdge>(owner,true))if(IsRoad(edge.m_Edge))owners.Add(edge.m_Edge);
+ List<ColorObstacle> ColorGuideObstacles(HashSet<Entity> owners){using(TestTrace.Measure("ColorGuideClearance.ColorGuideObstacles")){
   var candidates=new HashSet<Entity>();
   foreach(var o in owners){
    foreach(var lane in Lanes(o))candidates.Add(lane);
@@ -36,18 +34,18 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
     var tr=EntityManager.GetComponentData<Game.Objects.Transform>(e);var min=new float3(-1.5f,-1,-DecalHalfLength(prefab,3));var max=-min;
     if(EntityManager.HasComponent<ObjectGeometryData>(prefab)){var b=EntityManager.GetComponentData<ObjectGeometryData>(prefab).m_Bounds;min=b.min;max=b.max;}
     
-    result.Add(new ColorObstacle{Position=tr.m_Position,Inverse=math.inverse(tr.m_Rotation),Min=min,Max=max});
+    result.Add(new ColorObstacle{Entity=e,Position=tr.m_Position,Inverse=math.inverse(tr.m_Rotation),Min=min,Max=max});
    }else if(EntityManager.HasComponent<Curve>(e)){
     float width=EntityManager.HasComponent<NetLaneData>(prefab)?EntityManager.GetComponentData<NetLaneData>(prefab).m_Width:.3f;
     var cuts=new List<Bounds1>();
     if(EntityManager.HasBuffer<CutRange>(e))foreach(var cut in EntityManager.GetBuffer<CutRange>(e,true))cuts.Add(cut.m_CurveDelta);
     cuts.Sort((a,b)=>a.min.CompareTo(b.min));float cursor=0;var curve=CurveOf(e);
-    void AddVisible(float from,float to){if(to-from>.0001f)result.Add(new ColorObstacle{Arc=new Geometry.Arc(Geometry.Cut(curve,from,to)),Radius=math.max(.1f,width*.5f)+.25f+(arrow||name.Contains("Stop Line")?.5f:.05f)});}
+    void AddVisible(float from,float to){if(to-from>.0001f)result.Add(new ColorObstacle{Entity=e,Arc=new Geometry.Arc(Geometry.Cut(curve,from,to)),Radius=math.max(.1f,width*.5f)+.25f+(arrow||name.Contains("Stop Line")?.5f:.05f)});}
     foreach(var cut in cuts){float lo=math.saturate(cut.min),hi=math.saturate(cut.max);if(hi<=lo)continue;if(lo>cursor)AddVisible(cursor,lo);cursor=math.max(cursor,hi);}
     if(cursor<1)AddVisible(cursor,1);
    }
   }return result;
- }
+ }}
  static bool ColorGuideClear(float3 p,List<ColorObstacle> obstacles){
   foreach(var obstacle in obstacles){
    if(obstacle.Arc!=null){

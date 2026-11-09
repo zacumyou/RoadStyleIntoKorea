@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Colossal.Serialization.Entities;
 using Colossal.Mathematics;
@@ -61,7 +61,7 @@ namespace RoadStyleIntoKorea
             if(!apply&&!reset)return true;
             if(apply){
                 try{if(SideRoadMaterial(road)==null){Status="도로 아스팔트 재질을 찾지 못했습니다 / Native road asphalt unavailable";return true;}}
-                catch(Exception ){Status="도로 아스팔트 준비 실패 / Asphalt material failed";return true;}
+                catch(Exception traceError){TestTrace.Event("ERROR", "SideRoad.cs "+traceError);Status="도로 아스팔트 준비 실패 / Asphalt material failed";return true;}
             }
             localStyleCommands.Enqueue(()=>{
                 if(!IsRoad(road))return;
@@ -137,11 +137,12 @@ namespace RoadStyleIntoKorea
                     material.SetFloat("_Metallic",0);material.SetFloat("_Smoothness",.08f);
                     material.SetFloat("_SmoothnessRemapMin",.04f);material.SetFloat("_SmoothnessRemapMax",.12f);
                     material.SetFloat("_NormalScale",.6f);
+                    material.SetFloat("_SupportDecals",0);
                     HDMaterial.ValidateMaterial(material);
                     pavingTextures.AddRange(acquired);sideRoadMaterials.Add(part.m_Piece,material);
                     sideRoadUVs.Add(material,nativeUV);
                     return material;
-                }catch(Exception ){foreach(var a in acquired)a.Unload();if(material!=null)UnityEngine.Object.Destroy(material);}
+                }catch(Exception traceError){TestTrace.Event("ERROR", "SideRoad.cs "+traceError);foreach(var a in acquired)a.Unload();if(material!=null)UnityEngine.Object.Destroy(material);}
                 finally{if(loaded)surface.Unload();}
             }
             return null;
@@ -202,7 +203,7 @@ namespace RoadStyleIntoKorea
                     }
                 }
                 return best>float.MinValue;
-            }catch(Exception ){return false;}
+            }catch(Exception traceError){TestTrace.Event("ERROR", "SideRoad.cs "+traceError);return false;}
             finally{loading.Dispose();data.Dispose();}
         }
         List<SideRoadOpening> SideRoadOpenings(Entity road,bool heights=true)
@@ -251,21 +252,32 @@ namespace RoadStyleIntoKorea
             if(inWorkItem)sideRoadWork[road]=result;
             return result;
         }
-        void PaintSideRoadAprons(Entity road,Record record)
-        {{
-            var openings=SideRoadOpenings(road);if(openings.Count==0)return;
+        IEnumerable<int> PaintSideRoadApronSteps(Entity road,Record record,List<SideRoadOpening> preparedOpenings)
+        {
+            var openings=preparedOpenings.Count>0?preparedOpenings:SideRoadOpenings(road);if(openings.Count==0)yield break;
+            if(preparedOpenings.Count>0)TestTrace.Count("sideRoad.apronHeightReuse",openings.Count);
+            yield return 0;
             var material=SideRoadMaterial(road);var mapping=sideRoadUVs[material];
             foreach(var opening in openings){
-                opening.Mesh(out var vertices,out var indices,out var uv);
-                opening.Skirt(vertices,uv,out var wallVertices,out var wallIndices,out var wallUV);
+                List<float3> vertices,wallVertices;List<int> indices,wallIndices;List<float2> uv,wallUV;
+                using(TestTrace.Measure("SideRoad.ApronTopBuild")){opening.Mesh(out vertices,out indices,out uv);}
+                yield return 0;
+                using(TestTrace.Measure("SideRoad.ApronWallBuild")){opening.Skirt(vertices,uv,out wallVertices,out wallIndices,out wallUV);}
                 for(int i=0;i<uv.Count;i++)uv[i]=mapping.Map(uv[i]);
                 for(int i=0;i<wallUV.Count;i++)wallUV[i]=mapping.Map(wallUV[i]);
-                float lift=opening.CutSurface?0f:.018f;
-                CreatePavingMesh(record,material,vertices,indices,uv,lift);
-                CreatePavingMesh(record,material,wallVertices,wallIndices,wallUV,lift,true);
+                float lift=.018f;
+                if(TestTrace.Active){
+                    float minY=float.MaxValue,maxY=float.MinValue;foreach(var vertex in vertices){minY=math.min(minY,vertex.y);maxY=math.max(maxY,vertex.y);}
+                    TestTrace.Event("SIDE_ROAD_APRON",$"road={road} cut={opening.CutSurface} vertices={vertices.Count} triangles={indices.Count/3} minY={minY} maxY={maxY} lift={lift} material={material.name} shader={material.shader.name} queue={material.renderQueue} decals={(material.HasProperty("_SupportDecals")?material.GetFloat("_SupportDecals"):-1)}");
+                }
+                yield return 0;
+                using(TestTrace.Measure("SideRoad.ApronTopUpload"))CreatePavingMesh(record,material,vertices,indices,uv,lift);
+                yield return 0;
+                using(TestTrace.Measure("SideRoad.ApronWallUpload"))CreatePavingMesh(record,material,wallVertices,wallIndices,wallUV,lift,true);
+                TestTrace.Count("sideRoad.apronsCompleted");yield return 0;
             }
-            PaintSideRoadCurbRims(road,record);
-        }}
-        void DisposeSideRoadMaterials(){sideRoadCutSources.Clear();sideRoadHoverRoad=Entity.Null;sideRoadHoverArc=null;sideRoadWork.Clear();sideRoadUVs.Clear();foreach(var material in sideRoadMaterials.Values)UnityEngine.Object.Destroy(material);sideRoadMaterials.Clear();}
+            foreach(var step in PaintSideRoadCurbRimSteps(road,record,openings))yield return step;
+        }
+        void DisposeSideRoadMaterials(){sideRoadEdgesAfterPaving.Clear();sideRoadCutSources.Clear();sideRoadHoverRoad=Entity.Null;sideRoadHoverArc=null;sideRoadWork.Clear();sideRoadUVs.Clear();foreach(var material in sideRoadMaterials.Values)UnityEngine.Object.Destroy(material);sideRoadMaterials.Clear();}
     }
 }

@@ -1,4 +1,4 @@
-﻿using Game.Net;
+using Game.Net;
 using System.Collections.Generic;
 using Colossal.Mathematics;
 using Unity.Mathematics;
@@ -63,6 +63,10 @@ namespace RoadStyleIntoKorea
             =>((flags&CarLaneFlags.Highway)==0||controlled)
               &&(flags&(CarLaneFlags.Forbidden|CarLaneFlags.SideConnection|CarLaneFlags.UTurnLeft|CarLaneFlags.UTurnRight))==0
               &&angle+.01f>=math.max(45,minimum);
+        // Automatic guides are left turns only; manual editing remains unrestricted.
+        internal static bool AutomaticGuideSource(int lanes)=>lanes>2;
+        internal static bool DrawAutomaticGuide(CarLaneFlags flags,float angle,float minimum)
+            =>(flags&(CarLaneFlags.TurnRight|CarLaneFlags.GentleTurnRight))==0&&DrawLeftGuide(flags,angle,minimum,true);
         internal static bool IsLaneDivider(string name)
             =>name.IndexOf("Car Lane Line",System.StringComparison.OrdinalIgnoreCase)>=0
             ||name.IndexOf("Car Merge Line",System.StringComparison.OrdinalIgnoreCase)>=0

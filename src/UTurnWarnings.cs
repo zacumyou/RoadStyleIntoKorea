@@ -36,8 +36,9 @@ namespace RoadStyleIntoKorea
         {
             if(!S.Arrows)return;
             var candidates=ApproachArrows(owner,drives);
-            foreach(var drive in drives)
+            foreach(var originalDrive in drives)
             {
+                var drive=originalDrive;
                 if(drive.Stop<0&&drive.MergeDirection==0)continue;
                 float stop=drive.Stop>=0?drive.Stop:drive.Arc.Length-.1f;
                 var symbols=drive.MergeDirection!=0?new List<string>{drive.MergeDirection>0?"DiagonalLeft":"DiagonalRight"}:ArrowPolicy.ConnectionSymbols(drive.Turns);symbols=AvailableArrowSymbols(symbols);if(symbols.Count==0)continue;
@@ -64,7 +65,10 @@ namespace RoadStyleIntoKorea
                 {
                     count=1;
                     if(!TryStopArrowPlacement(drive,stop,symbols,count,out first))
-                    {continue;}
+                    {
+                        if(!ExtendShortApproach(drive,out var extended)||!TryStopArrowPlacement(extended,extended.Stop,symbols,count,out first))continue;
+                        drive=extended;
+                    }
                 }
                 for(int i=0;i<count;i++)
                 {

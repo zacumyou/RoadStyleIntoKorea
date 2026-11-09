@@ -6,11 +6,12 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
- EntityQuery hiddenGeneratedPaint,previewNetworks;
+ EntityQuery hiddenGeneratedPaint,previewNetworks,bundleHiddenOwners;
+ readonly HashSet<Entity> hiddenBundleOwners=new HashSet<Entity>();
  readonly HashSet<Entity> previewVisibleOwners=new HashSet<Entity>();
  readonly Dictionary<Entity,(Entity Owner,SubLane Lane)> previewDetachedPaint=new Dictionary<Entity,(Entity,SubLane)>();
  readonly List<Entity> previewRestoreKeys=new List<Entity>();
- void RestorePreviewAttachments(HashSet<Entity> retained=null){
+ void RestorePreviewAttachments(HashSet<Entity> retained=null){using(TestTrace.Measure("PreviewPaintVisibility.RestorePreviewAttachments")){
   if(previewDetachedPaint.Count==0)return;
   previewRestoreKeys.Clear();previewRestoreKeys.AddRange(previewDetachedPaint.Keys);bool synced=false;
   foreach(var e in previewRestoreKeys){
@@ -22,15 +23,24 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(!present)lanes.Add(saved.Lane);
    if(EntityManager.HasComponent<Hidden>(saved.Owner)&&!EntityManager.HasComponent<Hidden>(e)){EntityManager.AddComponent<Hidden>(e);DirtyBatch(e);}
   }
+ }}
+ void SyncEdgeBundleVisibility(){
+  if(bundleHiddenOwners.IsEmptyIgnoreFilter&&hiddenBundleOwners.Count==0)return;
+  var hidden=new HashSet<Entity>();using(var owners=bundleHiddenOwners.ToEntityArray(Allocator.Temp))foreach(var owner in owners)if(records.TryGetValue(owner,out var record)&&HasEdgeBundles(record)&&!previewVisibleOwners.Contains(owner))hidden.Add(owner);
+  var changed=new HashSet<Entity>(hiddenBundleOwners);changed.UnionWith(hidden);
+  foreach(var owner in changed)if(records.TryGetValue(owner,out var record))foreach(var bundle in new[]{record.EdgeBundle,record.JoinBundle})if(bundle!=null)foreach(var surface in bundle.Visual.PavingSurfaces)if(surface.Object!=null&&surface.Object.activeSelf==hidden.Contains(owner))surface.Object.SetActive(!hidden.Contains(owner));
+  hiddenBundleOwners.Clear();hiddenBundleOwners.UnionWith(hidden);
  }
  void CreatePreviewVisibilityQueries(){
+  bundleHiddenOwners=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<Hidden>()},Any=new[]{ComponentType.ReadOnly<Edge>(),ComponentType.ReadOnly<Node>()}});
+
   hiddenGeneratedPaint=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<GeneratedPaint>(),ComponentType.ReadOnly<Owner>()},Any=new[]{ComponentType.ReadOnly<Hidden>(),ComponentType.ReadOnly<Overridden>()},None=new[]{ComponentType.ReadOnly<Deleted>(),ComponentType.ReadOnly<Temp>()}});
   previewNetworks=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<Temp>()},Any=new[]{ComponentType.ReadOnly<Edge>(),ComponentType.ReadOnly<Node>()},None=new[]{ComponentType.ReadOnly<Deleted>()}});
  }
  void PreservePreviewPaint(){
   previewVisibleOwners.Clear();
   if(S==null||!S.Enabled||previewNetworks.IsEmptyIgnoreFilter){RestorePreviewAttachments();return;}
-  if(hiddenGeneratedPaint.IsEmptyIgnoreFilter&&previewDetachedPaint.Count==0&&paintRegistration.Count==0&&changedPaintRegistration.IsEmptyIgnoreFilter)return;
+  if(hiddenGeneratedPaint.IsEmptyIgnoreFilter&&previewDetachedPaint.Count==0&&paintRegistration.Count==0&&changedPaintRegistration.IsEmptyIgnoreFilter&&bundleHiddenOwners.IsEmptyIgnoreFilter)return;
   // Query only hidden mod paint and temporary networks; never traverse the city.
   var unchanged=previewVisibleOwners;
   using(var previews=previewNetworks.ToEntityArray(Allocator.Temp))foreach(var preview in previews){

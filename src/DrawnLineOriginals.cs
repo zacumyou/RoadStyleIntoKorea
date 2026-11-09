@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Game.Net;
 using Unity.Entities;
@@ -7,7 +7,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
  // Reversible, owner-local presentation change. Never touch driving lanes or other mod paint.
  void HideDrawnLineOriginals(Entity owner,Record record,DrawnLineChoice[] choices){
   var replacements=new List<Geometry.Arc>();
-  foreach(var choice in choices)if(choice.Style>=0&&choice.Style<DrawnLinePolicy.LineCount&&assets.Get(DrawnLinePolicy.Assets[choice.Style])!=Entity.Null)
+  foreach(var choice in choices)if(DrawnLinePolicy.IsLine(choice.Style)&&assets.Get(DrawnLinePolicy.Assets[choice.Style])!=Entity.Null)
    replacements.Add(new Geometry.Arc(LineTransform(owner,choice.Local,false)));
   if(replacements.Count==0)return;
   foreach(var lane in Lanes(owner)){

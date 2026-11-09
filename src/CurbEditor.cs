@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Serialization.Entities;
 using Game.Common;
 using Game.Net;
@@ -18,7 +18,7 @@ namespace RoadStyleIntoKorea {
    return region.Height+top;
   }
   bool CurbSelected(Entity edge,PavingRegion region){if(!EntityManager.HasBuffer<CurbChoice>(edge))return false;CurbLimits(region,out float min,out float max);foreach(var c in EntityManager.GetBuffer<CurbChoice>(edge,true))if(c.Kind==region.Kind&&math.abs(c.Min-min)<.1f&&math.abs(c.Max-max)<.1f)return true;return false;}
-  void EnqueueCurb(Entity edge){curbDirty.Add(edge);if(EntityManager.HasComponent<Edge>(edge)){var e=EntityManager.GetComponentData<Edge>(edge);curbDirty.Add(e.m_Start);curbDirty.Add(e.m_End);}targetedActive=true;}
+  void EnqueueCurb(Entity edge){curbDirty.Add(edge);if(EntityManager.HasComponent<Edge>(edge)){var e=EntityManager.GetComponentData<Edge>(edge);if(DerivedEndpointAllowed(e.m_Start,edge))curbDirty.Add(e.m_Start);if(DerivedEndpointAllowed(e.m_End,edge))curbDirty.Add(e.m_End);}targetedActive=true;}
   internal bool CurbTool(Entity edge,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer draw,bool apply,bool reset){
    var region=PickPaving(edge,hit);if(region==null)return false;CurbLimits(region,out float min,out float max);
    if(!S.Enabled||!CachedAssetsReady())return false;
@@ -32,20 +32,20 @@ namespace RoadStyleIntoKorea {
     if(reset){if(index>=0)choices.RemoveAt(index);}else if(index>=0)choices[index]=choice;else choices.Add(choice);EnqueueCurb(edge);EnqueuePaving(edge);var ends=EntityManager.GetComponentData<Edge>(edge);EnqueuePaving(ends.m_Start);EnqueuePaving(ends.m_End);
    });return true;
   }
-  void ReleaseCurb(Entity owner){if(!curbRecords.TryGetValue(owner,out var r))return;foreach(var e in r.Paint)RetirePaint(e);foreach(var surface in r.PavingSurfaces)surface.Dispose();r.PavingSurfaces.Clear();r.PavingFaces.Clear();curbRecords.Remove(owner);}
+  void ReleaseCurb(Entity owner){if(!curbRecords.TryGetValue(owner,out var r))return;foreach(var e in r.Paint)RetirePaint(e);foreach(var surface in r.PavingSurfaces)surface.Dispose();r.PavingSurfaces.Clear();r.PavingFaces.Clear();r.PavingRenderHistory="root";curbRecords.Remove(owner);}
   void ClearCurbs(){curbDirty.Clear();foreach(var owner in new List<Entity>(curbRecords.Keys))ReleaseCurb(owner);}
-  bool TickCurbs(){{
-   if(curbDirty.Count==0)return false;Entity owner=Entity.Null;foreach(var e in curbDirty){owner=e;break;}
+  bool TickCurbs(){using(TestTrace.Measure("CurbEditor.TickCurbs")){{
+   if(curbDirty.Count==0)return false;Entity owner=ReadyOwner(curbDirty,e=>!StagedDependencyPending(e)&&RecordRegistered(curbRecords,e));if(owner==Entity.Null)return false;
    if(DeferDefaultNode(owner,128)){curbDirty.Remove(owner);return true;}
    if(Live(owner)&&!CachedAssetsReady())return false;
    if(curbRecords.TryGetValue(owner,out var old))foreach(var e in old.Paint)if(Live(e)&&EntityManager.HasComponent<Created>(e))return false;
-   EntityManager.CompleteAllTrackedJobs();curbDirty.Remove(owner);ReleaseCurb(owner);if(!Live(owner))return true;
+   EntityManager.CompleteAllTrackedJobs();curbDirty.Remove(owner);ConsumeDeferredLoad(owner,128);TraceUserWorkStart(owner);ReleaseCurb(owner);if(!Live(owner)||StyleBlocked(owner))return true;
    var r=new Record();curbRecords[owner]=r;
-   try{if(IsRoad(owner)){BuildEdgeCurbs(owner,r);BuildEdgeGutters(owner,r);}else if(SafeNode(owner)){BuildCornerCurbs(owner,r);BuildCornerGutters(owner,r);}}catch(System.Exception ){failed++;ReleaseCurb(owner);}
+   try{if(IsRoad(owner)){BuildEdgeCurbs(owner,r);BuildEdgeGutters(owner,r);}else if(SafeNode(owner)){BuildCornerCurbs(owner,r);BuildCornerGutters(owner,r);}}catch(System.Exception traceError){TestTrace.Event("ERROR", "CurbEditor.cs "+traceError);failed++;ReleaseCurb(owner);}
    ObserveOwnerShape(owner);return true;
-  }}
+  }}}
   bool CurbRepresentative(PavingRegion r){CurbLimits(r,out float min,out _);return math.abs(r.PaintMin-min)<.01f;}
-  void BuildEdgeCurbs(Entity edge,Record r){
+  void BuildEdgeCurbs(Entity edge,Record r){using(TestTrace.Measure("CurbEditor.BuildEdgeCurbs")){
    if(!EntityManager.HasBuffer<CurbChoice>(edge)||EntityManager.GetBuffer<CurbChoice>(edge,true).Length==0||!EntityManager.HasComponent<EdgeGeometry>(edge))return;var shape=EntityManager.GetComponentData<EdgeGeometry>(edge);
    var sharedRamps=CurbRamps(edge);
    Geometry.Arc sideRoadArc=EntityManager.HasBuffer<SideRoadChoice>(edge)&&EntityManager.GetBuffer<SideRoadChoice>(edge,true).Length>0?new Geometry.Arc(CurveOf(edge)):null;
@@ -60,8 +60,8 @@ namespace RoadStyleIntoKorea {
      if(arc.Length-start>.05f){float lo=arc.T(start);PaintCurbLane(edge,r,Geometry.Cut(a,lo,1),Geometry.Cut(b,lo,1),fromA,0,sharedRamps);}
     }
    }
-  }
-  void BuildCornerCurbs(Entity node,Record r){
+  }}
+  void BuildCornerCurbs(Entity node,Record r){using(TestTrace.Measure("CurbEditor.BuildCornerCurbs")){
    var edges=new List<Entity>();foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(node,true))edges.Add(e.m_Edge);
    foreach(var edge in edges){
     if(!IsRoad(edge)||!EntityManager.HasBuffer<CurbChoice>(edge)||EntityManager.GetBuffer<CurbChoice>(edge,true).Length==0||!EntityManager.HasComponent<Composition>(edge))continue;
@@ -76,9 +76,9 @@ namespace RoadStyleIntoKorea {
      float split=data.m_MiddleOffset;var s=right?shape.m_Right:shape.m_Left;float origin=right?split:-data.m_Width*.5f;float width=right?data.m_Width*.5f-split:split+data.m_Width*.5f;
      if(width<=0||min<origin-.01f||max>origin+width+.01f)continue;
      min=math.max(min,origin);max=math.min(max,origin+width);
-     PaintNativeCornerCurbs(node,r,composition,s,origin,width,min,max,right,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft,CurbHeight(region));
+     PaintNativeCornerCurbs(node,r,composition,s,origin,width,min,max,right,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft,CurbHeight(region),CornerPavingWarp(node,edge,region,start,right,data,s,origin,width,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft));
     }
    }
-  }
+  }}
  }
 }

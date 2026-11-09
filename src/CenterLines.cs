@@ -17,15 +17,20 @@ namespace RoadStyleIntoKorea
             var cp=EntityManager.GetComponentData<Composition>(edge).m_Edge;
             if(!EntityManager.HasBuffer<NetCompositionPiece>(cp))return false;
             foreach(var p in EntityManager.GetBuffer<NetCompositionPiece>(cp,true))
-                if((p.m_SectionFlags&NetSectionFlags.Median)!=0&&(p.m_SectionFlags&(NetSectionFlags.Underground|NetSectionFlags.Hidden|NetSectionFlags.Overhead))==0&&(p.m_PieceFlags&NetPieceFlags.BlockTraffic)!=0&&p.m_Size.x>.05f)return true;
+                if(CenterMedianPiece(p))return true;
             return false;
         }
+        // RoadBuilder marks the section containing the composition origin as Median;
+        // on asymmetric roads that may be empty asphalt beside the actual divider.
+        bool CenterMedianPiece(NetCompositionPiece p)=>CenterLinePolicy.PhysicalMedian(PieceName(p.m_Piece),
+            (p.m_SectionFlags&NetSectionFlags.Median)!=0,(p.m_PieceFlags&NetPieceFlags.BlockTraffic)!=0,
+            (p.m_SectionFlags&(NetSectionFlags.Hidden|NetSectionFlags.HiddenSurface|NetSectionFlags.Underground|NetSectionFlags.Overhead))!=0,p.m_Size.x);
         bool SingleMedian(Entity edge,out float position){
             position=0;if(!EntityManager.HasComponent<Composition>(edge))return false;
             var cp=EntityManager.GetComponentData<Composition>(edge).m_Edge;if(!EntityManager.HasBuffer<NetCompositionPiece>(cp))return false;
             var sections=new HashSet<int>();float min=float.MaxValue,max=float.MinValue;
             foreach(var piece in EntityManager.GetBuffer<NetCompositionPiece>(cp,true)){
-                if((piece.m_SectionFlags&NetSectionFlags.Median)==0||(piece.m_SectionFlags&(NetSectionFlags.Hidden|NetSectionFlags.Underground|NetSectionFlags.Overhead))!=0||(piece.m_PieceFlags&NetPieceFlags.BlockTraffic)==0||piece.m_Size.x<=.05f)continue;
+                if(!CenterMedianPiece(piece))continue;
                 sections.Add(piece.m_SectionIndex);min=math.min(min,piece.m_Offset.x-piece.m_Size.x*.5f);max=math.max(max,piece.m_Offset.x+piece.m_Size.x*.5f);
             }
             position=(min+max)*.5f;return sections.Count==1;
@@ -37,6 +42,13 @@ namespace RoadStyleIntoKorea
                 if(CompositionPosition(edge,Geometry.Position(CurveOf(lane),.5f),out float x))result[lane]=x;
             }
             return result;
+        }
+        bool FirstMedianDrive(Entity lane,float position,float median,Dictionary<Entity,float> positions,Dictionary<Entity,bool> halves){
+            foreach(var other in positions){
+                if(halves[other.Key]!=halves[lane])continue;
+                if((position-median)*(other.Value-median)>0&&math.abs(other.Value-median)<math.abs(position-median)-.05f)return false;
+            }
+            return true;
         }
         List<CenterPath> CenterPaths(Entity edge,List<Entity> lanes,EdgeStyle style)
         {
@@ -68,18 +80,25 @@ namespace RoadStyleIntoKorea
             }
             bool singleMedian=SingleMedian(edge,out float medianPosition);
             var medianDrives=singleMedian?MedianDrivePositions(edge,lanes):null;
+            // Native edge lanes are split at the road midpoint. End deformation
+            // must not let a lane in one half eliminate the other half's paint.
+            var medianHalves=new Dictionary<Entity,bool>();
+            if(singleMedian)foreach(var drive in medianDrives)medianHalves[drive.Key]=center.Nearest(Geometry.Position(CurveOf(drive.Key),.5f))<.5f;
             foreach(var lane in lanes)
             {
                 if(!EntityManager.HasComponent<CarLane>(lane)||EntityManager.HasComponent<MasterLane>(lane)||EntityManager.HasComponent<ParkingLane>(lane))continue;
                 var flags=EntityManager.GetComponentData<CarLane>(lane).m_Flags;
                 if((flags&CarLaneFlags.SideConnection)!=0||!MotorLanePrefab(Prefab(lane)))continue;
-                if(singleMedian){if(!medianDrives.TryGetValue(lane,out float lateral)||!CenterLinePolicy.FirstFromMedian(lateral,medianPosition,medianDrives.Values))continue;}
+                if(singleMedian){if(!medianDrives.TryGetValue(lane,out float lateral)||!FirstMedianDrive(lane,lateral,medianPosition,medianDrives,medianHalves))continue;}
                 else if((flags&CarLaneFlags.LeftLimit)==0)continue;
                 var c=CurveOf(lane);var mid=Geometry.Position(c,.5f);float t=center.Nearest(mid);
                 bool left=math.dot(mid-Geometry.Position(center.Curve,t),Geometry.Left(Geometry.Tangent(center.Curve,t)))>=0;
                 var original=CenterLinePolicy.MedianSide(c,Width(lane),CenterLinePolicy.HalfWidth((int)style));
-                float extra=InnerEmptyWidth(edge,c,Width(lane));
-                result.Add(new CenterPath{Curve=CenterLinePolicy.MedianSide(c,Width(lane)+extra*2,CenterLinePolicy.HalfWidth((int)style)),Original=original,Shifted=extra>.001f,Left=left,Offset=math.dot(mid-Geometry.Position(center.Curve,t),Geometry.Left(Geometry.Tangent(center.Curve,t)))});
+                float empty=InnerEmptyWidth(edge,c,Width(lane));
+                // Center the paint itself in the inner empty strip, without
+                // the normal driving-lane paint inset shifting its midpoint.
+                var paint=empty>.001f?DrawnLinePolicy.OffsetFollowing(c,(Width(lane)+empty)*.5f):original;
+                result.Add(new CenterPath{Curve=paint,Original=original,Shifted=empty>.001f,Left=left,Offset=math.dot(mid-Geometry.Position(center.Curve,t),Geometry.Left(Geometry.Tangent(center.Curve,t)))});
             }
             return result;
         }
@@ -111,7 +130,7 @@ namespace RoadStyleIntoKorea
             return result;
         }
         void ApplyCenterLines(Entity edge,Record record,List<Entity> lanes)
-        {
+        {using(TestTrace.Measure("CenterLines.ApplyCenterLines")){
             if(!EntityManager.HasComponent<CenterChoice>(edge))return;
             var paintedPaths=new List<Bezier4x3>();
             foreach(var path in StyledCenterPaths(edge,lanes)){
@@ -122,7 +141,7 @@ namespace RoadStyleIntoKorea
                 if(style!=EdgeStyle.None&&before==record.Paint.Count&&NearbyCrossings(edge).Count==0)continue;
                 HideCenterOriginals(path,lanes,record);
             }
-        }
+        }}
         static bool SameCenterPath(Bezier4x3 a,Bezier4x3 b){
             if(math.distancesq(a.a,b.d)<.0001f)b=Geometry.Reverse(b);
             return math.distancesq(a.a,b.a)<.0001f&&math.distancesq(a.b,b.b)<.0001f&&math.distancesq(a.c,b.c)<.0001f&&math.distancesq(a.d,b.d)<.0001f;

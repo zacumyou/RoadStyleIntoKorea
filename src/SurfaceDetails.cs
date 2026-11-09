@@ -12,7 +12,7 @@ namespace RoadStyleIntoKorea
     public partial class StyleSystem
     {
         void ApplySurfaceDetails(Entity owner,Record record,List<Entity> lanes,List<Drive> drives)
-        {
+        {using(TestTrace.Measure("SurfaceDetails.ApplySurfaceDetails")){
             if(!S.LaneBoundaryCracks)return;
             var crossings=NearbyCrossings(owner);
             var boundaries=new List<Bezier4x3>();
@@ -29,7 +29,7 @@ namespace RoadStyleIntoKorea
                     PaintLane(owner,record,assets.Get(AssetCatalog.BoundaryCrack),piece);
                 boundaries.Add(curve);
             }
-        }
+        }}
         static bool SameSurfacePath(Bezier4x3 a,Bezier4x3 b)
         {
             const float tolerance=.04f; // 20cm, squared; supports opposite stored directions.

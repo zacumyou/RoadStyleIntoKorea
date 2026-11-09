@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using Colossal.Mathematics;
@@ -33,6 +33,7 @@ namespace RoadStyleIntoKorea
     {
         sealed class Record
         {
+            internal readonly List<FillVisual> Fills=new List<FillVisual>();
             internal readonly List<Entity> Paint=new List<Entity>();
             internal readonly List<Entity> CrossPaint=new List<Entity>();
             internal readonly HashSet<Entity> CrossHidden=new HashSet<Entity>();
@@ -42,16 +43,20 @@ namespace RoadStyleIntoKorea
             internal readonly HashSet<Entity> CenterHidden=new HashSet<Entity>();
             internal readonly List<Entity> EdgeJoins=new List<Entity>();
             internal readonly List<Entity> PavingPaint=new List<Entity>();
-            internal readonly HashSet<string> PavingFaces=new HashSet<string>();
+            internal readonly HashSet<PavingFaceKey> PavingFaces=new HashSet<PavingFaceKey>();
+            internal string PavingRenderHistory="root";
+            internal bool StagePavingUploads;internal readonly WorkQueue<PavingBatch> PavingUploads=new WorkQueue<PavingBatch>();
+            internal bool BatchPaving;internal readonly List<PavingBatch> PavingBatches=new List<PavingBatch>();
             internal readonly List<PavingSurfaceInstance> PavingSurfaces=new List<PavingSurfaceInstance>();
             internal Record SideRoadMarks;
+            internal EdgeBundle EdgeBundle,JoinBundle;
             internal readonly List<Entity> EdgePaint=new List<Entity>();
             internal readonly HashSet<Entity> EdgeHidden=new HashSet<Entity>();
             internal readonly HashSet<Entity> Hidden=new HashSet<Entity>();
         }
         sealed class Drive
         {
-            internal Entity Entity,Crossing,End,Owner;internal Bezier4x3 Curve;internal float Width;internal float Stop=-1;internal bool StopPainted,StopSuppressed;
+            internal Entity Entity,Crossing,End,Owner,ContinuationOwner;internal Bezier4x3 Curve;internal float Width;internal float Stop=-1;internal bool StopPainted,StopSuppressed;
             internal Geometry.Route Arc;
             internal CarLaneFlags Turns;
             internal int MergeDirection;
@@ -76,22 +81,24 @@ namespace RoadStyleIntoKorea
         Settings S=>Mod.Options;
         protected override void OnCreate()
         {
-            base.OnCreate();CreateNewRoadQuery();CreateRefreshQueries();
+            base.OnCreate();nativePaintVisibility=NativePaintVisibility.Install(World,EntityManager);nativeObjectVisibility=NativePaintVisibility.InstallObjects(World,EntityManager);CreateNewRoadQuery();CreateRefreshQueries();
             roads=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<Edge>(),ComponentType.ReadOnly<Game.Net.Road>(),ComponentType.ReadOnly<PrefabRef>()},None=new[]{ComponentType.ReadOnly<Deleted>(),ComponentType.ReadOnly<Temp>()}});
             dirty=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<Edge>(),ComponentType.ReadOnly<Game.Net.Road>()},Any=new[]{ComponentType.ReadOnly<Created>(),ComponentType.ReadOnly<Updated>()},None=new[]{ComponentType.ReadOnly<Temp>()}});
             generated=GetEntityQuery(ComponentType.ReadOnly<GeneratedPaint>());CreatePaintRegistrationQuery();CreatePreviewVisibilityQueries();
-            revealed=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<OriginalPaintHidden>()},None=new[]{ComponentType.ReadOnly<Hidden>(),ComponentType.ReadOnly<Deleted>()}});
+            revealed=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<OriginalPaintHidden>()},None=new[]{ComponentType.ReadOnly<Hidden>(),ComponentType.ReadOnly<Deleted>(),ComponentType.ReadOnly<Temp>()}});
             deletedOwners=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<Deleted>()},Any=new[]{ComponentType.ReadOnly<Edge>(),ComponentType.ReadOnly<Node>()},None=new[]{ComponentType.ReadOnly<Temp>()}});
             laneArchetype=EntityManager.CreateArchetype(typeof(Lane),typeof(Game.Net.SecondaryLane),typeof(Curve),typeof(PrefabRef),typeof(Owner),typeof(LaneGeometry),typeof(CullingInfo),typeof(MeshBatch),typeof(Created),typeof(Updated),typeof(GeneratedPaint));
         }
         protected override void OnGamePreload(Purpose purpose,GameMode mode)
         {
             // Entities from the previous world must not be interpreted in the new save.
-            Clear();ready=false;assets.Named.Clear();assets.Names.Clear();
-            if(S!=null)S.Enabled=true;base.OnGamePreload(purpose,mode);
+            bridgeCommands.Clear();bridgeResults.Clear();bridgeObserved.Clear();ResetPresetSession();Clear();ready=false;assets.Named.Clear();assets.Names.Clear();
+            if(S!=null)S.Enabled=true;base.OnGamePreload(purpose,mode);BeginCityLoading(purpose,mode);
         }
         protected override void OnGameLoadingComplete(Purpose purpose,GameMode mode)
-        {base.OnGameLoadingComplete(purpose,mode);ready=mode==GameMode.Game;active=false;if(S!=null)S.Enabled=true;if(ready){RestoreBeforeWorldReady();}}
+        {TestTrace.Event("LOAD_COMPLETE",$"purpose={purpose} mode={mode}");base.OnGameLoadingComplete(purpose,mode);cityLoading=false;ready=mode==GameMode.Game;active=false;if(S!=null)S.Enabled=true;
+         if(ready&&!cityLoad.Started)RestoreBeforeWorldReady();
+         TestTrace.Event("LOAD_PIPELINE",$"world-visible earlyStarted={cityLoad.Started} pending={pending.Count} deferred={deferredLoad.Count} walk={walkDirty.Count}");}
         internal bool Live(Entity e)=>e!=Entity.Null&&EntityManager.Exists(e)&&!EntityManager.HasComponent<Deleted>(e)&&!EntityManager.HasComponent<Temp>(e);
         internal bool IsRoad(Entity e)
         {
@@ -107,8 +114,8 @@ namespace RoadStyleIntoKorea
             foreach(var v in b){var e=v.m_Edge;if(!Live(e)||!EntityManager.HasComponent<PrefabRef>(e))continue;var p=EntityManager.GetComponentData<PrefabRef>(e).m_Prefab;if(!EntityManager.HasComponent<RoadData>(p))continue;if(!IsRoad(e))return false;road=true;}
             return road;
         }
-        internal void RequestApply(int scope=0){if(!CannotReplaceAll){defaultsScope=math.clamp(scope,0,2);applyRequested=true;}}
-        internal void RequestRestore(){restoreRequested=true;}
+        internal void RequestApply(int scope=0){if(!CannotReplaceAll){defaultsScope=math.clamp(scope,0,2);applyRequested=true;PlayStyleSound(StyleSound.Build);}}
+        internal void RequestRestore(){if(!restoreRequested)PlayStyleSound(StyleSound.Remove);restoreRequested=true;}
         internal void Inspect()
         {
             if(!ready){Status="도시를 먼저 불러오세요 / Load a city first";return;}
@@ -120,7 +127,7 @@ namespace RoadStyleIntoKorea
         {
             BeginDefaultReplacement();
         }
-        void Enqueue(Entity e){crossOnlyPending.Remove(e);centerOnlyPending.Remove(e);InvalidateToolPreview();markingsOnlyPending.Remove(e);pavingOnlyPending.Remove(e);edgeOnlyPending.Remove(e);if(e!=Entity.Null&&pending.Add(e))queue.Enqueue(e);}
+        void Enqueue(Entity e){trafficReclipOnly.Remove(e);if(e!=Entity.Null){NoteToolSoundWork();MarkUserWork(e);}CancelOwnerWork(e);crossOnlyPending.Remove(e);centerOnlyPending.Remove(e);InvalidateToolPreview();markingsOnlyPending.Remove(e);pavingOnlyPending.Remove(e);edgeOnlyPending.Remove(e);if(e!=Entity.Null&&pending.Add(e)){queue.Enqueue(e);TraceQueued(e);TestTrace.Count("enqueue.full");}}
         void EnqueueEdgeOnly(Entity e)=>EnqueueSelective(e,edgeOnlyPending);
         float nextAssetRefresh;
         bool CachedAssetsReady()
@@ -141,43 +148,63 @@ namespace RoadStyleIntoKorea
             Enqueue(e);
             if(EntityManager.HasComponent<Edge>(e)){var v=EntityManager.GetComponentData<Edge>(e);Enqueue(v.m_Start);Enqueue(v.m_End);}
         }
-        protected override void OnUpdate(){
-UpdateWithTrace();
-        }
+        float previousStyleWorkMs;
+        protected override void OnUpdate(){using(HitchTrace.Update(pending.Count,topologyDirty.Count,loadRestorePending||progressiveLoad))using(RuntimeCostTrace.Measure("StyleUpdate"))using(TestTrace.Measure("StyleSystem.OnUpdate")){
+var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();}finally{TickLoadProgress();previousStyleWorkMs=(float)updateWatch.Elapsed.TotalMilliseconds;TestTrace.Tick(queue.Count,records.Count,loadRestorePending||progressiveLoad,UnityEngine.Time.unscaledDeltaTime);TestTrace.State("pending",pending.Count);TestTrace.State("deferredLoad",deferredLoad.Count);TestTrace.State("curbs",curbDirty.Count);TestTrace.State("manual",manualDirty.Count);TestTrace.State("guides",guideDirty.Count);TestTrace.State("approaches",approachPending.Count);TestTrace.State("topology",topologyDirty.Count);}
+        }}
         void UpdateWithTrace()
-        {
+        {using(TestTrace.Measure("StyleSystem.UpdateWithTrace")){
+            TryBeginCityRestore();
             if(!ready||S==null||saving)return;
-            ReleaseDeletedStyleOwners();CollectNewRoadStyles();
+            TickFillEditor();
+            FlushSideRoadEdgesAfterPaving();
+            ReleaseDeletedStyleOwners();if(!cityLoading)CollectNewRoadStyles();
             var frameWork=Stopwatch.StartNew();double bulkBudget=defaultsReplacing?DefaultFrameBudget():ApplyAllPolicy.FrameMilliseconds;
             BeginScheduledRestore();
-            CollectTopology();
+            // Do not consume or replace an incomplete initial selection snapshot.
+            if(loadRestorePending&&!restoreRequested&&S.Enabled)return;
+            PruneRefreshScopes();CollectTopology();
             AdmitLoadWork();
             AuditPaint();
             CheckNativeCrossings();
+            double restoreBudget=LoadBudgetPolicy.RestoreBudget(UnityEngine.Time.unscaledDeltaTime,previousStyleWorkMs,LoadingThroughput);
+            bool LoadTimeRemaining()=>!loadBatchActive||frameWork.Elapsed.TotalMilliseconds<restoreBudget;
+            bool localFrame=!restoreRequested&&S.Enabled&&TickLocalStyles();
+            PromoteUserWork();
             bool guideFrame=!restoreRequested&&(guideCommands.Count>0||guideDirty.Count>0);
-            if(!restoreRequested&&S.Enabled)TickGuides();
+            if(!restoreRequested&&S.Enabled&&(guideCommands.Count>0||!localFrame&&LoadTimeRemaining()&&WorkSchedulingPolicy.GuidesFirst(UnityEngine.Time.frameCount,queue.Count>0)))TickGuides();
             if(defaultsReplacing&&defaultsFinalizing&&!restoreRequested&&S.Enabled)
                 for(int step=1;step<16&&frameWork.Elapsed.TotalMilliseconds<bulkBudget;step++){
                     int before=guideDirty.Count+guideCommands.Count;if(before==0)break;
                     TickGuides();if(guideDirty.Count+guideCommands.Count>=before)break;
                 }
-            if(loadBatchActive&&guideFrame&&frameWork.Elapsed.TotalMilliseconds>=LoadBudgetPolicy.FrameBudget(UnityEngine.Time.unscaledDeltaTime))return;
-            bool localFrame=!restoreRequested&&S.Enabled&&TickLocalStyles();
-            bool approachFrame=localFrame||crossingDistancePriority.Count==0&&(!restoreRequested&&S.Enabled&&TickCurbs()||!restoreRequested&&S.Enabled&&TickManual()||!restoreRequested&&S.Enabled&&TickApproaches());
+            if(loadBatchActive&&!localFrame&&!restoreRequested&&S.Enabled&&WorkSchedulingPolicy.GuidesFirst(UnityEngine.Time.frameCount,queue.Count>0))
+                for(int step=1;step<16&&LoadTimeRemaining();step++){
+                    int before=guideDirty.Count+guideCommands.Count;if(before==0)break;
+                    TickGuides();if(guideDirty.Count+guideCommands.Count>=before)break;
+                    TestTrace.Count("load.guidesBatched");
+                }
+            if(loadBatchActive&&guideFrame&&frameWork.Elapsed.TotalMilliseconds>=restoreBudget)return;
+            bool auxiliaryFrame=WorkSchedulingPolicy.AuxiliaryFirst(UnityEngine.Time.frameCount,queue.Count>0);
+            if(!localFrame&&auxiliaryFrame&&crossingDistancePriority.Count==0&&LoadTimeRemaining()&&!restoreRequested&&S.Enabled)TickAuxiliary();
             // Advance cheap iterator stages in the same frame, within the shared budget.
             if(defaultsReplacing&&!localFrame&&!restoreRequested&&S.Enabled&&crossingDistancePriority.Count==0){
                 // Bulk application can spend more time per frame than live editing.
                 // Each tick retains its native Created/ownership guards; stop if blocked.
                 for(int step=1;step<ApplyAllPolicy.StageLimit&&frameWork.Elapsed.TotalMilliseconds<bulkBudget;step++)
-                    if(!(TickCurbs()||TickManual()||TickApproaches()))break;
-            }else if(loadBatchActive&&!localFrame&&!restoreRequested&&S.Enabled)
-                for(int step=1;step<4&&approachWork!=null&&frameWork.Elapsed.TotalMilliseconds<LoadBudgetPolicy.FrameBudget(UnityEngine.Time.unscaledDeltaTime);step++)TickApproaches();
+                    if(!(TickAuxiliary()))break;
+            }else if(loadBatchActive&&!localFrame&&auxiliaryFrame&&!restoreRequested&&S.Enabled)
+                for(int step=1;step<64&&LoadTimeRemaining();step++){
+                    // Cheap completed owners need not impose an extra frame of delay.
+                    if(!(TickAuxiliary()))break;
+                }
             CaptureNextOwner();
             UpdateTransportAppearance();
-            if(S.Enabled&&!restoring&&!restoreRequested)RetryNativePaving();
+            if(S.Enabled&&!restoring&&!restoreRequested)RetryNativePaving(frameWork,progressiveLoad&&!localFrame&&UnityEngine.Time.realtimeSinceStartup-lastUserEdit>=.15f?restoreBudget:0);
             if(restoreRequested||(!restoring&&(active||records.Count>0||curbRecords.Count>0||manualRecords.Count>0||guideRecords.Count>0||approachRecords.Count>0||approachStopRecords.Count>0||nativePavingBindings.Count>0||queue.Count>0)&&!S.Enabled))
             {
-                crossingDistanceEdits.Clear();crossingDistancePriority.Clear();localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();CancelDefaultReplacement();dragStyleCommands.Clear();newRoadStyles.Clear();targetedActive=false;bulkRoads.Clear();restoreRequested=false;applyRequested=false;active=false;pavingActive=false;restoring=true;crossOnlyPending.Clear();centerOnlyPending.Clear();queue.Clear();pending.Clear();edgeOnlyPending.Clear();pavingOnlyPending.Clear();markingsOnlyPending.Clear();
+                foreach(var workOwner in new List<Entity>(ownerWork.Keys))CancelOwnerWork(workOwner);crossRefreshWindows.Clear();
+                ResetPresetSession();crossingDistanceEdits.Clear();crossingDistancePriority.Clear();localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();CancelDefaultReplacement();dragStyleCommands.Clear();newRoadStyles.Clear();targetedActive=false;bulkRoads.Clear();restoreRequested=false;applyRequested=false;active=false;pavingActive=false;restoring=true;crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();queue.Clear();pending.Clear();edgeOnlyPending.Clear();pavingOnlyPending.Clear();markingsOnlyPending.Clear();
                 foreach(var owner in records.Keys)Enqueue(owner);
             }
             if(restoring)
@@ -190,28 +217,62 @@ UpdateWithTrace();
             if(applyRequested){applyRequested=false;Begin();}
             TickDefaultReplacement();
             TickBulk();
-            TickDraggedStyles();
+            try{userCommandScope=true;TickDraggedStyles();}finally{userCommandScope=false;}
             TickNewRoadStyles();
             if(!active&&!pavingActive&&!targetedActive&&queue.Count==0)return;
             var watch=frameWork;int count=0;
-            int ownerLimit=defaultsReplacing?ApplyAllPolicy.OwnerLimit:loadBatchActive?math.min(4,math.clamp(S.RoadsPerFrame,1,64)):math.clamp(S.RoadsPerFrame,1,64);
-            double timeLimit=defaultsReplacing?bulkBudget:loadBatchActive?math.min(S.Milliseconds,LoadBudgetPolicy.FrameBudget(UnityEngine.Time.unscaledDeltaTime)):math.clamp(S.Milliseconds,1,8);
+            int ownerLimit=defaultsReplacing?ApplyAllPolicy.OwnerLimit:loadBatchActive?64:math.clamp(S.RoadsPerFrame,1,64);
+            double timeLimit=defaultsReplacing?bulkBudget:loadBatchActive?restoreBudget:math.clamp(S.Milliseconds,1,8);
             int attempts=queue.Count;
-            if(attempts>0)EntityManager.CompleteAllTrackedJobs();
-            while((!approachFrame||loadBatchActive||defaultsReplacing)&&queue.Count>0&&attempts-->0&&count<ownerLimit&&watch.Elapsed.TotalMilliseconds<timeLimit)
+            // Avoid waiting on all game jobs when this frame cannot execute work.
+            bool workSynchronized=false;
+            while(count<ownerLimit&&watch.Elapsed.TotalMilliseconds<timeLimit)
             {
-                
+                if(queue.Count==0||attempts<=0){
+                    // Refill only within the existing shared budget. Each admission
+                    // rechecks user grace, owner/neighbor dependencies and queue cap.
+                    // At most four bounded scan windows per frame; no busy retry.
+                    if(!loadBatchActive||localFrame||!progressiveLoad)break;
+                    int before=queue.Count;
+                    using(TestTrace.Measure("LoadRestore.ReadyRefill"))AdmitLoadWork();
+                    if(queue.Count<=before){TestTrace.Count("load.refillNoMainProgress");break;}
+                    TestTrace.Count("load.readyRefill");attempts=queue.Count;
+                }
+                attempts--;
                 var e=queue.Dequeue();
+                if(!WorkSchedulingPolicy.CanStart(ownerWork.Count,ownerWork.ContainsKey(e),userWork.Contains(e),LoadingThroughput)){queue.Enqueue(e);TestTrace.Count("queue.blockedSlots");continue;}
+                if(AwaitingCrossRefresh(e)){queue.Enqueue(e);TestTrace.Count("refresh.crossCoalesced");continue;}
+                // Native reconstruction arrives in several waves. Keep queued
+                // category edits until the existing topology debounce commits,
+                // instead of rebuilding them here and again from that batch.
+                if(AwaitingTopology(e)){queue.Enqueue(e);TestTrace.Count("refresh.workCoalesced");continue;}
+                if(progressiveLoad&&pavingOnlyPending.Contains(e)&&PavingNodeDependenciesPending(e)){
+                    CancelOwnerWork(e);
+                    pavingOnlyPending.Remove(e);DeferLoad(e,8);
+                    if(centerOnlyPending.Contains(e)||crossOnlyPending.Contains(e)||edgeOnlyPending.Contains(e)||markingsOnlyPending.Contains(e))queue.Enqueue(e);else {pending.Remove(e);TraceQueueEnd(e,"load-deferred");}
+                    TestTrace.Count("load.nodePavingDeferred");continue;
+                }
                 // Never delete/recreate paint before native Created registration and cleanup.
-                if(PaintStillCreated(e)){queue.Enqueue(e);continue;}
-                bool distanceFirst=crossingDistancePriority.Remove(e);
+                if(PaintStillCreated(e)){queue.Enqueue(e);TestTrace.Count("queue.blockedCreated");continue;}
+                if(!workSynchronized){using(TestTrace.Measure("Work.SyncWait"))EntityManager.CompleteAllTrackedJobs();workSynchronized=true;}
+                TraceQueueStart(e);bool distanceFirst=crossingDistancePriority.Remove(e);
                 pending.Remove(e);bool edgeOnly=edgeOnlyPending.Remove(e);bool pavingOnly=pavingOnlyPending.Remove(e);
                 bool markingsOnly=markingsOnlyPending.Remove(e);bool centerOnly=centerOnlyPending.Remove(e);bool crossOnly=crossOnlyPending.Remove(e);
                 // Complete one category per frame. Keep remaining categories queued,
                 // without upgrading a local edit into replacement of every decal.
                 bool deferred=false;
                 if(centerOnly||crossOnly||edgeOnly||pavingOnly){
-                    if(distanceFirst&&crossOnly){
+                    if(ownerWork.TryGetValue(e,out var continuing)&&continuing.Kind==8){
+                        if(centerOnly){centerOnlyPending.Add(e);centerOnly=false;deferred=true;}
+                        if(crossOnly){crossOnlyPending.Add(e);crossOnly=false;deferred=true;}
+                        if(edgeOnly){edgeOnlyPending.Add(e);edgeOnly=false;deferred=true;}
+                    }
+                    else if(ownerWork.TryGetValue(e,out continuing)&&continuing.Kind==2){
+                        if(centerOnly){centerOnlyPending.Add(e);centerOnly=false;deferred=true;}
+                        if(crossOnly){crossOnlyPending.Add(e);crossOnly=false;deferred=true;}
+                        if(pavingOnly){pavingOnlyPending.Add(e);pavingOnly=false;deferred=true;}
+                    }
+                    else if((distanceFirst||ownerWork.TryGetValue(e,out continuing)&&continuing.Kind==4)&&crossOnly){
                         if(centerOnly){centerOnlyPending.Add(e);centerOnly=false;deferred=true;}
                         if(edgeOnly){edgeOnlyPending.Add(e);edgeOnly=false;deferred=true;}
                         if(pavingOnly){pavingOnlyPending.Add(e);pavingOnly=false;deferred=true;}
@@ -221,32 +282,57 @@ UpdateWithTrace();
                     else if(edgeOnly&&pavingOnly){pavingOnlyPending.Add(e);pavingOnly=false;deferred=true;}
                     if(deferred){pending.Add(e);queue.Enqueue(e);}
                 }
-                preservePavingForWork=markingsOnly&&records.ContainsKey(e);
+                ConsumeDeferredLoad(e,centerOnly?1:crossOnly?4:edgeOnly?(drivewayQueued.Contains(e)?0:2):pavingOnly?8:markingsOnly?7:15);
+                bool visualReclip=crossOnly&&trafficReclipOnly.Contains(e);long traceWorkStart=Stopwatch.GetTimestamp();preservePavingForWork=markingsOnly&&records.ContainsKey(e);
                 bool joinOnly=edgeOnly&&EntityManager.HasComponent<Node>(e);
-                if(!edgeOnly&&!pavingOnly&&!centerOnly&&!crossOnly){ClearLinePlans();if(preservePavingForWork)ReleaseMarkings(e);else Release(e);}
+                if(Live(e)&&StyleBlocked(e)){Release(e);ReleaseApproach(e);ReleaseManual(e);ReleaseCurb(e);ReleaseGuides(e);continue;}
+                BeginRenderReuse(e);
+                if(!edgeOnly&&!pavingOnly&&!centerOnly&&!crossOnly&&!ownerWork.ContainsKey(e)){ClearLinePlans();if(preservePavingForWork)ReleaseMarkings(e);else Release(e);}
                 laneSnapshots.Clear();drivewayWork.Clear();sideRoadWork.Clear();inWorkItem=true;
                 bool drivewayOnly=edgeOnly&&drivewayQueued.Remove(e);
                 if(Live(e))try
                 {
                     if(!records.TryGetValue(e,out var record))records[e]=record=new Record();
+                    bool workRemaining=false;
                     if(crossOnly||centerOnly||edgeOnly||pavingOnly){
-                        if(crossOnly){ClearCross(record);TrackCross(record,()=>PaintCrossCategory(e,record));}
-                        if(centerOnly){ClearCenter(record);TrackCenter(record,()=>{if(IsRoad(e)){var local=Lanes(e);ApplyCenterLines(e,record,local);ApplyManualUTurn(e,record,local);ClipNativeDividers(e,record,local);}else if(SafeNode(e))JoinCenterEnds(e,record);});}
-                        if(pavingOnly){ClearPaving(record);ApplyPaving(e,record);}
-                        if(joinOnly){ClearEdgeJoins(record);JoinEdgeLines(e,record);}
-                        else if(edgeOnly){ClearEdgePaint(record);if(IsRoad(e)){var local=Lanes(e);Edges(e,record,local,Drives(local));}}
+                        if(crossOnly)workRemaining=AdvanceOwnerWork(e,4,record,()=>{ClearCross(record);return CrossCategorySteps(e,record,!visualReclip).GetEnumerator();},watch,timeLimit);
+                        if(centerOnly){crossRefreshWindows.Remove(e);ClearCenter(record);TrackCenter(record,()=>{if(IsRoad(e)){var local=Lanes(e);ApplyCenterLines(e,record,local);ApplyManualUTurn(e,record,local);ClipNativeDividers(e,record,local);}else if(SafeNode(e))JoinCenterEnds(e,record);});}
+                        if(pavingOnly)workRemaining=AdvanceOwnerWork(e,8,record,()=>{ClearPaving(record);return PavingSteps(e,record).GetEnumerator();},watch,timeLimit);
+                        if(joinOnly)workRemaining=AdvanceOwnerWork(e,2,record,()=>{ClearEdgeJoins(record);return JoinEdgeLineSteps(e,record).GetEnumerator();},watch,timeLimit);
+                        else if(edgeOnly){ClearEdgePaint(record);if(IsRoad(e)){var local=Lanes(e);Edges(e,record,local,null);}}
                     }
-                    else if(EntityManager.HasComponent<Edge>(e)){if(IsRoad(e))ProcessEdge(e,record);}
-                    else if(EntityManager.HasComponent<Node>(e)&&SafeNode(e))ProcessNode(e,record);
-                    if(record.Paint.Count==0&&record.Hidden.Count==0&&record.PavingSurfaces.Count==0&&record.SideRoadMarks==null&&!nativePavingBindings.ContainsKey(e)&&!nativeSideRoadCuts.ContainsKey(e))records.Remove(e);
+                    else if(EntityManager.HasComponent<Edge>(e)){if(IsRoad(e))workRemaining=AdvanceOwnerWork(e,15,record,()=>ProcessEdgeSteps(e,record).GetEnumerator(),watch,timeLimit);}
+                    else if(EntityManager.HasComponent<Node>(e)&&SafeNode(e))workRemaining=AdvanceOwnerWork(e,15,record,()=>ProcessNodeSteps(e,record).GetEnumerator(),watch,timeLimit);
+                    if(workRemaining){if(edgeOnly)edgeOnlyPending.Add(e);if(userWork.Contains(e))userQueueChanged=true;if(crossOnly)crossOnlyPending.Add(e);if(pavingOnly)pavingOnlyPending.Add(e);if(pending.Add(e))queue.Enqueue(e);continue;}
+                    FinishRenderReuse(e);
+                    if(record.Paint.Count==0&&record.Hidden.Count==0&&record.PavingSurfaces.Count==0&&record.SideRoadMarks==null&&!HasEdgeBundles(record)&&!nativePavingBindings.ContainsKey(e)&&!nativeSideRoadCuts.ContainsKey(e))records.Remove(e);
                 }
-                catch(Exception ){if((edgeOnly||pavingOnly||centerOnly||crossOnly)&&records.TryGetValue(e,out var partial)){if(centerOnly)ClearCenter(partial);if(crossOnly)ClearCross(partial);if(pavingOnly)ClearPaving(partial);if(joinOnly)ClearEdgeJoins(partial);else if(edgeOnly)ClearEdgePaint(partial);}else Release(e);failed++;}
-                if(!pavingOnly&&!drivewayOnly){if(EntityManager.HasBuffer<ManualDecalChoice>(e)||EntityManager.HasBuffer<DrawnLineChoice>(e))manualDirty.Add(e);QueueBoundaryGuides(e);}ObserveOwnerShape(e);inWorkItem=false;preservePavingForWork=false;laneSnapshots.Clear();drivewayWork.Clear();sideRoadWork.Clear();InvalidateToolPreview();
-                completed++;count++;
+                catch(Exception traceError){FinishRenderReuse(e);CancelOwnerWork(e);TestTrace.Event("ERROR", "StyleSystem.cs "+traceError);if((edgeOnly||pavingOnly||centerOnly||crossOnly)&&records.TryGetValue(e,out var partial)){if(centerOnly)ClearCenter(partial);if(crossOnly)ClearCross(partial);if(pavingOnly)ClearPaving(partial);if(joinOnly)ClearEdgeJoins(partial);else if(edgeOnly)ClearEdgePaint(partial);}else Release(e);failed++;}
+                finally{currentReuse=null;inWorkItem=false;preservePavingForWork=false;laneSnapshots.Clear();drivewayWork.Clear();sideRoadWork.Clear();}
+                if(!pavingOnly&&!drivewayOnly){if(EntityManager.HasBuffer<ManualDecalChoice>(e)||EntityManager.HasBuffer<DrawnLineChoice>(e)){DirtyRelatedFills(e);manualDirty.Add(e);}if(!edgeOnly&&!visualReclip)QueueBoundaryGuides(e);}trafficReclipOnly.Remove(e);ObserveOwnerShape(e);inWorkItem=false;preservePavingForWork=false;laneSnapshots.Clear();drivewayWork.Clear();sideRoadWork.Clear();InvalidateToolPreview();
+                if(userWork.Contains(e)&&pending.Contains(e))userQueueChanged=true;
+                if(!pending.Contains(e))TraceQueueEnd(e,"drained");
+                TestTrace.Event("WORK_OWNER",$"owner={e} ms={(Stopwatch.GetTimestamp()-traceWorkStart)*1000.0/Stopwatch.Frequency:F3} edgeOnly={edgeOnly} pavingOnly={pavingOnly} centerOnly={centerOnly} crossOnly={crossOnly} markingsOnly={markingsOnly} visualReclip={visualReclip} pending={queue.Count}");completed++;count++;
                 if(!loadBatchActive&&!defaultsReplacing)break;
             }
+            if(loadBatchActive){
+                TestTrace.Count(watch.Elapsed.TotalMilliseconds>=timeLimit?"load.frameBudgetStop":queue.Count>0?"load.frameBlockedOrQuotaStop":"load.frameMainDrained");
+                TestTrace.Sample("Budget.RestoreAvailable",(long)(timeLimit*Stopwatch.Frequency/1000));
+                TestTrace.Sample("Budget.RestoreUsedBeforeTail",watch.ElapsedTicks);
+            }
+            // Frame rotation grants first access, not an artificial dependency.
+            // Main work has had its turn; only spend the SAME remaining restore budget.
+            if(loadBatchActive&&!localFrame&&!auxiliaryFrame&&!restoreRequested&&S.Enabled&&crossingDistancePriority.Count==0){
+                if(LoadTimeRemaining()){
+                    TestTrace.Count("schedule.auxTailOpportunity");
+                    for(int step=0;step<64&&LoadTimeRemaining();step++){
+                        if(!TickAuxiliary()){TestTrace.Count("schedule.auxTailBlockedOrEmpty");break;}
+                        TestTrace.Count("schedule.auxTailProgress");
+                    }
+                }else TestTrace.Count("schedule.auxTailBudgetWait");
+            }
             if(count>0)Status=queue.Count==0?$"교체 처리 완료 / Finished: {completed}, 실패 / failed: {failed}, 미지원 화살표 / unsupported arrows: {unsupportedArrows}":$"교체 중 / Applying: {completed}, 남음 / remaining: {queue.Count}";
-        }
+        }}
         List<Entity> Lanes(Entity owner)
         {
             if(inWorkItem&&laneSnapshots.TryGetValue(owner,out var cached))return cached;
@@ -274,16 +360,17 @@ UpdateWithTrace();
         readonly PaintHidePolicy<Entity,Record> hiddenOwners=new PaintHidePolicy<Entity,Record>();
         void RestoreHidden(Entity e,Record r){
             if(!hiddenOwners.Release(e,r))return;
-            if(Live(e)){EntityManager.RemoveComponent<Hidden>(e);EntityManager.RemoveComponent<OriginalPaintHidden>(e);DirtyBatch(e);}
+            if(Live(e)){UnprotectHidden(e);EntityManager.RemoveComponent<Hidden>(e);EntityManager.RemoveComponent<OriginalPaintHidden>(e);DirtyBatch(e);}
         }
         void Hide(Entity e,Record r)
         {
+            if(EntityManager.HasComponent<Owner>(e)&&StyleBlocked(EntityManager.GetComponentData<Owner>(e).m_Owner))return;
             if(!Live(e)||EntityManager.HasComponent<Hidden>(e)&&!EntityManager.HasComponent<OriginalPaintHidden>(e))return;
             bool added=hiddenOwners.Add(e,r);
-            EntityManager.AddComponent<Hidden>(e);EntityManager.AddComponent<OriginalPaintHidden>(e);if(added)r.Hidden.Add(e);DirtyBatch(e);
+            ProtectHidden(e);if(!EntityManager.HasComponent<Hidden>(e)){EntityManager.AddComponent<Hidden>(e);DirtyBatch(e);}if(!EntityManager.HasComponent<OriginalPaintHidden>(e))EntityManager.AddComponent<OriginalPaintHidden>(e);if(added)r.Hidden.Add(e);
         }
         void PaintLane(Entity owner,Record r,Entity prefab,Bezier4x3 curve,Entity sourceCrosswalk=default)
-        {
+        {using(TestTrace.Measure("Paint.CreateLane")){
             if(prefab==Entity.Null||!EntityManager.Exists(prefab)||!EntityManager.HasComponent<NetLaneGeometryData>(prefab))throw new InvalidOperationException("Missing lane geometry");
             List<Bounds1> crossingCuts=null;float3 curbStart=curve.a,curbEnd=curve.d;
             if(sourceCrosswalk!=Entity.Null){
@@ -297,7 +384,18 @@ UpdateWithTrace();
                 if(!CrosswalkStripePolicy.Fit(curve,cuts,out curve,out crossingCuts,fullWidth))return;
             }
             float length=new Geometry.Arc(curve).Length;if(length<0.025f)return;
-            var e=EntityManager.CreateEntity(laneArchetype);r.Paint.Add(e);
+            // Use the same native road receiver as driveway dotted markings.
+            // The separate bundle surface can sit above the actual road and
+            // receive area overlays even with HDRP decals disabled.
+            if(sourceCrosswalk==Entity.Null)TestTrace.Count("bundle.bypassedNativeReceiver");
+            Entity e;
+            if(sourceCrosswalk==Entity.Null&&TakeRenderPaint(owner,prefab,true,out e)){
+                var old=EntityManager.GetComponentData<Curve>(e);r.Paint.Add(e);
+                if(!old.m_Bezier.Equals(curve)||old.m_Length!=length){EntityManager.SetComponentData(e,new Curve{m_Bezier=curve,m_Length=length});ReusedPaintChanged(e);TestTrace.Count("paint.reusedLaneChanged");}
+                else TestTrace.Count("paint.reusedLaneUnchanged");
+                ApplyPaintRemoval(owner,e);return;
+            }
+            e=EntityManager.CreateEntity(laneArchetype);TestTrace.Count("paint.createdLane");r.Paint.Add(e);
             EntityManager.SetComponentData(e,new Owner(owner));
             EntityManager.SetComponentData(e,new PrefabRef{m_Prefab=prefab});
             EntityManager.SetComponentData(e,new Curve{m_Bezier=curve,m_Length=length});
@@ -320,7 +418,7 @@ UpdateWithTrace();
                 }
             }
             ApplyPaintRemoval(owner,e);            // Fresh render buffers, no copied batch indexes or pathfinding. Native owner references are detached separately.
-        }
+        }}
         void PaintPedestrianArrows(Entity owner,Record record,Bezier4x3 crossing,float rowWidth,List<Bounds1> cuts,float3 curbStart,float3 curbEnd,bool force=false)
         {
             var name=CrosswalkStylePolicy.Single((int)rowWidth)?PedestrianArrowPolicy.Single:PedestrianArrowPolicy.Asset(rowWidth);var prefab=assets.Get(name);
@@ -346,9 +444,15 @@ UpdateWithTrace();
             cuts.AddRange(entryCuts);
         }
         void PaintObject(Entity owner,Record r,Entity prefab,ObjectTransform transform)
-        {
+        {using(TestTrace.Measure("Paint.CreateObject")){
             if(prefab==Entity.Null||!EntityManager.HasComponent<ObjectData>(prefab))throw new InvalidOperationException("Missing decal object");
-            var e=EntityManager.CreateEntity(EntityManager.GetComponentData<ObjectData>(prefab).m_Archetype);r.Paint.Add(e);
+            if(TakeRenderPaint(owner,prefab,false,out var reused)){
+                var old=EntityManager.GetComponentData<ObjectTransform>(reused);r.Paint.Add(reused);
+                if(!old.m_Position.Equals(transform.m_Position)||!old.m_Rotation.Equals(transform.m_Rotation)){EntityManager.SetComponentData(reused,transform);ReusedPaintChanged(reused);TestTrace.Count("paint.reusedObjectChanged");}
+                else TestTrace.Count("paint.reusedObjectUnchanged");
+                ApplyPaintRemoval(owner,reused);return;
+            }
+            var e=EntityManager.CreateEntity(EntityManager.GetComponentData<ObjectData>(prefab).m_Archetype);TestTrace.Count("paint.createdObject");r.Paint.Add(e);
             EntityManager.AddComponent<GeneratedPaint>(e);
             if(!EntityManager.HasComponent<Created>(e))EntityManager.AddComponent<Created>(e);
             if(!EntityManager.HasComponent<Updated>(e))EntityManager.AddComponent<Updated>(e);
@@ -357,7 +461,7 @@ UpdateWithTrace();
             if(EntityManager.HasComponent<Owner>(e))EntityManager.RemoveComponent<Owner>(e);
             EntityManager.SetComponentData(e,new PrefabRef{m_Prefab=prefab});
             EntityManager.SetComponentData(e,transform);ApplyPaintRemoval(owner,e);
-        }
+        }}
         void OffsetPaint(Entity owner,Record r,Entity prefab,Bezier4x3 curve,float left)
         {
             // One continuous native curve preserves 6 m texture phase, especially the zigzag modules.
@@ -365,30 +469,33 @@ UpdateWithTrace();
         }
         void ReplaceCrosswalks(Entity owner,Record r,List<Entity> lanes)
         {
-            if(!S.Crosswalks)return;
+            if(!S.Crosswalks||StyleBlocked(owner))return;
             foreach(var lane in lanes)if(IsCrosswalk(lane)&&StyleCrossing(lane)&&!EntityManager.HasComponent<Hidden>(lane))
             {
                 var prefab=Prefab(lane);if(!EntityManager.HasComponent<NetLaneGeometryData>(prefab))continue;
+                if(EntityManager.HasComponent<Owner>(lane)&&StyleBlocked(EntityManager.GetComponentData<Owner>(lane).m_Owner))continue;
                 var canonical=CanonicalCrossing(lane);
                 if(canonical==lane){int before=r.Paint.Count;PaintLane(owner,r,assets.Get(AssetCatalog.Crosswalk(CrossingSize(lane))),CrosswalkCurve(lane),lane);if(r.Paint.Count==before)continue;}
                 
                 Hide(lane,r);
             }
         }
-        void ProcessNode(Entity owner,Record r)
+        IEnumerable<int> ProcessNodeSteps(Entity owner,Record r)
         {
             r.FullMarkings=true;
-            if(S.EdgeLines)JoinEdgeLines(owner,r);
-            TrackCenter(r,()=>JoinCenterEnds(owner,r));
-            ApplyPaving(owner,r);
-            var lanes=Lanes(owner);HideTransportLabels(owner,r,lanes);TrackCross(r,()=>ReplaceCrosswalks(owner,r,lanes));PlanPedestrianFlow(owner,lanes);
+            if(S.EdgeLines)foreach(var step in JoinEdgeLineSteps(owner,r))yield return step;yield return 0;
+            TrackCenter(r,()=>JoinCenterEnds(owner,r));yield return 0;
+            foreach(var step in PavingSteps(owner,r))yield return step;
+            var lanes=Lanes(owner);HideTransportLabels(owner,r,lanes);
+            foreach(var lane in lanes)if(IsCrosswalk(lane)){TrackCross(r,()=>ReplaceCrosswalks(owner,r,new List<Entity>{lane}));yield return 0;PlanPedestrianFlow(owner,new List<Entity>{lane});yield return 0;}
             var approachDrives=new List<Drive>();
-            if(EntityManager.HasBuffer<ConnectedEdge>(owner))foreach(var connected in EntityManager.GetBuffer<ConnectedEdge>(owner,true))
+            var connections=new List<ConnectedEdge>();if(EntityManager.HasBuffer<ConnectedEdge>(owner))foreach(var item in EntityManager.GetBuffer<ConnectedEdge>(owner,true))connections.Add(item);
+            foreach(var connected in connections)
             {
                 if(!IsRoad(connected.m_Edge))continue;
-                var roadLanes=Lanes(connected.m_Edge);var local=Drives(roadLanes);FindStops(connected.m_Edge,roadLanes,local);AlignStopLines(connected.m_Edge,r,local,false);approachDrives.AddRange(local);
+                var roadLanes=Lanes(connected.m_Edge);var local=RoadDrives(connected.m_Edge,roadLanes);FindStops(connected.m_Edge,roadLanes,local);AlignStopLines(connected.m_Edge,r,local,false);approachDrives.AddRange(local);yield return 0;
             }
-            ReplaceArrows(owner,r,approachDrives);
+            ReplaceArrows(owner,r,approachDrives);yield return 0;
             ClipNativeDividers(owner,r,lanes);
             if(EntityManager.HasBuffer<GuideChoice>(owner))guideDirty.Add(owner);
         }
@@ -409,6 +516,10 @@ UpdateWithTrace();
                 var c=CurveOf(lane);
                 result.Add(new Drive{Entity=lane,Curve=c,Arc=new Geometry.Route(c),Width=Width(lane)});
             }
+            JoinDriveRoutes(result);return result;
+        }
+        void JoinDriveRoutes(List<Drive> result)
+        {
             // Vanilla commonly splits an edge at its middle. Join route pieces without flattening either cubic.
             bool changed=true;
             while(changed)
@@ -421,7 +532,6 @@ UpdateWithTrace();
                     a.Arc.Append(b.Arc);a.Curve=new Bezier4x3(a.Curve.a,a.Curve.b,b.Curve.c,b.Curve.d);result.RemoveAt(j);changed=true;break;
                 }
             }
-            return result;
         }
         void FindStops(Entity owner,List<Entity> lanes,List<Drive> drives)
         {
@@ -476,26 +586,33 @@ UpdateWithTrace();
                 if(d.Stop<0)continue;
             }
         }
-        void ProcessEdge(Entity owner,Record r)
+        IEnumerable<int> ProcessEdgeSteps(Entity owner,Record r)
         {
             r.FullMarkings=true;
-            ApplyPaving(owner,r);
-            var lanes=Lanes(owner);HideTransportLabels(owner,r,lanes);TrackCross(r,()=>ReplaceCrosswalks(owner,r,lanes));
-            var drives=Drives(lanes);var crossings=Crossings(owner,lanes);
-            FindStops(owner,lanes,drives);
-            TrackCross(r,()=>AlignStopLines(owner,r,drives));PlanStopFlow(owner,lanes,drives);
-            ApplySurfaceDetails(owner,r,lanes,drives);
+            bool localApproach=EntityManager.HasComponent<ApproachChoice>(owner)&&EntityManager.GetComponentData<ApproachChoice>(owner).Enabled;
+            // A topology rebuild must not create a second copy of locally managed markings.
+            if(localApproach){
+                CancelApproachWork(owner);approachPending.Add(owner);
+            }
+            foreach(var step in PavingSteps(owner,r))yield return step;
+            var lanes=Lanes(owner);HideTransportLabels(owner,r,lanes);foreach(var lane in lanes)if(IsCrosswalk(lane)){TrackCross(r,()=>ReplaceCrosswalks(owner,r,new List<Entity>{lane}));yield return 0;}
+            var drives=RoadDrives(owner,lanes);
+            FindStops(owner,lanes,drives);yield return 0;
+            if(!localApproach){TrackCross(r,()=>AlignStopLines(owner,r,drives));PlanStopFlow(owner,lanes,drives);}
+            if(!localApproach)ApplySurfaceDetails(owner,r,lanes,drives);yield return 0;
+            if(!localApproach){
             TrackCross(r,()=>HideApproachStops(r,lanes,drives));
-            ReplaceArrows(owner,r,drives);
-            EnsureApproachArrows(owner,r,drives);
-            PaintApproachDiamonds(owner,r,drives);
-            PaintUTurnWarnings(owner,r,lanes,drives);PaintSpeedSigns(owner,r,drives);ReconcileDecalSpacing(owner);
-            TrackCenter(r,()=>{ApplyCenterLines(owner,r,lanes);ApplyManualUTurn(owner,r,lanes);});
-            ApplyDividerStyles(owner,r,lanes,drives);
+            ReplaceArrows(owner,r,drives);yield return 0;
+            EnsureApproachArrows(owner,r,drives);yield return 0;
+            PaintApproachDiamonds(owner,r,drives);yield return 0;
+            PaintUTurnWarnings(owner,r,lanes,drives);PaintSpeedSigns(owner,r,drives);ReconcileDecalSpacing(owner);yield return 0;
+            }
+            TrackCenter(r,()=>{ApplyCenterLines(owner,r,lanes);ApplyManualUTurn(owner,r,lanes);});yield return 0;
+            if(!localApproach)ApplyDividerStyles(owner,r,lanes,drives);yield return 0;
             if(S.EdgeLines)Edges(owner,r,lanes,drives);else ClipSideRoadNativeLines(owner,r,lanes);
             ClipNativeDividers(owner,r,lanes);
         }
-        void SolidDividers(Entity owner,Record r,List<Entity> lanes,List<Drive> drives,HashSet<Entity> styled=null)
+        void SolidDividers(Entity owner,Record r,List<Entity> lanes,List<Drive> drives,HashSet<Entity> styled=null,Dictionary<Entity,StaggeredDivider> staggered=null)
         {
             foreach(var lane in lanes)
             {
@@ -503,9 +620,11 @@ UpdateWithTrace();
                 if(styled!=null&&styled.Contains(lane))continue;
                 if(!MarkingPolicy.IsLaneDivider(name)||!EntityManager.HasComponent<NetLaneGeometryData>(Prefab(lane)))continue;
                 var c=CurveOf(lane);var arc=new Geometry.Arc(c);if(arc.Length<0.1f)continue;
+                StaggeredDivider pattern=null;if(staggered!=null)staggered.TryGetValue(lane,out pattern);
                 float cutStart=arc.Length,cutEnd=0;var solidLimits=new List<EdgeApproachPolicy.Limit>();
                 foreach(var d in drives)
                 {
+                    if(!S.SolidApproach)break;
                     if(d.Stop<0)continue;
                     var stop=d.Arc.At(d.Stop);float t=arc.Nearest(stop);var p=Geometry.Position(c,0.5f);
                     d.Arc.Nearest(p,out var drivePoint,out var driveDirection);
@@ -528,10 +647,10 @@ UpdateWithTrace();
                     float lo=math.min(t0,t),hi=math.max(t0,t);
                     cutStart=math.min(cutStart,lo);cutEnd=math.max(cutEnd,hi);
                 }
-                if(cutEnd<=cutStart)continue;
-                if(cutStart>0.001f)foreach(var before in EdgeApproachPolicy.Clip(Geometry.Cut(c,0,cutStart),solidLimits))PaintDivider(owner,r,Prefab(lane),before);
+                if(cutEnd<=cutStart){if(pattern!=null){PaintStaggeredDivider(owner,r,c,pattern,Prefab(lane));Hide(lane,r);}continue;}
+                if(cutStart>0.001f)foreach(var before in EdgeApproachPolicy.Clip(Geometry.Cut(c,0,cutStart),solidLimits)){if(pattern!=null)PaintStaggeredDivider(owner,r,before,pattern,Prefab(lane));else PaintDivider(owner,r,Prefab(lane),before);}
                 foreach(var solid in EdgeApproachPolicy.Clip(Geometry.Cut(c,cutStart,cutEnd),solidLimits))PaintDivider(owner,r,assets.Get(AssetCatalog.White),solid);
-                if(cutEnd<0.999f)foreach(var after in EdgeApproachPolicy.Clip(Geometry.Cut(c,cutEnd,1),solidLimits))PaintDivider(owner,r,Prefab(lane),after);Hide(lane,r);
+                if(cutEnd<0.999f)foreach(var after in EdgeApproachPolicy.Clip(Geometry.Cut(c,cutEnd,1),solidLimits)){if(pattern!=null)PaintStaggeredDivider(owner,r,after,pattern,Prefab(lane));else PaintDivider(owner,r,Prefab(lane),after);}Hide(lane,r);
             }
         }
         internal void ChooseEdge(Entity edge,bool left,bool reset)
@@ -555,10 +674,11 @@ UpdateWithTrace();
             Status="가장자리 변경 대기 / Edge change queued";
         }
         void Edges(Entity owner,Record r,List<Entity> lanes,List<Drive> drives,List<EdgeBoundary> collect=null,EdgeStyle? previewStyle=null)
-        {
-            if(!EntityManager.HasComponent<Curve>(owner))return;
+        {using(collect==null?BeginEdgeBundle(owner,r,false):null)EdgesCore(owner,r,lanes,collect,previewStyle);}
+        void EdgesCore(Entity owner,Record r,List<Entity> lanes,List<EdgeBoundary> collect,EdgeStyle? previewStyle)
+        {using(TestTrace.Measure("StyleSystem.Edges")){
+            if(StyleBlocked(owner)||!EntityManager.HasComponent<Curve>(owner))return;
             if(collect==null)ClipSideRoadNativeLines(owner,r,lanes);
-            var center=new Geometry.Arc(CurveOf(owner));
             var clearance=new EdgeClearanceContext{Owner=owner,Ribbons=EdgeRoadRibbons(owner)};
             var boundaries=new List<Entity>();
             foreach(var lane in lanes)
@@ -568,6 +688,7 @@ UpdateWithTrace();
                     if(!MotorLanePrefab(Prefab(lane)))continue;
                     boundaries.Add(lane);
                 }
+            OuterRoadAnalysis sharedBoundary=null;
             var crossings=collect==null?Crossings(owner,lanes):null;
             var driveways=collect==null?Driveways(owner,lanes):null;
             var choice=EntityManager.HasComponent<EdgeChoice>(owner)?EntityManager.GetComponentData<EdgeChoice>(owner):default;
@@ -580,35 +701,22 @@ UpdateWithTrace();
                 var candidates=new List<Bezier4x3>();
                 // Bus bays follow the real curb inside the roadway; ordinary roads retain the lane-gap option.
                 bool bay=BayEdgeCurves(owner,isLeft,EdgePaintHalfWidth(style),candidates);
-                foreach(var outside in boundaries)
-                {
-                    if(bay)break;
-                    var c=CurveOf(outside);var sample=Geometry.Position(c,0.5f);
-                    float ct=center.Nearest(sample);var forward=Geometry.Tangent(center.Curve,ct);var left=Geometry.Left(forward);
-                    float width=Width(outside);float extreme=math.dot(sample-Geometry.Position(center.Curve,ct),left)+(isLeft?1:-1)*width*0.5f;
-                    bool outer=true;
-                    foreach(var other in boundaries)
-                    {
-                        if(other==outside)continue;var oa=new Geometry.Arc(CurveOf(other));float ot=oa.Nearest(sample);var p=Geometry.Position(oa.Curve,ot);
-                        if(math.abs(math.dot(p-sample,forward))>0.75f)continue;
-                        float position=math.dot(p-Geometry.Position(center.Curve,ct),left)+(isLeft?1:-1)*Width(other)*0.5f;
-                        if((isLeft&&position>extreme+0.05f)||(!isLeft&&position<extreme-0.05f)){outer=false;break;}
-                    }
-                    if(!outer)continue;
-                    if(math.dot(Geometry.Tangent(c,0.5f),forward)<0)c=Geometry.Reverse(c);
-                    candidates.Add(NetUtils.OffsetCurveLeftSmooth(c,new float2((isLeft?1:-1)*EdgeTaperPolicy.OutsideOffset(width,EdgePaintHalfWidth(style),S.EdgeLaneGap))));
+                if(!bay){
+                    if(sharedBoundary==null)sharedBoundary=RoadEdgeAnalysis(owner,boundaries);
+                    foreach(var boundary in sharedBoundary.Boundaries)if(boundary.Left==isLeft)
+                        candidates.Add(NetUtils.OffsetCurveLeftSmooth(boundary.Curve,new float2((isLeft?1:-1)*EdgeTaperPolicy.OutsideOffset(boundary.Width,EdgePaintHalfWidth(style),S.EdgeLaneGap))));
                 }
                 foreach(var paint in candidates)
                 {
                     if(collect!=null){collect.Add(new EdgeBoundary{Curve=paint,Style=style,Left=isLeft});continue;}
-                    int edgePaintBefore=r.Paint.Count;
+                    int edgePaintBefore=r.Paint.Count+BundledLineCount(r);
                     if(style!=EdgeStyle.None)
                         foreach(var clear in EdgePaintParts(owner,style,paint,crossings,clearance))
                         {
                             int before=r.Paint.Count;PaintDrivewayEdge(owner,r,style,clear,driveways,isLeft);
                             for(int i=before;i<r.Paint.Count;i++)r.EdgePaint.Add(r.Paint[i]);
                         }
-                    if(style!=EdgeStyle.None&&r.Paint.Count==edgePaintBefore&&r.SideRoadMarks==null&&NearbyCrossings(owner).Count==0)continue;
+                    if(style!=EdgeStyle.None&&r.Paint.Count+BundledLineCount(r)==edgePaintBefore&&r.SideRoadMarks==null&&NearbyCrossings(owner).Count==0)continue;
                     var boundary=new Geometry.Arc(paint);
                     foreach(var lane in lanes)
                     {
@@ -620,7 +728,7 @@ UpdateWithTrace();
                     }
                 }
             }
-        }
+        }}
         List<string> AvailableArrowSymbols(List<string> symbols)=>ArrowPolicy.AvailableSymbols(symbols,s=>{var e=assets.Get(AssetCatalog.Arrow(s));return e!=Entity.Null&&EntityManager.Exists(e)&&EntityManager.HasComponent<ObjectData>(e);});
         sealed class ArrowCandidate
         {
@@ -716,6 +824,7 @@ UpdateWithTrace();
         }
         void EnqueueMarkings(Entity owner)
         {
+            CancelOwnerWork(owner);
             if(pending.Contains(owner))
             {
                 if(pavingOnlyPending.Contains(owner)){Enqueue(owner);return;}
@@ -727,42 +836,47 @@ UpdateWithTrace();
         void ReleaseMarkings(Entity owner)
         {
             if(!records.TryGetValue(owner,out var r))return;
-            ClearSideRoadMarks(r);
+            ClearSideRoadMarks(r);ClearEdgeBundle(r,false);ClearEdgeBundle(r,true);
             foreach(var entity in r.Hidden)RestoreHidden(entity,r);
             foreach(var entity in r.Paint)if(!r.PavingPaint.Contains(entity)&&EntityManager.Exists(entity)&&!EntityManager.HasComponent<Deleted>(entity))RetirePaint(entity);
             r.CrossPaint.Clear();r.CrossHidden.Clear();r.CenterPaint.Clear();r.CenterHidden.Clear();r.Paint.Clear();r.Paint.AddRange(r.PavingPaint);r.Hidden.Clear();r.EdgeHidden.Clear();r.EdgePaint.Clear();r.EdgeJoins.Clear();
         }
         void Release(Entity owner)
         {
+            CancelOwnerWork(owner);crossRefreshWindows.Remove(owner);
             drivewayDirty.Remove(owner);drivewayQueued.Remove(owner);
             if(!records.TryGetValue(owner,out var r)){ReleaseNativePaving(owner);ReleaseNativeSideRoadCut(owner);return;}
             foreach(var e in r.Hidden)RestoreHidden(e,r);
             foreach(var e in r.Paint)if(EntityManager.Exists(e)&&!EntityManager.HasComponent<Deleted>(e))RetirePaint(e);
             ClearPaving(r);
-            ClearSideRoadMarks(r);
+            ClearSideRoadMarks(r);ClearEdgeBundle(r,false);ClearEdgeBundle(r,true);
             records.Remove(owner);
         }
         internal void Clear()
         {
-            RestorePreviewAttachments();previewVisibleOwners.Clear();nextAssetRefresh=0;crossingDistanceEdits.Clear();crossingDistancePriority.Clear();
+            invisiblePrefabNames.Clear();
+            foreach(var workOwner in new List<Entity>(ownerWork.Keys))CancelOwnerWork(workOwner);crossRefreshWindows.Clear();using(TestTrace.Measure("StyleSystem.Clear")){
+            CancelFillEditNow();fillCommandPending=false;fillRestoreOwners.Clear();fillSurfaceQueue.Clear();ClearRenderReuse();hiddenBundleOwners.Clear();RestorePreviewAttachments();previewVisibleOwners.Clear();nextAssetRefresh=0;crossingDistanceEdits.Clear();crossingDistancePriority.Clear();
             EntityManager.CompleteAllTrackedJobs();
             nodeSurfaceCandidates.Clear();nodeSurfaceStamps.Clear();nodeSurfaceRevision=-1;ClearDriveways();
             RestoreWalkHeights();removedPaint.Clear();paintAudit.Clear();nextPaintAudit=0;localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();restoreRequested=false;laneRefreshStamps.Clear();ownerShapes.Clear();nativeCrossingRequests.Clear();nativeCrossingWaiting.Clear();
-            CancelDefaultReplacement();dragStyleCommands.Clear();newRoadStyles.Clear();targetedActive=false;bulkRoads.Clear();crossOnlyPending.Clear();centerOnlyPending.Clear();RestoreTransportMaterials();transportScanned=false;transportSettingsSeen=false;ClearNewRoadStyles();renderRepair.Clear();renderRepairPending.Clear();
+            CancelDefaultReplacement();dragStyleCommands.Clear();newRoadStyles.Clear();targetedActive=false;bulkRoads.Clear();crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();RestoreTransportMaterials();transportScanned=false;transportSettingsSeen=false;ClearNewRoadStyles();renderRepair.Clear();renderRepairPending.Clear();
             captureOwners.Clear();
             sidewalkGutters.Clear();paintRegistration.Clear();paintRegistrationPending.Clear();
-            InvalidateToolPreview();ClearLinePlans();toolTarget=Entity.Null;RestoreFlow();topologyDirty.Clear();topologyUrgent=false;dirtySince=-1;
+            using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<StyleHidden>()))EntityManager.RemoveComponent<StyleHidden>(q);saveProtectedHidden.Clear();refreshTrace.Clear();
+            InvalidateToolPreview();ClearLinePlans();toolTarget=Entity.Null;RestoreFlow();topologyDirty.Clear();changedOwnerEnds.Clear();derivedGuideScopes.Clear();topologyUrgent=false;dirtySince=-1;
             crossingPlans.Clear();crossingTrafficPlans.Clear();crossingSizes.Clear();
             foreach(var owner in new List<Entity>(records.Keys))Release(owner);
             ClearNativePaving();
-            walkDirty.Clear();suppressedWarnings.Clear();DisposePavingMaterials();
-            crossOnlyPending.Clear();centerOnlyPending.Clear();queue.Clear();pending.Clear();edgeOnlyPending.Clear();pavingOnlyPending.Clear();markingsOnlyPending.Clear();active=restoring=pavingActive=false;applyRequested=false;hoverPavingEdge=Entity.Null;hoverPavingRegions.Clear();
-        }
-        void ReleaseDeletedStyleOwners(){
+            ResetWalkPreparation();walkDirty.Clear();walkFitCache.Clear();suppressedWarnings.Clear();DisposePavingMaterials();
+            crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();queue.Clear();pending.Clear();edgeOnlyPending.Clear();pavingOnlyPending.Clear();markingsOnlyPending.Clear();active=restoring=pavingActive=false;applyRequested=false;hoverPavingEdge=Entity.Null;hoverPavingRegions.Clear();
+        }}
+        void ReleaseDeletedStyleOwners(){using(TestTrace.Measure("StyleSystem.ReleaseDeletedStyleOwners")){
             if(deletedOwners.IsEmptyIgnoreFilter)return;EntityManager.CompleteAllTrackedJobs();
             using(var a=deletedOwners.ToEntityArray(Allocator.Temp))foreach(var e in a)if(TrackedStyleOwner(e))ReleaseDeletedStyleOwner(e);
-        }
+        }}
         void ReleaseDeletedStyleOwner(Entity owner){
+            DirtyRelatedFills(owner);
             // Preserve adjacency before native cleanup destroys the edge and its buffers.
             if(ownerShapes.TryGetValue(owner,out var shape))foreach(var neighbor in shape.Connections)NoteTopology(neighbor);
             foreach(var neighbor in DirectRefreshNeighbors(owner))NoteTopology(neighbor);
@@ -771,21 +885,44 @@ UpdateWithTrace();
             ownerShapes.Remove(owner);
         }
         internal void EnforceVisibility()
-        {
+        {using(TestTrace.Measure("StyleSystem.EnforceVisibility")){
             if(saving||!ready)return;
-            PreservePreviewPaint();
+            using(TestTrace.Measure("Visibility.Preview"))PreservePreviewPaint();
+            using(TestTrace.Measure("Bundle.Visibility"))SyncEdgeBundleVisibility();
+            // An empty query needs no NativeArray allocation or job completion.
+            if(revealed.IsEmptyIgnoreFilter){TestTrace.Count("visibility.emptySkipped");return;}
             // ECS queries visit only visuals that vanilla revealed and owners being deleted, not every road each frame.
             // Native LaneHiddenSystem reveals lanes owned by visible roads.
             // Persisted mod ownership remains authoritative during that transient state. Use our ownership ledger before RequiredBatchesSystem consumes visibility.
-            using(var list=revealed.ToEntityArray(Allocator.Temp))foreach(var e in list)if(Live(e)&&hiddenOwners.Contains(e)){
-                EntityManager.CompleteAllTrackedJobs();EntityManager.AddComponent<Hidden>(e);EntityManager.AddComponent<OriginalPaintHidden>(e);DirtyBatch(e);
+            using(TestTrace.Measure("Visibility.Rehide"))using(var list=revealed.ToEntityArray(Allocator.Temp)){
+                // This is an independent snapshot: compact it before changing
+                // archetypes. The query excludes deleted/hidden/temp entities; retain
+                // the ownership ledger so stale saved markers are never hidden.
+                var selected=list;int count=0;
+                int laneCount=0,objectCount=0;
+                for(int i=0;i<list.Length;i++)if(hiddenOwners.Contains(list[i])){var e=list[i];selected[count++]=e;if(EntityManager.HasComponent<Lane>(e))laneCount++;else objectCount++;}
+                TestTrace.Count("visibility.rehiddenLanes",laneCount);TestTrace.Count("visibility.rehiddenObjects",objectCount);
+                TestTrace.Count("visibility.candidates",list.Length);
+                if(count==0)return;
+                using(TestTrace.Measure("Visibility.BatchApply")){
+                    // EntityManager handles the structural-change synchronization
+                    // once for the array. Existing BatchesUpdated tags are retained.
+                    var types=new ComponentTypeSet(ComponentType.ReadWrite<Hidden>(),ComponentType.ReadWrite<BatchesUpdated>());
+                    EntityManager.AddComponent(list.GetSubArray(0,count),types);
+                }
+                TestTrace.Count("visibility.rehidden",count);
+                TestTrace.Count("visibility.batchCalls");
             }
-        }
+        }}
         readonly List<Entity> saveHidden=new List<Entity>();
+        readonly List<Entity> saveProtectedHidden=new List<Entity>();
         internal void BeforeSave()
-        {
-            if(saving)return;
+        {using(TestTrace.Measure("StyleSystem.BeforeSave")){
+            Mod.PavingResults?.Flush();Mod.PavingRenders?.Flush();Mod.CurveResults?.Flush();Mod.CrossClearResults?.Flush();
+            if(saving)return;TestTrace.Event("SAVE_BEGIN",$"records={records.Count}");
             RestorePreviewAttachments();previewVisibleOwners.Clear();saving=true;saveTemps.Clear();saveHidden.Clear();EntityManager.CompleteAllTrackedJobs();
+            if(drawnWork!=null){var interrupted=drawnWorkOwner;ReleaseManual(interrupted,"save");manualDirty.Add(interrupted);}
+            saveProtectedHidden.Clear();using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<StyleHidden>()))using(var list=q.ToEntityArray(Allocator.Temp)){foreach(var e in list)saveProtectedHidden.Add(e);EntityManager.RemoveComponent<StyleHidden>(q);}
             SuspendWalkHeights();SuspendFlowForSave();
             SuspendNativeSideRoadCuts();
             SuspendNativePaving();
@@ -796,14 +933,18 @@ UpdateWithTrace();
                 DetachPaint(e);
                 if(!EntityManager.HasComponent<Temp>(e)){EntityManager.AddComponent<Temp>(e);saveTemps.Add(e);}
             }
-        }
+        }}
         internal void AfterSave()
-        {
-            if(!saving)return;
+        {using(TestTrace.Measure("StyleSystem.AfterSave")){
+            if(!saving)return;TestTrace.Event("SAVE_END",$"temporary={saveTemps.Count} hidden={saveHidden.Count}");
             EntityManager.CompleteAllTrackedJobs();
             foreach(var e in saveTemps)if(EntityManager.Exists(e)){EntityManager.RemoveComponent<Temp>(e);DirtyBatch(e);}
             foreach(var e in saveHidden)if(EntityManager.Exists(e)){if(!EntityManager.HasComponent<Hidden>(e))EntityManager.AddComponent<Hidden>(e);DirtyBatch(e);}
+            foreach(var e in saveProtectedHidden)if(Live(e)&&(hiddenOwners.Contains(e)||removedPaint.Contains(e)))ProtectHidden(e);saveProtectedHidden.Clear();
             ResumeNativePaving();ResumeNativeSideRoadCuts();ResumeFlowAfterSave();ResumeWalkHeights();saveTemps.Clear();saveHidden.Clear();saving=false;
-        }
+        }}
     }
 }
+
+
+

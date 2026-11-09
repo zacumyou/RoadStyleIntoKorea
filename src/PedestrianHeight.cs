@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Game.Common;
 using Game.Net;
 using Game.Pathfind;
@@ -8,8 +8,20 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  sealed class WalkCurve {internal Curve Base,Applied;internal Entity Owner;}
  readonly Dictionary<Entity,WalkCurve> walkCurves=new Dictionary<Entity,WalkCurve>();
  readonly Dictionary<Entity,Curve> saveWalkCurves=new Dictionary<Entity,Curve>();
- readonly HashSet<Entity> walkDirty=new HashSet<Entity>();
- void QueueWalkHeight(Entity owner){if(owner!=Entity.Null)walkDirty.Add(owner);}
+ readonly PedestrianFitCache walkFitCache=new PedestrianFitCache();
+ readonly ReadyRotation<Entity> walkDirty=new ReadyRotation<Entity>();
+ Entity walkPreparingOwner;
+ List<Entity> walkPreparingLanes;
+ int walkPreparingCursor;
+ void ResetWalkPreparation(){walkPreparingOwner=Entity.Null;walkPreparingLanes=null;walkPreparingCursor=0;}
+ void QueueWalkHeight(Entity owner){if(owner==walkPreparingOwner)ResetWalkPreparation();if(owner!=Entity.Null)walkDirty.Add(owner);}
+ HashSet<Entity> WalkHeightScope(Entity owner){
+  var owners=new HashSet<Entity>{owner};
+  if(Live(owner))foreach(var e in DirectRefreshNeighbors(owner))owners.Add(e);
+  foreach(var e in new List<Entity>(owners))if(Live(e)&&EntityManager.HasBuffer<ConnectedEdge>(e))
+   foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(e,true))if(IsRoad(c.m_Edge))owners.Add(c.m_Edge);
+  return owners;
+ }
  Curve WalkBase(Entity lane,Curve current){
   if(walkCurves.TryGetValue(lane,out var saved)){
    if(Geometry.SameCurve(current.m_Bezier,saved.Applied.m_Bezier))return saved.Base;
@@ -26,27 +38,50 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }
  void RestoreWalkHeights(){
   foreach(var lane in new List<Entity>(walkCurves.Keys))RestoreWalkLane(lane);
-  walkDirty.Clear();saveWalkCurves.Clear();
+  ResetWalkPreparation();walkDirty.Clear();walkFitCache.Clear();saveWalkCurves.Clear();
  }
- void SuspendWalkHeights(){
+ void SuspendWalkHeights(){using(TestTrace.Measure("PedestrianHeight.SuspendWalkHeights")){
   saveWalkCurves.Clear();
   foreach(var pair in walkCurves)if(Live(pair.Key)&&Geometry.SameCurve(EntityManager.GetComponentData<Curve>(pair.Key).m_Bezier,pair.Value.Applied.m_Bezier)){
    saveWalkCurves[pair.Key]=pair.Value.Applied;EntityManager.SetComponentData(pair.Key,pair.Value.Base);
   }
- }
- void ResumeWalkHeights(){foreach(var pair in saveWalkCurves)if(Live(pair.Key)&&walkCurves.TryGetValue(pair.Key,out var saved)&&Geometry.SameCurve(EntityManager.GetComponentData<Curve>(pair.Key).m_Bezier,saved.Base.m_Bezier))EntityManager.SetComponentData(pair.Key,pair.Value);saveWalkCurves.Clear();}
- internal void ApplyWalkHeights(){
-  if(saving||!ready||S==null)return;
-  if(!S.Enabled||!S.Paving||restoreRequested||restoring){if(walkCurves.Count>0){EntityManager.CompleteAllTrackedJobs();RestoreWalkHeights();}return;}
-  if(walkDirty.Count==0)return;
-  Entity owner=Entity.Null;foreach(var e in walkDirty){owner=e;break;}
-  var owners=new HashSet<Entity>{owner};
-  if(Live(owner))foreach(var e in DirectRefreshNeighbors(owner))owners.Add(e);
-  // Include both sides of road/node seams without a city-wide lane query.
-  foreach(var e in new List<Entity>(owners))if(Live(e)&&EntityManager.HasBuffer<ConnectedEdge>(e))
-   foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(e,true))if(IsRoad(c.m_Edge))owners.Add(c.m_Edge);
-  foreach(var e in owners)if(pending.Contains(e)||curbDirty.Contains(e)||EntityManager.HasComponent<Game.Common.Updated>(e))return;
-  walkDirty.Remove(owner);EntityManager.CompleteAllTrackedJobs();
+ }}
+ void ResumeWalkHeights(){using(TestTrace.Measure("PedestrianHeight.ResumeWalkHeights")){foreach(var pair in saveWalkCurves)if(Live(pair.Key)&&walkCurves.TryGetValue(pair.Key,out var saved)&&Geometry.SameCurve(EntityManager.GetComponentData<Curve>(pair.Key).m_Bezier,saved.Base.m_Bezier))EntityManager.SetComponentData(pair.Key,pair.Value);saveWalkCurves.Clear();}}
+ internal void ApplyWalkHeights(){using(TestTrace.Measure("PedestrianHeight.ApplyWalkHeights")){
+  var watch=System.Diagnostics.Stopwatch.StartNew();int completed=0;bool synchronized=false;
+  while(WalkBatchPolicy.Continue(LoadingThroughput,completed,watch.Elapsed.TotalMilliseconds)){
+   if(!ApplyWalkHeightScope(ref synchronized))break;completed++;
+  }
+  if(completed>1)TestTrace.Count("walk.batchAdditionalScopes",completed-1);
+  TestTrace.State("walk.pending",walkDirty.Count);
+ }}
+ bool ApplyWalkHeightScope(ref bool synchronized){using(TestTrace.Measure("PedestrianHeight.Scope")){
+  if(saving||!ready||S==null)return false;
+  if(!S.Enabled||!S.Paving||restoreRequested||restoring){ResetWalkPreparation();if(walkCurves.Count>0){EntityManager.CompleteAllTrackedJobs();RestoreWalkHeights();}return false;}
+  TestTrace.State("walk.pending",walkDirty.Count);
+  if(walkDirty.Count==0){ResetWalkPreparation();return false;}
+  HashSet<Entity> owners=null;var probeWatch=System.Diagnostics.Stopwatch.StartNew();
+  // Wait for the actual paving/curb inputs, including work not admitted yet.
+  // Rotate a bounded set so one unfinished neighborhood does not block others.
+  bool Ready(Entity candidate){
+   var scope=WalkHeightScope(candidate);TestTrace.Count("walk.scopeProbes");
+   foreach(var e in scope){
+    deferredLoad.TryGetValue(e,out int mask);
+    if(pending.Contains(e)||curbDirty.Contains(e)||EntityManager.HasComponent<Game.Common.Updated>(e)||
+       (mask&(8|128))!=0||nativePavingWaiting.Contains(e)){
+     TestTrace.Count((mask&(8|128))!=0||nativePavingWaiting.Contains(e)?"walk.blockedSurfaceInputs":"walk.blockedScopes");return false;
+    }
+   }
+   owners=scope;return true;
+  }
+  Entity owner;
+  if(LoadingThroughput&&walkPreparingOwner!=Entity.Null&&walkDirty.Contains(walkPreparingOwner)&&Ready(walkPreparingOwner)){
+   owner=walkPreparingOwner;walkDirty.Remove(owner);
+  }else{
+   ResetWalkPreparation();
+   if(!walkDirty.TryTake(Ready,8,()=>probeWatch.Elapsed.TotalMilliseconds<.25,out owner))return false;
+  }
+  if(!synchronized){using(TestTrace.Measure("PedestrianHeight.SyncWait"))EntityManager.CompleteAllTrackedJobs();synchronized=true;}
   var lanes=new HashSet<Entity>();
   foreach(var e in owners){
    if(!Live(e)||!EntityManager.HasBuffer<SubLane>(e))continue;
@@ -61,6 +96,28 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    var result=new List<SidewalkFootprint>();foreach(var e in context)if(records.TryGetValue(e,out var record)&&record.WalkSurface!=null)result.Add(record.WalkSurface);
    surfaceCache[root]=result;return result;
   }
+  // Prepare only numerical memo entries across frames. No lane writes or
+  // rollback decisions survive a yield. The original pass below re-resolves
+  // every current curve/surface revision and commits a complete scope.
+  if(LoadingThroughput){
+   if(walkPreparingOwner!=owner||walkPreparingLanes==null||!lanes.SetEquals(walkPreparingLanes)){
+    walkPreparingOwner=owner;walkPreparingLanes=new List<Entity>(lanes);walkPreparingCursor=0;
+   }
+   var prepareWatch=System.Diagnostics.Stopwatch.StartNew();int prepared=0;
+   using(TestTrace.Measure("PedestrianHeight.PrepareFits")){
+    while(walkPreparingCursor<walkPreparingLanes.Count){
+     var lane=walkPreparingLanes[walkPreparingCursor++];
+     var source=EntityManager.GetComponentData<Curve>(lane);
+     if(walkCurves.TryGetValue(lane,out var saved)&&Geometry.SameCurve(source.m_Bezier,saved.Applied.m_Bezier))source=saved.Base;
+     walkFitCache.Resolve(source.m_Bezier,Surfaces(lane),out bool reused);
+     TestTrace.Count(reused?"walk.prepareFitHit":"walk.prepareFitMiss");prepared++;
+     if(prepared>=64||prepareWatch.Elapsed.TotalMilliseconds>=2)break;
+    }
+   }
+   if(walkPreparingCursor<walkPreparingLanes.Count){walkDirty.Add(owner);TestTrace.Count("walk.prepareYield");return false;}
+  }
+  ResetWalkPreparation();
+  TestTrace.Count("walk.scopesExecuted");TestTrace.Count("walk.lanesVisited",lanes.Count);
   int changed=0,rejected=0;
   var bases=new Dictionary<Entity,Curve>();var targets=new Dictionary<Entity,Curve>();
   var links=new Dictionary<PathNode,List<Entity>>();var blocked=new WorkQueue<Entity>();var omitted=new HashSet<Entity>();
@@ -68,7 +125,6 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    // The same lane must sample the same surfaces regardless of which adjacent
    // road scheduled this work. Otherwise two owners alternately raise/restore it.
    var surfaces=Surfaces(lane);
-   float? Height(float3 p){float best=float.MaxValue,value=0;foreach(var surface in surfaces)if(surface.TryHeight(p,out float y)&&math.abs(y-p.y)<best){best=math.abs(y-p.y);value=y;}return best<float.MaxValue?(float?)value:null;}
    var source=WalkBase(lane,EntityManager.GetComponentData<Curve>(lane));bases[lane]=source;
    if(EntityManager.HasComponent<Lane>(lane)){
     var link=EntityManager.GetComponentData<Lane>(lane);
@@ -77,7 +133,10 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
      if(!links.TryGetValue(key,out var list))links[key]=list=new List<Entity>();list.Add(lane);
     }
    }
-   if(!PedestrianHeightPolicy.Fit(source.m_Bezier,Height,out var target)){
+   bool fits;BezierFitResult fit;
+   using(TestTrace.Measure("PedestrianHeight.FitLookup")){fit=walkFitCache.Resolve(source.m_Bezier,surfaces,out bool reused);TestTrace.Count(reused?"walk.fitHit":"walk.fitMiss");fits=fit.Valid;}
+   var target=fit.Target;
+   if(!fits){
     omitted.Add(lane);blocked.Enqueue(lane);rejected++;continue;
    }
    float length=new Geometry.Arc(target).Length;
@@ -103,5 +162,13 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(Geometry.SameCurve(applied.m_Bezier,source.m_Bezier)){RestoreWalkLane(lane,false);continue;}
    walkCurves[lane]=new WalkCurve{Base=source,Applied=applied,Owner=EntityManager.HasComponent<Owner>(lane)?EntityManager.GetComponentData<Owner>(lane).m_Owner:owner};
    EntityManager.SetComponentData(lane,applied);MarkTrafficUpdated(lane);changed++;
-  }   }
+  }
+  TestTrace.Count("walk.lanesChanged",changed);TestTrace.Count("walk.lanesRejected",rejected);
+  // Neighbor requests whose entire fitting scope was just processed need no
+  // second pass. Partial overlaps remain queued; never drop work outside scope.
+  foreach(var candidate in owners)if(walkDirty.Contains(candidate)&&WalkHeightScope(candidate).IsSubsetOf(owners)){
+   walkDirty.Remove(candidate);TestTrace.Count("walk.requestsCoalesced");
+  }
+  return true;
+   }}
 }}

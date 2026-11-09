@@ -16,7 +16,7 @@ namespace RoadStyleIntoKorea
         static bool SameSegment(Segment a,Segment b)=>Geometry.SameCurve(a.m_Left,b.m_Left)&&Geometry.SameCurve(a.m_Right,b.m_Right);
         static bool SameNode(EdgeNodeGeometry a,EdgeNodeGeometry b)=>SameSegment(a.m_Left,b.m_Left)&&SameSegment(a.m_Right,b.m_Right)&&Geometry.SameCurve(a.m_Middle,b.m_Middle);
         internal void PrepareToolTarget(Entity edge)
-        {
+        {using(TestTrace.Measure("ToolPreview.PrepareToolTarget")){
             bool hasShape=EntityManager.HasComponent<EdgeGeometry>(edge);
             var shape=hasShape?EntityManager.GetComponentData<EdgeGeometry>(edge):default;
             var center=CurveOf(edge);
@@ -32,6 +32,6 @@ namespace RoadStyleIntoKorea
                 toolStart=start;toolEnd=end;
                 ClearLinePlans();InvalidateToolPreview();
             }
-        }
+        }}
     }
 }

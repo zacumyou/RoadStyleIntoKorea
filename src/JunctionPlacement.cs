@@ -80,6 +80,12 @@ namespace RoadStyleIntoKorea
                 var shift=arc.At(at)-Geometry.Position(arc.Curve,nearest);
                 bool relocate=canMove&&room&&delta>.05f&&delta<=12&&math.length(shift)<=12&&at>=0&&at<=arc.Length;
                 var placed=relocate?new Bezier4x3(original.a+shift,original.b+shift,original.c+shift,original.d+shift):original;
+                if(relocate&&S.SyncTraffic&&EntityManager.HasComponent<Lane>(lane)){
+                    var link=EntityManager.GetComponentData<Lane>(lane);
+                    var a=AnchorCrosswalkToSidewalk(node,road,link.m_StartNode,original.a,placed.a);
+                    var d=AnchorCrosswalkToSidewalk(node,road,link.m_EndNode,original.d,placed.d);
+                    placed=Geometry.MoveEndpoints(placed,a,d);
+                }
                 if(requestedOverride==0)crossingTrafficPlans[lane]=placed; // orientation affects paint, not pedestrian endpoints
                 var direction=Geometry.Tangent(arc.Curve,arc.T(math.clamp((relocate?at:arc.Distance(nearest))+sign*(half+RoadStopGap(road)),0,arc.Length)));
                 var aligned=explicitChoice&&!manualDistance&&!HighwayRoad(road)?placed:CrossingAlignmentPolicy.Align(placed,direction);

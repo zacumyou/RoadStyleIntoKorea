@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Unity.Mathematics;
 
@@ -24,15 +24,10 @@ namespace RoadStyleIntoKorea
             return math.isfinite(y)?y:Geometry.Position(Road.Curve,Road.Nearest(p)).y+Top;
         }
         float CutHeight(float along,float depth){
-            var mouth=RawPoint(along,0);float low=NativeHeight==null?float.NaN:NativeHeight(mouth);
-            if(!math.isfinite(low))low=mouth.y+Bottom;
-            float high=RawPoint(along,Outer-Inner).y+Top;
-            if(GroundHeights!=null&&GroundHeights.Length>1){
-                float f=math.saturate((along/GroundSpan+1)*.5f)*(GroundHeights.Length-1);
-                int i=math.min((int)f,GroundHeights.Length-2);
-                high=math.lerp(GroundHeights[i],GroundHeights[i+1],f-i);
-            }
-            return math.lerp(low,high,math.smoothstep(0,Outer-Inner,depth));
+            // Clipping changes the footprint, not the vertical placement.
+            // Match the established uncut apron instead of descending to terrain
+            // under raised sidewalks (which can hide the apron and its markings).
+            return RawPoint(along,depth).y+math.lerp(Bottom,Top,math.smoothstep(0,Ramp,depth));
         }
         internal float3 CutBoundary(int end,float depth){
             var p=CutBoundaryPlan(end,depth);p.y=SurfaceHeight(p);return p;
@@ -133,6 +128,9 @@ namespace RoadStyleIntoKorea
             for(int c=1;c<columns;c++)rim.Add(c);
             for(int i=0;i<rim.Count;i++){
                 int a=rim[i],b=rim[(i+1)%rim.Count],k=vertices.Count;
+                // The mouth meets the road: a vertical closure here receives
+                // native edge decals and produces thin projected paint spikes.
+                if(a<stride&&b<stride)continue;
                 var p=top[a];var q=top[b];var lowP=p;var lowQ=q;
                 lowP.y=math.min(p.y,Geometry.Position(Road.Curve,Road.Nearest(p)).y+Bottom)-.08f;
                 lowQ.y=math.min(q.y,Geometry.Position(Road.Curve,Road.Nearest(q)).y+Bottom)-.08f;

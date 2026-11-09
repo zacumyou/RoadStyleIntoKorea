@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Game.Common;
 using Game.Net;
 using PrefabRef=Game.Prefabs.PrefabRef;
@@ -120,7 +120,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   }if(matches)return true;}return false;
  }
  bool HasRoadStyleChoice(Entity road)=>EntityManager.HasBuffer<DrawnLineChoice>(road)||EntityManager.HasComponent<CenterChoice>(road)||EntityManager.HasComponent<EdgeChoice>(road)||EntityManager.HasComponent<CrosswalkChoice>(road)||EntityManager.HasComponent<ApproachChoice>(road)||EntityManager.HasComponent<UTurnChoice>(road)||EntityManager.HasBuffer<PavingChoice>(road)||EntityManager.HasBuffer<ManualDecalChoice>(road)||EntityManager.HasBuffer<CurbChoice>(road)||EntityManager.HasBuffer<GutterChoice>(road)||EntityManager.HasBuffer<SideRoadChoice>(road);
- void CollectNewRoadStyles(){{
+ void CollectNewRoadStyles(){using(TestTrace.Measure("NewRoadStyles.CollectNewRoadStyles")){{
   if(!newRoadBaseline){using(var list=roads.ToEntityArray(Allocator.Temp))foreach(var road in list){knownRoads.Add(road);if(EntityManager.HasComponent<Curve>(road))knownRoadCurves[road]=CurveOf(road);}newRoadBaseline=true;return;}
   float now=UnityEngine.Time.realtimeSinceStartup;
   replacedRoadCurves.RemoveAll(pair=>pair.Value<now);
@@ -145,19 +145,20 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   using(var list=createdRoads.ToEntityArray(Allocator.Temp))foreach(var road in list){
    if(!knownRoads.Add(road))continue;
    if(EntityManager.HasComponent<Curve>(road))knownRoadCurves[road]=CurveOf(road);
-   if(now<newRoadHistoryBusyUntil||!S.Enabled||restoring||restoreRequested||!IsRoad(road))continue;
+   if(now<newRoadHistoryBusyUntil||!S.Enabled||restoring||restoreRequested||!StyleRoad(road))continue;
    bool replaced=TryReplacedStyle(road,out _,out _);
    if(!S.AutoStyleNewRoads&&!replaced)continue;
    if(HasRoadStyleChoice(road)&&!replaced)continue;
    if(IsExistingRoadPiece(road)&&!replaced)continue;
    newRoadStyles.Enqueue(new KeyValuePair<Entity,float>(road,now+.5f));
   }
- }}
- void TickNewRoadStyles(){
-  if(newRoadStyles.Count==0||loadRestorePending||defaultsReplacing||restoring||restoreRequested||!S.Enabled||HasStyleLoadWork()||dragStyleCommands.Count>0||nativeCrossingRequests.Count>0||nativeCrossingWaiting.Count>0)return;
+ }}}
+ void TickNewRoadStyles(){using(TestTrace.Measure("NewRoadStyles.TickNewRoadStyles")){
+  if(newRoadStyles.Count==0||loadRestorePending||defaultsReplacing||restoring||restoreRequested||!S.Enabled||localStyleCommands.Count>0||dragStyleCommands.Count>0)return;
   var next=newRoadStyles.Peek();if(UnityEngine.Time.realtimeSinceStartup<next.Value)return;
   var road=next.Key;
-  if(!IsRoad(road)){newRoadStyles.Dequeue();return;}
+  if(pending.Contains(road)||AwaitingTopology(road)||nativeCrossingWaiting.Exists(x=>x.Edge==road)){newRoadStyles.Dequeue();newRoadStyles.Enqueue(next);return;}
+  if(!StyleRoad(road)){newRoadStyles.Dequeue();return;}
   // Wait for native lane construction, but do not block later roads indefinitely.
   if(!EntityManager.HasBuffer<SubLane>(road)||EntityManager.GetBuffer<SubLane>(road,true).Length==0){newRoadStyles.Dequeue();if(UnityEngine.Time.realtimeSinceStartup-next.Value<5)newRoadStyles.Enqueue(next);return;}
   if(TryReplacedStyle(road,out var old,out bool reverse)){newRoadStyles.Dequeue();TransferReplacedStyle(road,old,reverse);return;}
@@ -168,5 +169,5 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   if(UnityEngine.Time.realtimeSinceStartup<newRoadAssetsAt)return;
   if(!CachedAssetsReady()){newRoadAssetsAt=UnityEngine.Time.realtimeSinceStartup+2;return;}
   newRoadStyles.Dequeue();ChooseLocalStyles(road,false,true);
- }
+ }}
 }}

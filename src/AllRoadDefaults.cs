@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Game.Net;
 using Unity.Collections;
 using Unity.Entities;
@@ -17,7 +17,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
  }
  bool DefaultNodeScope(Entity node){
   if(defaultsScope==0)return true;
-  foreach(var edge in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(IsRoad(edge.m_Edge)&&!ApplyAllPolicy.Includes(defaultsScope,HighwayRoad(edge.m_Edge)))return false;
+  foreach(var edge in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(StyleRoad(edge.m_Edge)&&!ApplyAllPolicy.Includes(defaultsScope,HighwayRoad(edge.m_Edge)))return false;
   return true;
  }
  double DefaultFrameBudget(){
@@ -25,7 +25,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   var screen=World.GetExistingSystemManaged<Game.UI.InGame.GameScreenUISystem>();
   return ApplyAllPolicy.Budget(simulation!=null&&simulation.selectedSpeed==0||screen!=null&&screen.isMenuActive);
  }
- bool DrainDefaultNodes(){
+ bool DrainDefaultNodes(){using(TestTrace.Measure("AllRoadDefaults.DrainDefaultNodes")){
   if(!defaultsFinalizing){defaultsFinalizing=true;defaultsJunctionFailureStart=failed;defaultsState="교차로 마무리 / Finishing junctions";}
   int admitted=0;
   while(defaultsNodeOrder.Count>0&&admitted<ApplyAllPolicy.AdmissionLimit){
@@ -41,7 +41,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   }
   if(admitted>0){Status=AllRoadProgress;return true;}
   return false;
- }
+ }}
 
  int defaultsTotal,defaultsDone,defaultsFailed,defaultsSkipped,defaultsFailureStart;
  EdgeStyle replacementCenter,replacementEdge;int replacementCrosswalk,replacementPaving;
@@ -50,7 +50,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
  internal string AllRoadProgress=>defaultsState+" — 도로 segment / road segments: "+defaultsDone+" / "+defaultsTotal+
   ", 처리 중 / in progress: "+defaultsBatch.Count+", 실패 / failed: "+defaultsFailed+", 제외 / skipped: "+defaultsSkipped+(defaultsReplacing&&defaultsFinalizing?", 남음 / remaining: "+defaultsNodes.Count:"");
  void CancelDefaultReplacement(){defaultsNodes.Clear();defaultsNodeOrder.Clear();defaultsGuideNodes.Clear();defaultsFinalizing=false;defaultsRoads.Clear();defaultsBatch.Clear();defaultsCurrent=Entity.Null;if(defaultsReplacing)defaultsState="취소됨 / Cancelled";defaultsReplacing=false;}
- void BeginDefaultReplacement(){
+ void BeginDefaultReplacement(){using(TestTrace.Measure("AllRoadDefaults.BeginDefaultReplacement")){
   if(!ready||!S.Enabled)return;
   Inspect();if(assets.Missing(EntityManager,S).Count!=0)return;
   string center=CenterLinePolicy.Asset((int)S.DefaultCenter);
@@ -60,7 +60,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   var camera=World.GetExistingSystemManaged<Game.Rendering.CameraUpdateSystem>();
   float3 focus=camera?.activeCameraController!=null?camera.activeCameraController.pivot:float3.zero;
   var sorted=new List<KeyValuePair<Entity,float>>();
-  using(var list=roads.ToEntityArray(Allocator.Temp))foreach(var road in list)if(IsRoad(road)&&ApplyAllPolicy.Includes(defaultsScope,HighwayRoad(road)))sorted.Add(new KeyValuePair<Entity,float>(road,LoadDistance(road,focus)));
+  using(var list=roads.ToEntityArray(Allocator.Temp))foreach(var road in list)if(StyleRoad(road)&&ApplyAllPolicy.Includes(defaultsScope,HighwayRoad(road)))sorted.Add(new KeyValuePair<Entity,float>(road,LoadDistance(road,focus)));
   sorted.Sort((a,b)=>{int order=a.Value.CompareTo(b.Value);return order!=0?order:a.Key.Index.CompareTo(b.Key.Index);});
   defaultsNodes.Clear();defaultsNodeOrder.Clear();defaultsGuideNodes.Clear();defaultsFinalizing=false;
   defaultsRoads.Clear();foreach(var road in sorted)defaultsRoads.Enqueue(road.Key);
@@ -68,22 +68,23 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   replacementCrosswalk=S.Crosswalks?(int)S.DefaultCrosswalk:0;replacementPaving=S.Paving?(int)S.DefaultPaving:0;
   defaultsBatch.Clear();defaultsCurrent=Entity.Null;defaultsTotal=sorted.Count;defaultsDone=defaultsFailed=defaultsSkipped=0;
   defaultsReplacing=true;defaultsState="교체 중 / Replacing";targetedActive=true;
-  Status=AllRoadProgress; }
- void TickDefaultReplacement(){
+  Status=AllRoadProgress; }}
+ void TickDefaultReplacement(){using(TestTrace.Measure("AllRoadDefaults.TickDefaultReplacement")){
   if(!defaultsReplacing||HasStyleLoadWork())return;
-  if(defaultsBatch.Count>0){foreach(var completed in defaultsBatch){if(!IsRoad(completed))defaultsSkipped++;else if(failed>defaultsFailureStart)defaultsFailed++;else defaultsDone++;}defaultsBatch.Clear();defaultsCurrent=Entity.Null;}
+  if(defaultsBatch.Count>0){foreach(var completed in defaultsBatch){if(!StyleRoad(completed))defaultsSkipped++;else if(failed>defaultsFailureStart)defaultsFailed++;else defaultsDone++;}defaultsBatch.Clear();defaultsCurrent=Entity.Null;}
   if(defaultsRoads.Count==0){if(DrainDefaultNodes())return;defaultsReplacing=false;defaultsState="완료 / Finished";Status=AllRoadProgress;return;}
   defaultsBatchStarted=UnityEngine.Time.realtimeSinceStartup;int attempts=defaultsRoads.Count;var admission=System.Diagnostics.Stopwatch.StartNew();defaultsFailureStart=failed;
   while(defaultsRoads.Count>0&&attempts-->0&&defaultsBatch.Count<ApplyAllPolicy.AdmissionLimit&&admission.Elapsed.TotalMilliseconds<DefaultFrameBudget()*.5){
-   var road=defaultsRoads.Dequeue();if(!IsRoad(road)){defaultsSkipped++;continue;}
+   var road=defaultsRoads.Dequeue();if(!StyleRoad(road)){defaultsSkipped++;continue;}
    var ends=EntityManager.GetComponentData<Edge>(road);
    if(PaintStillCreated(road)||PaintStillCreated(ends.m_Start)||PaintStillCreated(ends.m_End)){defaultsRoads.Enqueue(road);continue;}
    if(defaultsBatch.Count==0)EntityManager.CompleteAllTrackedJobs();
    defaultsBatch.Add(road);defaultsCurrent=road;ApplyDefaultRoad(road);
   }
   Status=AllRoadProgress;
- }
- void ApplyDefaultRoad(Entity road){
+ }}
+ void ApplyDefaultRoad(Entity road){using(TestTrace.Measure("AllRoadDefaults.ApplyDefaultRoad")){
+  if(!StyleRoad(road))return;
   try {
    Release(road);EntityManager.RemoveComponent<RemovedPaintChoice>(road);
    // Optional structures have no global replacement style: defaults restore
@@ -114,7 +115,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
    // Persist the default approach instructions too, so arrows/stops survive reload.
    if(EntityManager.HasBuffer<ManualDecalChoice>(road)){var choices=EntityManager.GetBuffer<ManualDecalChoice>(road);for(int i=choices.Length-1;i>=0;i--)if(choices[i].Kind==7)choices.RemoveAt(i);}
    ChooseApproach(road,false,!ApplyAllPolicy.SpeedSigns(Geometry.Position(CurveOf(road),.5f)));
-  }catch(System.Exception ){failed++;}
+  }catch(System.Exception traceError){TestTrace.Event("ERROR", "AllRoadDefaults.cs "+traceError);failed++;}
   Status=AllRoadProgress;
- }
+ }}
 }}

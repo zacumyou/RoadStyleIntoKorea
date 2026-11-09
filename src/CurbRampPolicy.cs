@@ -17,6 +17,7 @@ namespace RoadStyleIntoKorea {internal sealed class CurbRampPolicy {
  }
 
  internal int Count=>zones.Count;
+ internal void WriteCacheKey(System.IO.BinaryWriter writer){writer.Write(zones.Count);foreach(var z in zones){foreach(var p in new[]{z.Mid,z.Across,z.Normal}){writer.Write(p.x);writer.Write(p.y);writer.Write(p.z);}writer.Write(z.Half);writer.Write(z.Reach);}}
  internal void Add(Bezier4x3 crossing,float width){
   var across=math.normalizesafe(new float3(crossing.d.x-crossing.a.x,0,crossing.d.z-crossing.a.z));
   if(math.lengthsq(across)<.5f)return;

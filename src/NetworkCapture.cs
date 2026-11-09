@@ -79,14 +79,24 @@ namespace RoadStyleIntoKorea
         void CaptureCurve(string label,Bezier4x3 c)=>captureText?.AppendLine(label+$" a={c.a} b={c.b} c={c.c} d={c.d}");
         void CaptureNextOwner()
         {
+            using(TestTrace.Measure("NetworkCapture.CaptureNextOwner")){
             if(captureOwners.Count==0)return;
             var owner=captureOwners.Dequeue();captureText=new StringBuilder();
             try
             {
+                if(!string.IsNullOrEmpty(lastFreeLineFailure))captureText.AppendLine("FREE_LINE_LAST_FAILURE "+lastFreeLineFailure);
                 captureText.AppendLine($"OWNER {owner} utc={DateTime.UtcNow:O} exists={Live(owner)} pending={pending.Contains(owner)}");
                 if(Live(owner))
                 {
                     CaptureComponent<Edge>(owner);CaptureComponent<Node>(owner);CaptureComponent<Composition>(owner);
+                    CaptureStopGeometry(owner);
+                    if(IsRoad(owner))foreach(var region in PavingRegions(owner)){
+                        captureText.AppendLine($"PAVING_REGION section={region.Section} kind={region.Kind} piece={PieceName(region.Piece.m_Piece)} roadWidth={region.RoadWidth} min={region.Min} max={region.Max} paintMin={region.PaintMin} paintMax={region.PaintMax}");
+                        CaptureCornerPavingWarp(owner,region);
+                        var template=NativePavingTemplate(region.Piece.m_Piece);
+                        if(template!=null){int crossing=0;for(int ti=0;ti+2<template.Indices.Length;ti+=3){float a=template.Vertices[template.Indices[ti]].z,b=template.Vertices[template.Indices[ti+1]].z,c=template.Vertices[template.Indices[ti+2]].z;if(math.min(a,math.min(b,c))<0&&math.max(a,math.max(b,c))>0)crossing++;}
+                            captureText.AppendLine($"PAVING_TEMPLATE vertices={template.Vertices.Length} triangles={template.Indices.Length/3} crossesHalfBoundary={crossing} nodeClip=source-space-knots-32");}
+                    }
                     if(EntityManager.HasComponent<Composition>(owner))
                     {
                         var cp=EntityManager.GetComponentData<Composition>(owner);
@@ -107,6 +117,8 @@ namespace RoadStyleIntoKorea
                     if(EntityManager.HasBuffer<PavingChoice>(owner))foreach(var choice in EntityManager.GetBuffer<PavingChoice>(owner,true))captureText.AppendLine("PAVING_CHOICE "+CaptureFields.Fields(choice));
                     if(EntityManager.HasBuffer<SideRoadChoice>(owner))foreach(var choice in EntityManager.GetBuffer<SideRoadChoice>(owner,true))captureText.AppendLine("SIDE_ROAD_CHOICE "+CaptureFields.Fields(choice));
                     CaptureSideRoadGeometry(owner);
+                    CaptureMarkingHeights(owner);
+                    if(EntityManager.HasComponent<Node>(owner)){captureText.AppendLine($"GUTTER_BUILD_STATE safeNode={SafeNode(owner)} dirty={curbDirty.Contains(owner)} record={curbRecords.ContainsKey(owner)}");BuildGutterSeam(owner,null,true);}
                     if(EntityManager.HasBuffer<GutterChoice>(owner))foreach(var gutter in EntityManager.GetBuffer<GutterChoice>(owner,true))captureText.AppendLine($"GUTTER_CHOICE kind={gutter.Kind} style={gutter.Style} min={gutter.Min} max={gutter.Max}");
                     if(EntityManager.HasBuffer<CurbChoice>(owner))foreach(var choice in EntityManager.GetBuffer<CurbChoice>(owner,true))
                         captureText.AppendLine($"CURB_CHOICE kind={choice.Kind} min={choice.Min} max={choice.Max}");
@@ -123,6 +135,7 @@ namespace RoadStyleIntoKorea
                         var original=LineTransform(owner,choice.Local,false);CaptureCurve("DRAWN_WORLD",original);
                         if(!RedPavingPolicy.IsRed(choice.Style)){var crossings=NearbyCrossings(owner);float kept=0;int parts=0;foreach(var piece in ClearPaint(original,crossings,DrawnLinePolicy.IsColor(choice.Style)?.25f:.05f)){kept+=new Geometry.Arc(piece).Length;parts++;CaptureCurve("DRAWN_CLEAR",piece);}captureText.AppendLine($"DRAWN_CLIP crossings={crossings.Count} originalLength={new Geometry.Arc(original).Length} keptLength={kept} parts={parts}");}
                     }
+                    CaptureColorGuides(owner);
                     if(manualRecords.TryGetValue(owner,out var redRecord))foreach(var surface in redRecord.PavingSurfaces)if(surface.Style==-100){
                         var go=surface.Object;var renderer=go!=null?go.GetComponent<UnityEngine.MeshRenderer>():null;var material=renderer!=null?renderer.sharedMaterial:null;
                         captureText.AppendLine($"RED_PAVING_RENDER object={go!=null} active={go!=null&&go.activeInHierarchy} enabled={renderer!=null&&renderer.enabled} visible={renderer!=null&&renderer.isVisible} bounds={renderer?.bounds} vertices={surface.Mesh?.vertexCount} material={material?.name} shader={material?.shader?.name} supported={material?.shader?.isSupported} queue={material?.renderQueue} layer={go?.layer}");
@@ -137,7 +150,23 @@ namespace RoadStyleIntoKorea
                         if(n++>=256){captureText.AppendLine("LANES_TRUNCATED limit=256");break;}
                         captureText.AppendLine($"LANE {lane} prefab={assets.Name(Prefab(lane))} width={Width(lane)} hidden={EntityManager.HasComponent<Game.Tools.Hidden>(lane)}");
                         CaptureCurve("SOURCE",CurveOf(lane));CaptureCurve("CURRENT",EntityManager.GetComponentData<Curve>(lane).m_Bezier);
+                        if(EntityManager.HasComponent<Lane>(lane)){var link=EntityManager.GetComponentData<Lane>(lane);captureText.AppendLine($"LANE_OWNERS start={link.m_StartNode.GetOwnerIndex()} end={link.m_EndNode.GetOwnerIndex()}");}
                         CaptureComponent<Lane>(lane);CaptureComponent<Game.Net.CarLane>(lane);CaptureComponent<LaneSignal>(lane);
+                        CaptureComponent<Game.Net.PedestrianLane>(lane);CaptureComponent<Game.Net.ParkingLane>(lane);
+                        if(EntityManager.HasComponent<Game.Net.PedestrianLane>(lane)){
+                            var current=EntityManager.GetComponentData<Curve>(lane).m_Bezier;
+                            bool corrected=walkCurves.TryGetValue(lane,out var walk);
+                            bool flowCorrected=flowCurves.TryGetValue(lane,out var pedestrianFlow);
+                            var baseline=flowCorrected?pedestrianFlow.Original.m_Bezier:corrected?walk.Base.m_Bezier:current;
+                            captureText.AppendLine($"WALK_CONTEXT lane={lane} heightCorrectedByRSIK={corrected} flowCorrectedByRSIK={flowCorrected} baseline={(flowCorrected?"before-RSIK-flow":corrected?"before-RSIK-height-fit":"unavailable-not-proof-of-vanilla")} width={Width(lane)}");
+                            if(corrected){CaptureCurve("WALK_BEFORE_RSIK",walk.Base.m_Bezier);CaptureCurve("WALK_APPLIED",walk.Applied.m_Bezier);}
+                            for(int sample=0;sample<=4;sample++){
+                                float t=sample/4f;var point=Geometry.Position(current,t);
+                                var original=Geometry.Position(baseline,t);
+                                var sourceArc=new Geometry.Arc(baseline);var nearest=Geometry.Position(baseline,sourceArc.Nearest(point));
+                                captureText.AppendLine($"WALK_SAMPLE lane={lane} t={t} point={point} deltaXZ={math.distance(point.xz,original.xz)} deltaY={point.y-original.y} distanceToSourceXZ={math.distance(point.xz,nearest.xz)}");
+                            }
+                        }
                         if(flowCurves.TryGetValue(lane,out var flow)){CaptureCurve("FLOW_ORIGINAL",flow.Original.m_Bezier);CaptureCurve("FLOW_APPLIED",flow.Applied.m_Bezier);}
                     }
                     if(IsRoad(owner))
@@ -154,11 +183,19 @@ namespace RoadStyleIntoKorea
                             CaptureCurve("CANDIDATE side="+(candidate.Left?"left":"right"),candidate.Curve);
                             var parts=EdgePaintParts(owner,candidate.Style,candidate.Curve,Crossings(owner,lanes),new EdgeClearanceContext{Owner=owner,Ribbons=ribbons});
                             foreach(var part in parts)CaptureCurve("ACCEPTED",part);
+                            if(parts.Count==0){
+                                var side=EdgeSidewalks(owner);var taper=new EdgeTaperPolicy(CurveOf(owner));
+                                foreach(var ribbon in ribbons){taper.Add(ribbon.Left);taper.Add(ribbon.Right);}
+                                foreach(var boundary in side.Boundaries)taper.Add(boundary);
+                                var mid=Geometry.Position(candidate.Curve,.5f);bool surface=false;
+                                foreach(var ribbon in ribbons)surface|=ribbon.ContainsPaint(mid,EdgePaintHalfWidth(candidate.Style));
+                                captureText.AppendLine($"EDGE_REJECTED owner={owner} length={new Geometry.Arc(candidate.Curve).Length} midpointRoad={surface} midpointSidewalk={side.Overlaps(mid,EdgePaintHalfWidth(candidate.Style)+.1f)} midpointTaperClear={taper.Clear(mid)} crossings={Crossings(owner,lanes).Count}");
+                            }
                         }
                         ClearLinePlans();
                     }
                     captureText.AppendLine($"TRANSPORT_VISUALS colorHidden={S.HideTransportColor} textHidden={S.HideTransportText} patchedMaterials={transportMaterials.Count}");
-                    if(EntityManager.HasComponent<Node>(owner))captureText.AppendLine("SMALL_JUNCTION_GUIDES_BLOCKED="+SmallRoadJunction(owner));
+                    if(EntityManager.HasComponent<Node>(owner)){captureText.AppendLine("SMALL_JUNCTION_GUIDES_BLOCKED="+SmallRoadJunction(owner));var autoCandidates=GuideCandidates(owner);int autoEligible=0;foreach(var candidate in autoCandidates){float angle=Geometry.LeftAngle(candidate.Source);bool eligible=AutomaticGuideAllowed(candidate);if(eligible)autoEligible++;captureText.AppendLine($"AUTO_GUIDE_CANDIDATE sourceLanes={candidate.SourceLanes} flags={candidate.Flags} angle={angle} eligible={eligible} sourceStart={candidate.Source.a} sourceEnd={candidate.Source.d} pickStart={candidate.Paint.a} pickEnd={candidate.Paint.d}");}captureText.AppendLine($"AUTO_GUIDE_CONTEXT junction={IsGuideJunction(owner)} candidates={autoCandidates.Count} eligible={autoEligible} saved={(EntityManager.HasBuffer<GuideChoice>(owner)?EntityManager.GetBuffer<GuideChoice>(owner,true).Length:0)}");}
                     if(EntityManager.HasComponent<Node>(owner)){JoinEdgeLines(owner,new Record(),true);JoinCenterEnds(owner,new Record(),true);}
                     if(records.TryGetValue(owner,out var record))foreach(var paint in record.Paint)
                         if(Live(paint)&&EntityManager.HasComponent<Curve>(paint))CaptureCurve("GENERATED "+assets.Name(Prefab(paint)),EntityManager.GetComponentData<Curve>(paint).m_Bezier);
@@ -170,7 +207,17 @@ namespace RoadStyleIntoKorea
                     if(Live(paint)&&EntityManager.HasComponent<Curve>(paint))CaptureCurve("AUX_GENERATED "+assets.Name(Prefab(paint)),EntityManager.GetComponentData<Curve>(paint).m_Bezier);
                 if(records.TryGetValue(owner,out var pavingRecord))foreach(var surface in pavingRecord.PavingSurfaces)
                 {
-                    var mesh=surface.Mesh;var points=mesh.vertices;var uv=mesh.uv;var normals=mesh.normals;
+                    var mesh=surface.Mesh;var go=surface.Object;
+                    var renderer=go!=null?go.GetComponent<UnityEngine.MeshRenderer>():null;
+                    var material=renderer!=null?renderer.sharedMaterial:null;
+                    captureText.AppendLine($"PAVING_RENDER style={surface.Style} mesh={mesh!=null} object={go!=null} active={go!=null&&go.activeInHierarchy} enabled={renderer!=null&&renderer.enabled} visible={renderer!=null&&renderer.isVisible} worldBounds={renderer?.bounds} lift={surface.Lift} shader={material?.shader?.name} queue={material?.renderQueue} layer={go?.layer}");
+                    if(material!=null){
+                        foreach(var property in new[]{"_SupportDecals","_ReceivesSSR","_SurfaceType","_ZWrite","_ZTestDepthEqualForOpaque","_DepthOffsetEnable"})
+                            if(material.HasProperty(property))captureText.AppendLine($"PAVING_MATERIAL {property}={material.GetFloat(property)}");
+                        captureText.AppendLine("PAVING_KEYWORDS "+string.Join(",",material.shaderKeywords));
+                    }
+                    if(mesh==null||go==null){captureText.AppendLine("PAVING_MESH_MISSING");continue;}
+                    var points=mesh.vertices;var uv=mesh.uv;var normals=mesh.normals;
                     captureText.AppendLine($"PAVING_MESH vertices={points.Length} triangles={mesh.triangles.Length/3} bounds={mesh.bounds}");
                     for(int i=0;i<Math.Min(points.Length,2048);i++)captureText.AppendLine($"PAVING_VERTEX {i} position={surface.Object.transform.TransformPoint(points[i]).ToString("R",System.Globalization.CultureInfo.InvariantCulture)} uv={uv[i].ToString("R",System.Globalization.CultureInfo.InvariantCulture)} normal={normals[i].ToString("R",System.Globalization.CultureInfo.InvariantCulture)}");
                     if(points.Length>2048)captureText.AppendLine("PAVING_VERTICES_TRUNCATED");
@@ -183,6 +230,6 @@ namespace RoadStyleIntoKorea
             }
             catch(Exception error){captureOwners.Clear();Status="진단 실패 / Capture failed: "+error.Message;}
             finally{captureText=null;}
-        }
+        }}
     }
 }

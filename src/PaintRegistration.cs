@@ -16,16 +16,15 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   All=new[]{ComponentType.ReadOnly<GeneratedPaint>(),ComponentType.ReadOnly<Updated>()},
   None=new[]{ComponentType.ReadOnly<Deleted>(),ComponentType.ReadOnly<Game.Tools.Temp>()}});}
  void QueuePaintRegistration(Entity e){if(paintRegistrationPending.Add(e))paintRegistration.Enqueue(e);}
- void CheckPaintRegistration(){
+ void CheckPaintRegistration(){using(TestTrace.Measure("PaintRegistration.CheckPaintRegistration")){
   if(saving||!ready||S==null||!S.Enabled)return;
   if(!changedPaintRegistration.IsEmptyIgnoreFilter)using(var changes=changedPaintRegistration.ToEntityArray(Unity.Collections.Allocator.Temp))foreach(var e in changes)QueuePaintRegistration(e);
   if(paintRegistration.Count==0)return;
   var nets=World.GetExistingSystemManaged<Game.Net.SearchSystem>();
   var objects=World.GetExistingSystemManaged<Game.Objects.SearchSystem>();
   if(nets==null||objects==null)return;
-  var laneTree=nets.GetLaneSearchTree(true,out var laneJobs);laneJobs.Complete();
-  var objectTree=objects.GetStaticSearchTree(true,out var objectJobs);objectJobs.Complete();
-  bool laneWrite=false,objectWrite=false;
+  Colossal.Collections.NativeQuadTree<Entity,QuadTreeBoundsXZ> laneTree=default,objectTree=default;
+  bool laneRead=false,objectRead=false,laneWrite=false,objectWrite=false,synchronized=false;
   for(int i=0;i<32&&paintRegistration.Count>0;i++){
    var e=paintRegistration.Dequeue();paintRegistrationPending.Remove(e);
    if(!Live(e)||!EntityManager.HasComponent<GeneratedPaint>(e)||EntityManager.HasComponent<Game.Tools.Temp>(e))continue;
@@ -45,6 +44,9 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    }else continue;
    // A not-yet-initialized prefab is retried by the existing record audit.
    if((mask&BoundsMask.AllLayers)==0||!math.all(math.isfinite(bounds.min))||!math.all(math.isfinite(bounds.max)))continue;
+   // Fetch only the tree needed by eligible work, after all skip conditions.
+   if(lane&&!laneRead){laneTree=nets.GetLaneSearchTree(true,out var jobs);using(TestTrace.Measure("Registration.WaitLaneTree"))jobs.Complete();laneRead=true;TestTrace.Count("registration.laneRead");}
+   if(!lane&&!objectRead){objectTree=objects.GetStaticSearchTree(true,out var jobs);using(TestTrace.Measure("Registration.WaitObjectTree"))jobs.Complete();objectRead=true;TestTrace.Count("registration.objectRead");}
    var tree=lane?laneTree:objectTree;
    bool found=tree.TryGet(e,out var previous);
    bool overridden=EntityManager.HasComponent<Overridden>(e),hidden=EntityManager.HasComponent<Game.Tools.Hidden>(e);
@@ -54,9 +56,9 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    var culling=EntityManager.HasComponent<CullingInfo>(e)?EntityManager.GetComponentData<CullingInfo>(e):default;
    bool staleCulling=!EntityManager.HasComponent<Updated>(e)&&(culling.m_Mask&BoundsMask.AllLayers)!=(mask&BoundsMask.AllLayers);
    if(!mismatch&&!overridden&&!hidden&&!missingRender&&!staleCulling)continue;
-   EntityManager.CompleteAllTrackedJobs();
-   if(lane&&!laneWrite){laneTree=nets.GetLaneSearchTree(false,out laneJobs);laneJobs.Complete();laneWrite=true;}
-   if(!lane&&!objectWrite){objectTree=objects.GetStaticSearchTree(false,out objectJobs);objectJobs.Complete();objectWrite=true;}
+   if(!synchronized){using(TestTrace.Measure("Sync.PaintRegistration"))EntityManager.CompleteAllTrackedJobs();synchronized=true;}
+   if(lane&&!laneWrite){laneTree=nets.GetLaneSearchTree(false,out var jobs);jobs.Complete();laneWrite=true;}
+   if(!lane&&!objectWrite){objectTree=objects.GetStaticSearchTree(false,out var jobs);jobs.Complete();objectWrite=true;}
    tree=lane?laneTree:objectTree;
    // Mod-owned paint is an explicit overlay, not a removable roadside prop.
    // Intentional removals and deleted roads were excluded above.
@@ -70,5 +72,5 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   }
   // Synchronous writes are finished; publish that state to native readers.
   if(laneWrite)nets.AddLaneSearchTreeWriter(default);if(objectWrite)objects.AddStaticSearchTreeWriter(default);
- }
+ }}
 }}

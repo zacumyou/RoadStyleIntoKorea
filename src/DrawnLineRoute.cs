@@ -16,7 +16,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(d<distance){distance=d;best=owner;}
   }return best;
  }
- bool BuildLineRoute(LinePoint first,LinePoint last){
+ bool BuildLineRoute(LinePoint first,LinePoint last){using(TestTrace.Measure("DrawnLineRoute.BuildLineRoute")){
   if(routeRevision==toolRevision&&math.distancesq(routeStart,first.Position)<.0001f&&math.distancesq(routeEnd,last.Position)<.0001f)return lineRoute.Count>0;
   routeRevision=toolRevision;routeStart=first.Position;routeEnd=last.Position;lineRoute.Clear();
   var start=PointRoad(first);var end=PointRoad(last);if(start==Entity.Null||end==Entity.Null||(!ColorGuideMode&&Prefab(start)!=Prefab(end)))return false;
@@ -65,18 +65,18 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    tail=lineRoute[lineRoute.Count-1];tail.Curve=Geometry.Reverse(DrawnLinePolicy.AlignStart(Geometry.Reverse(tail.Curve),last.Tangent));lineRoute[lineRoute.Count-1]=tail;
   }
   return true;
- }
- void QueueLineRoute(int style){
+ }}
+ void QueueLineRoute(int style,bool guardSurface=false){
   if(lineMutationPending)return;var pieces=lineRoute.ToArray();lineMutationPending=true;
   localStyleCommands.Enqueue(()=>{try{
    if(assets.Get(DrawnLinePolicy.Assets[style])==Entity.Null)return;
-   foreach(var piece in pieces)if(!LineOwner(piece.Road)||EntityManager.HasBuffer<DrawnLineChoice>(piece.Road)&&EntityManager.GetBuffer<DrawnLineChoice>(piece.Road,true).Length>=128)return;
-   var group=System.BitConverter.ToInt64(System.Guid.NewGuid().ToByteArray(),0);
+   foreach(var piece in pieces)if(!LineOwner(piece.Road)||guardSurface&&!SafeFreeLine(piece.Road,piece.Curve)||EntityManager.HasBuffer<DrawnLineChoice>(piece.Road)&&EntityManager.GetBuffer<DrawnLineChoice>(piece.Road,true).Length>=128)return;
+   var group=System.BitConverter.ToInt64(System.Guid.NewGuid().ToByteArray(),0);bool changed=false;
    foreach(var piece in pieces){
     var local=LineTransform(piece.Road,piece.Curve,true);var choices=EntityManager.HasBuffer<DrawnLineChoice>(piece.Road)?EntityManager.GetBuffer<DrawnLineChoice>(piece.Road):EntityManager.AddBuffer<DrawnLineChoice>(piece.Road);
     bool duplicate=false;foreach(var old in choices)if(old.Style==style&&(Geometry.SameCurve(old.Local,local)||Geometry.SameCurve(old.Local,Geometry.Reverse(local))))duplicate=true;
-    if(!duplicate)choices.Add(new DrawnLineChoice{Style=style,Group=group,Local=local});manualDirty.Add(piece.Road);
-   }InvalidateToolPreview();lineRevision=routeRevision=-1;targetedActive=true;
+    if(!duplicate){choices.Add(new DrawnLineChoice{Style=style,Group=group,GuardSurface=guardSurface,Local=local});changed=true;}manualDirty.Add(piece.Road);
+   }InvalidateToolPreview();lineRevision=routeRevision=-1;targetedActive=true;if(changed)PlayStyleSound(StyleSound.Build);
   }finally{lineMutationPending=false;}});
  }
 }}

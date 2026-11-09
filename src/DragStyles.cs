@@ -1,13 +1,13 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Game.Net;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 namespace RoadStyleIntoKorea {
  public partial class EdgeStyleTool {
-  readonly HashSet<Entity> dragRoads=new HashSet<Entity>();bool dragging;
+  readonly HashSet<Entity> dragRoads=new HashSet<Entity>();bool dragging;Entity dragLastRoad;
   bool DragMode=>IsLocalStylesMode||IsApproachMode||IsDiagnosticMode;
-  void CancelStyleDrag(){dragging=false;dragRoads.Clear();}
+  void CancelStyleDrag(){dragging=false;dragRoads.Clear();dragLastRoad=Entity.Null;}
   bool UpdateStyleDrag(StyleSystem system){
    if(!DragMode){CancelStyleDrag();return false;}
    var input=Game.Input.InputManager.instance;var mouse=UnityEngine.InputSystem.Mouse.current;
@@ -21,11 +21,16 @@ namespace RoadStyleIntoKorea {
    if(!GetRaycastResult(out Entity owner,out Game.Common.RaycastHit hit)){Hover(Entity.Null);return true;}
    var road=hit.m_HitEntity;if(!system.LocalStyleTarget(road))road=owner;
    if(system.IsRoad(road)&&EntityManager.HasComponent<Curve>(road)){
-    if(applyAction.WasPressedThisFrame()){dragging=true;dragRoads.Clear();}
-    if(dragging&&dragRoads.Count<256)dragRoads.Add(road);
+    if(applyAction.WasPressedThisFrame()){dragging=true;dragRoads.Clear();dragLastRoad=Entity.Null;}
+    if(dragging&&road!=dragLastRoad){
+     var chain=system.DragRoadChain(dragLastRoad,road);
+     int additions=0;foreach(var item in chain)if(!dragRoads.Contains(item))additions++;
+     if(dragRoads.Count+additions<=256)foreach(var item in chain)dragRoads.Add(item);
+     if(dragRoads.Count<256)dragRoads.Add(road);dragLastRoad=road;
+    }
     Hover(road);
    }else if(system.LocalStyleTarget(road)&&EntityManager.HasBuffer<ConnectedEdge>(road)){
-    if(applyAction.WasPressedThisFrame()){dragging=true;dragRoads.Clear();}
+    if(applyAction.WasPressedThisFrame()){dragging=true;dragRoads.Clear();}dragLastRoad=Entity.Null;
     if(dragging)foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(road,true))if(dragRoads.Count<256&&system.IsRoad(c.m_Edge))dragRoads.Add(c.m_Edge);
     Hover(road);
    }else Hover(Entity.Null);
@@ -60,8 +65,8 @@ namespace RoadStyleIntoKorea {
    }else foreach(var road in sorted)dragStyleCommands.Enqueue(new DragStyleCommand{Road=road.Key,Mode=mode,SuppressRoadSigns=mode==1&&sorted.Count>1&&road.Key!=signRoad});
    targetedActive=true;Status="선택 구간 처리 대기 / Selected segments queued: "+sorted.Count;
   }
-  void TickDraggedStyles(){
-   if(dragStyleCommands.Count==0||!S.Enabled||restoring||defaultsReplacing||HasStyleLoadWork()||nativeCrossingRequests.Count>0||nativeCrossingWaiting.Count>0)return;
+  void TickDraggedStyles(){using(TestTrace.Measure("DragStyles.TickDraggedStyles")){
+   if(dragStyleCommands.Count==0||!S.Enabled||restoring||defaultsReplacing||localStyleCommands.Count>0)return;
    var command=dragStyleCommands.Dequeue();
    if(command.RemovalRoads!=null){
     var batch=command.RemovalRoads;
@@ -74,7 +79,7 @@ namespace RoadStyleIntoKorea {
       }
       foreach(var node in nodes){
        if(!Live(node))continue;
-       EntityManager.RemoveComponent<RemovedPaintChoice>(node);EntityManager.RemoveComponent<DrawnLineChoice>(node);manualDirty.Add(node);
+       EntityManager.RemoveComponent<RemovedPaintChoice>(node);EntityManager.RemoveComponent<ManualDecalChoice>(node);DirtyRelatedFills(node);EntityManager.RemoveComponent<DrawnLineChoice>(node);manualDirty.Add(node);
        if(SafeNode(node))guideCommands.Enqueue(new GuideCommand{Node=node,Kind=3});
       }
      }
@@ -84,6 +89,7 @@ namespace RoadStyleIntoKorea {
    if(!IsRoad(command.Road))return;
    if(command.Mode==0)QueueApproach(command.Road,false);
    else ChooseLocalStyles(command.Road,command.Mode==2,false,command.SuppressRoadSigns);
-  }
+  }}
  }
 }
+

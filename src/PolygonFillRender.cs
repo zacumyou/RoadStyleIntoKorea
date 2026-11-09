@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using Game;
+using Game.Common;
+using Game.Prefabs;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+namespace RoadStyleIntoKorea {
+ // Native area geometry must be submitted before the game's triangulation stage.
+ public struct PolygonFillSurface:IComponentData {}
+ public partial class FillSurfaceGeometrySystem:GameSystemBase {
+  protected override void OnUpdate(){World.GetExistingSystemManaged<StyleSystem>()?.FinishFillSurfaceGeometry();}
+ }
+ public partial class FillSurfaceSystem:GameSystemBase {
+  protected override void OnUpdate(){World.GetExistingSystemManaged<StyleSystem>()?.FlushFillSurfaces();}
+ }
+ public partial class EdgeMenuSystem {
+  internal readonly SurfacePrefab[] FillPrefabs=new SurfacePrefab[2];
+  void EnsureFillPrefabs(PrefabSystem ps){
+   for(int i=0;i<2;i++){if(FillPrefabs[i]!=null)continue;
+    var p=ScriptableObject.CreateInstance<SurfacePrefab>();p.name="RSIK Polygon Paint "+(i==0?"White":"Yellow");
+    var r=p.AddComponent<RenderedArea>();r.m_RendererPriority=10000;r.m_DecalLayerMask=Game.Rendering.DecalLayers.Roads;
+    var color=(i==0?Color.white:new Color(228/255f,184/255f,73/255f))*.85f;color.a=1;r.m_BaseColor=color.linear;
+    r.m_Roundness=.01f;r.m_EdgeFadeRange=new float2(.75f,.25f);r.m_EdgeNormal=0;r.m_EdgeNoise=new float2(.5f,.5f);
+    r.m_NormalOpacity=0;r.m_MetallicOpacity=0;r.m_Metallic=0;r.m_Smoothness=0;
+    // Native AreasConfiguration material, not DefaultDecal or a custom volume.
+    // No TerrainArea: the marking must never modify the terrain/road geometry.
+    if(ps.AddPrefab(p))FillPrefabs[i]=p;else UnityEngine.Object.Destroy(p);
+   }
+  }
+ }
+ public partial class StyleSystem {
+  sealed class FillSurface {internal Entity Entity,Owner,Prefab;internal float3[] Points;internal bool Disposed;}
+  sealed class FillVisual {internal long Group;internal readonly Record Lines=new Record();internal readonly List<FillSurface> Areas=new List<FillSurface>();}
+  readonly WorkQueue<FillSurface> fillSurfaceQueue=new WorkQueue<FillSurface>();
+  internal void FlushFillSurfaces(){
+   if(saving||fillSurfaceQueue.Count==0)return;int count=0;var watch=System.Diagnostics.Stopwatch.StartNew();
+   while(fillSurfaceQueue.Count>0&&count++<32&&watch.Elapsed.TotalMilliseconds<2){var item=fillSurfaceQueue.Dequeue();if(item.Disposed||!Live(item.Owner)||!EntityManager.Exists(item.Prefab))continue;
+    if(!EntityManager.HasComponent<AreaData>(item.Prefab))continue;
+    var entity=EntityManager.CreateEntity(EntityManager.GetComponentData<AreaData>(item.Prefab).m_Archetype);item.Entity=entity;
+    EntityManager.SetComponentData(entity,new PrefabRef(item.Prefab));EntityManager.SetComponentData(entity,new Game.Areas.Area{m_Flags=Game.Areas.AreaFlags.Complete});
+    // Lifetime is owned by FillVisual. Native Owner would register this transient paint
+    // in road SubArea buffers, including references to visuals excluded from saves.
+    EntityManager.AddComponent<GeneratedPaint>(entity);EntityManager.AddComponent<PolygonFillSurface>(entity);
+    var nodes=EntityManager.GetBuffer<Game.Areas.Node>(entity);foreach(var p in item.Points)nodes.Add(new Game.Areas.Node{m_Position=p,m_Elevation=0});
+   }
+  }
+  // Vanilla triangulates nodes inset by 0.10m. A 0.15m paint band vanishes.
+  // Keep the native Area renderer/search/batching, but triangulate our transient
+  // paint nodes exactly (without the terrain-area inset). Never touch user areas.
+  EntityQuery fillGeometryQuery;
+  internal void FinishFillSurfaceGeometry(){
+   if(saving)return;
+   if(fillGeometryQuery==default)fillGeometryQuery=GetEntityQuery(ComponentType.ReadOnly<PolygonFillSurface>(),ComponentType.ReadOnly<Updated>(),ComponentType.Exclude<Deleted>());
+   var q=fillGeometryQuery;{
+    if(q.IsEmptyIgnoreFilter)return;EntityManager.CompleteAllTrackedJobs();
+    using(var all=q.ToEntityArray(Allocator.Temp))foreach(var e in all){
+     var nodes=EntityManager.GetBuffer<Game.Areas.Node>(e,true);if(nodes.Length<3)continue;
+     var triangles=EntityManager.GetBuffer<Game.Areas.Triangle>(e);triangles.Clear();
+     var min=nodes[0].m_Position;var max=min;float3 center=0;
+     var points=new NativeArray<float3>(nodes.Length,Allocator.Temp);try{
+      for(int i=0;i<nodes.Length;i++){points[i]=nodes[i].m_Position;min=math.min(min,points[i]);max=math.max(max,points[i]);center+=points[i];}
+      Game.Areas.GeometrySystem.Triangulate(points,triangles,default,0,Game.Areas.GeometrySystem.Area(nodes)>0);
+     }finally{points.Dispose();}
+     int lod=Game.Rendering.RenderingUtils.CalculateLodLimit(Game.Rendering.RenderingUtils.GetRenderingSize(math.max(max-min,new float3(.15f,1,.15f))),0);
+     for(int i=0;i<triangles.Length;i++){var t=triangles[i];t.m_HeightRange=new Colossal.Mathematics.Bounds1(-.25f,.25f);t.m_MinLod=lod;triangles[i]=t;}
+     var area=EntityManager.GetComponentData<Game.Areas.Area>(e);area.m_Flags=Game.Areas.AreaFlags.Complete;
+     float signedArea=Game.Areas.GeometrySystem.Area(nodes);if(signedArea>0)area.m_Flags|=Game.Areas.AreaFlags.CounterClockwise;if(triangles.Length==0)area.m_Flags|=Game.Areas.AreaFlags.NoTriangles;EntityManager.SetComponentData(e,area);
+     EntityManager.SetComponentData(e,new Game.Areas.Geometry{m_Bounds=new Colossal.Mathematics.Bounds3(min-new float3(0,.25f,0),max+new float3(0,.25f,0)),m_CenterPosition=center/nodes.Length,m_SurfaceArea=math.abs(signedArea)});
+     if(triangles.Length==0)TestTrace.Event("ERROR","Polygon Surface exact triangulation empty "+e);
+    }
+   }
+  }
+  void ReleaseFillVisual(FillVisual visual){if(visual==null)return;foreach(var e in visual.Lines.Paint)RetirePaint(e);visual.Lines.Paint.Clear();foreach(var s in visual.Areas){s.Disposed=true;if(EntityManager.Exists(s.Entity))RetirePaint(s.Entity);}visual.Areas.Clear();}
+  void ReleaseFillVisuals(Record record){foreach(var v in record.Fills)ReleaseFillVisual(v);record.Fills.Clear();}
+  IEnumerable<int> CreateFillSurface(Record record,FillRegion region,int mode,float spacing,bool mirror){
+   var owners=new HashSet<Entity>();foreach(var e in region.Edges)owners.Add(e.Owner);var surface=ColorGuideRoadSurface(owners);yield return 0;
+   var arcs=new List<Geometry.Arc>();foreach(var e in region.Edges)arcs.Add(new Geometry.Arc(e.Curve));
+   float3 Point(float2 p){var world=region.Origin+new float3(p.x,0,p.y);if(surface!=null&&surface.TryHeight(world,out float y,8)){world.y=y;return world;}
+    float best=float.MaxValue;for(int i=0;i<arcs.Count;i++){var q=Geometry.Position(region.Edges[i].Curve,arcs[i].Nearest(world));float d=math.distancesq(q.xz,world.xz);if(d<best){best=d;world.y=q.y;}}return world;
+   }
+   var visual=new FillVisual{Group=region.Edges[0].Fill};record.Fills.Add(visual);var owner=region.Edges[0].Owner;
+    var ps=World.GetExistingSystemManaged<PrefabSystem>();var prefab=World.GetExistingSystemManaged<EdgeMenuSystem>()?.FillPrefabs[region.Edges[0].Style];
+    if(ps==null||prefab==null||!ps.TryGetEntity(prefab,out var pe)||!EntityManager.HasComponent<AreaData>(pe)){if(mode!=1){LineFillHint="RSIK.Fill.Unavailable";yield break;}pe=Entity.Null;}
+    void AddSurface(List<float2> polygon){var points=new List<float3>();
+     for(int i=0;i<polygon.Count;i++){var a=polygon[i];var b=polygon[(i+1)%polygon.Count];int n=math.max(1,(int)math.ceil(math.distance(a,b)/2));for(int j=0;j<n;j++)points.Add(Point(math.lerp(a,b,j/(float)n)));}
+     var item=new FillSurface{Owner=owner,Prefab=pe,Points=points.ToArray()};visual.Areas.Add(item);fillSurfaceQueue.Enqueue(item);}
+   if(mode==1){
+    var asset=assets.Get(DrawnLinePolicy.Assets[region.Edges[0].Style]);if(asset==Entity.Null)yield break;
+    foreach(var contour in PolygonFillGeometry.Contours(region.Boundary,spacing))for(int i=0;i<contour.Count;i++){
+     var patch=PolygonFillGeometry.CornerPatch(contour[(i+contour.Count-1)%contour.Count],contour[i],contour[(i+1)%contour.Count]);
+     if(pe!=Entity.Null && patch!=null){AddSurface(patch);yield return 0;}
+     var a=contour[i];var b=contour[(i+1)%contour.Count];int pieces=math.max(1,(int)math.ceil(math.distance(a,b)/2));
+     for(int j=0;j<pieces;j++){PaintDrawnLane(owner,visual.Lines,asset,Geometry.Line(Point(math.lerp(a,b,j/(float)pieces)),Point(math.lerp(a,b,(j+1)/(float)pieces))));yield return 0;}
+    }
+   }else{
+    foreach(var polygon in PolygonFillGeometry.Build(region.Boundary,mode,spacing,mirror)){if(polygon.Count>=3)AddSurface(polygon);yield return 0;}
+   }
+   TestTrace.Event("POLYGON_FILL_SURFACE",$"mode={mode} nativeAreas={visual.Areas.Count} nativeLines={visual.Lines.Paint.Count}");
+  }
+ }
+}

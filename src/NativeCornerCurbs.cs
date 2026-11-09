@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Game.Net;
 using Game.Prefabs;
 using Unity.Entities;
@@ -7,7 +7,7 @@ using Colossal.Mathematics;
 namespace RoadStyleIntoKorea {
  public partial class StyleSystem {
   void PaintNativeCornerCurbs(Entity node,Record record,Entity composition,Segment segment,
-   float origin,float width,float min,float max,bool right,float4 target,float baseHeight){
+   float origin,float width,float min,float max,bool right,float4 target,float baseHeight,PavingNodeWarp warp=null){
    if(!EntityManager.HasBuffer<NetCompositionPiece>(composition))return;
    var data=EntityManager.GetComponentData<NetCompositionData>(composition);
    var sync=new NodeSurfaceSync{Enabled=true,Source=right?data.m_SyncVertexOffsetsRight:data.m_SyncVertexOffsetsLeft,Target=target};
@@ -22,7 +22,7 @@ namespace RoadStyleIntoKorea {
     var offset=p.m_Offset;offset.x-=center;
     if((p.m_SectionFlags&NetSectionFlags.HalfLength)!=0){sign.y*=2;offset.z+=p.m_Size.z*.5f;}
     PavingMeshGeometry.Build(template.Vertices,template.Indices,offset,sign,p.m_Size.z,width,min-center,max-center,
-     segment.m_Left,segment.m_Right,segment.m_Left,segment.m_Right,out _,out _,out _,true,sync,lower,upper);
+     segment.m_Left,segment.m_Right,segment.m_Left,segment.m_Right,out _,out _,out _,true,sync,lower,upper,warp);
    }
    var a=Between(segment.m_Left,segment.m_Right,(min-origin)/width,baseHeight);
    var b=Between(segment.m_Left,segment.m_Right,(max-origin)/width,baseHeight);

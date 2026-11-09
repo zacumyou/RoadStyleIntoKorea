@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal;
 using Colossal.IO.AssetDatabase;
 using Game.Modding;
@@ -16,6 +16,8 @@ namespace RoadStyleIntoKorea
     public sealed class Settings : ModSetting
     {
         public Settings(IMod mod) : base(mod) { }
+        [SettingsUIHidden] public string RecentTools { get; set; } = "";
+        [SettingsUIHidden] public string RecentTextSigns { get; set; } = "";
         [SettingsUIHidden] public string MenuPlacement { get; set; } = "";
         [SettingsUIHidden]
         public bool Enabled { get => true; set { } }
@@ -26,9 +28,9 @@ namespace RoadStyleIntoKorea
         [SettingsUISection("Apply", "Actions"), SettingsUIButton, SettingsUIConfirmation("RSIK.ReplaceAll.Confirm", "Apply road styles?"), SettingsUIDisableByCondition(typeof(Settings), nameof(CannotApply))]
         public bool ReplaceHighways { set { if(value)Mod.Runtime?.RequestApply(2); } }
 
-        [SettingsUISection("Apply", "Actions"), SettingsUIButton]
+        [SettingsUISection("Apply", "Actions"), SettingsUIButton, SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public bool RestoreAll { set { if (value) Mod.Runtime?.RequestRestore(); } }
-        [SettingsUISection("Apply", "Actions"), SettingsUIButton]
+        [SettingsUISection("Apply", "Actions"), SettingsUIButton, SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public bool InspectAssets { set { if (value) Mod.Runtime?.Inspect(); } }
         [SettingsUISection("Apply", "Actions"), SettingsUIMultilineText, SettingsUIDisplayName(typeof(Settings),nameof(StatusText))]
         public string Status => RoadStyleIntoKorea.StatusText.Display(Mod.Runtime?.Status ?? "도시를 불러오세요 / Load a city");
@@ -36,85 +38,90 @@ namespace RoadStyleIntoKorea
         public string AllRoadProgress => RoadStyleIntoKorea.StatusText.Display(Mod.Runtime?.AllRoadProgress ?? "도시를 불러오세요 / Load a city");
         public Game.UI.Localization.LocalizedString StatusText()=>Game.UI.Localization.LocalizedString.Value(Status);
         public Game.UI.Localization.LocalizedString AllRoadProgressText()=>Game.UI.Localization.LocalizedString.Value(RoadStyleIntoKorea.StatusText.Get("RSIK.Status.AllRoadStyles")+AllRoadProgress);
-        [SettingsUISection("Apply", "Actions")] public bool AutoStyleNewRoads { get; set; } = true;
-        public bool CannotApply() => Mod.Runtime==null||Mod.Runtime.CannotReplaceAll;
-        [SettingsUISection("Apply", "Actions")] public ReplaceCategory BulkCategory { get; set; }
-        [SettingsUISection("Apply", "Actions")] public CenterStyle BulkCenter { get; set; }=CenterStyle.YellowDouble;
-        [SettingsUISection("Apply", "Actions")] public EdgeStyle BulkEdge { get; set; }=EdgeStyle.YellowSolid;
-        [SettingsUISection("Apply", "Actions")] public CrosswalkSize BulkCrosswalk { get; set; }=CrosswalkSize.Two;
-        [SettingsUISection("Apply", "Actions")] public PavingStyle BulkPaving { get; set; }=PavingStyle.Brick01;
+        [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool AutoStyleNewRoads { get; set; } = true;
+        [SettingsUISection("Apply", "Actions"),SettingsUIDisableByCondition(typeof(Settings),nameof(TLIKUnavailable))]
+        public bool TLIKCompatibility { get; set; } = true;
+        public bool TLIKUnavailable()=>FillBusy()||!TrafficLightCompatibility.Available;
+        public bool FillBusy()=>Mod.Runtime?.FillInputLocked==true;
+        public bool CannotApply() => FillBusy()|| Mod.Runtime==null||Mod.Runtime.CannotReplaceAll;
+        [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public ReplaceCategory BulkCategory { get; set; }
+        [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public CenterStyle BulkCenter { get; set; }=CenterStyle.YellowDouble;
+        [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public EdgeStyle BulkEdge { get; set; }=EdgeStyle.YellowSolid;
+        [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public CrosswalkSize BulkCrosswalk { get; set; }=CrosswalkSize.Two;
+        [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public PavingStyle BulkPaving { get; set; }=PavingStyle.Brick01;
         [SettingsUISection("Apply", "Actions"),SettingsUIButton,SettingsUIDisableByCondition(typeof(Settings),nameof(CannotApply))]
         public bool ReplaceCategoryAll {set {if(value)Mod.Runtime?.RequestBulk();}}
-        [SettingsUISection("Crosswalk", "Crossings")] public bool SyncTraffic { get; set; } = true;
-        [SettingsUISection("Crosswalk", "Crossings")] public bool Crosswalks { get; set; } = true;
-        [SettingsUISection("Crosswalk", "Crossings")] public bool AutoCrosswalkSize { get; set; } = true;
-        [SettingsUISection("Crosswalk", "Crossings")] public CrosswalkSize DefaultCrosswalk { get; set; } = CrosswalkSize.Three;
+        [SettingsUISection("Crosswalk", "Crossings"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool SyncTraffic { get; set; } = true;
+        [SettingsUISection("Crosswalk", "Crossings"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool Crosswalks { get; set; } = true;
+        [SettingsUISection("Crosswalk", "Crossings"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool AutoCrosswalkSize { get; set; } = true;
+        [SettingsUISection("Crosswalk", "Crossings"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public CrosswalkSize DefaultCrosswalk { get; set; } = CrosswalkSize.Three;
         [SettingsUIHidden] public CrosswalkSize CrosswalkBrush { get; set; } = CrosswalkSize.Three;
-        [SettingsUISection("Crosswalk", "Crossings"), SettingsUISlider(min=.5f,max=5,step=.5f,unit="floatSingleFraction")]
+        [SettingsUISection("Crosswalk", "Crossings"), SettingsUISlider(min=.5f,max=5,step=.5f,unit="floatSingleFraction"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public float PaintClearance { get; set; } = 1;
-        [SettingsUISection("Crosswalk", "Crossings")] public bool StopLines { get; set; } = true;
+        [SettingsUISection("Crosswalk", "Crossings"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool StopLines { get; set; } = true;
         [SettingsUIHidden] public int PlacementVersion { get; set; }
-        [SettingsUISection("Crosswalk", "Crossings"), SettingsUISlider(min=0.5f,max=8f,step=0.5f,unit="floatSingleFraction")]
+        [SettingsUISection("Crosswalk", "Crossings"), SettingsUISlider(min=0.5f,max=8f,step=0.5f,unit="floatSingleFraction"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public float StopGap { get; set; } = 3;
         [SettingsUIHidden]
         public int CrosswalkClearance { get; set; } = 14;
-        [SettingsUISection("Crosswalk", "Approach")] public bool SolidApproach { get; set; } = true;
+        [SettingsUISection("Crosswalk", "Approach"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool SolidApproach { get; set; } = true;
         [SettingsUIHidden] public bool UTurnZones { get; set; } = false;
-        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=4,max=24,step=1,unit="integer")]
+        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=4,max=24,step=1,unit="integer"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public int UTurnZoneLength { get; set; } = 8;
-        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=25,max=50,step=1,unit="percentage")]
+        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=25,max=50,step=1,unit="percentage"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public int SolidPercent { get; set; } = 25;
-        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=5,max=50,step=1,unit="integer")]
+        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=5,max=50,step=1,unit="integer"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public int SolidMinimum { get; set; } = 10;
-        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=15,max=100,step=1,unit="integer")]
+        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=15,max=100,step=1,unit="integer"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public int SolidMaximum { get; set; } = 50;
-        [SettingsUISection("Crosswalk", "Approach")] public bool Diamonds { get; set; } = true;
-        [SettingsUISection("Crosswalk", "Approach")] public bool SpeedSigns { get; set; } = true;
-        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=5,max=80,step=1,unit="integer")]
+        [SettingsUISection("Crosswalk", "Approach"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool Diamonds { get; set; } = true;
+        [SettingsUISection("Crosswalk", "Approach"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool SpeedSigns { get; set; } = true;
+        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=5,max=80,step=1,unit="integer"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public int DiamondDistance { get; set; } = 20;
-        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=1,max=3,step=1,unit="integer")]
+        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=1,max=3,step=1,unit="integer"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public int DiamondCount { get; set; } = 1;
-        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=5,max=50,step=1,unit="integer")]
+        [SettingsUISection("Crosswalk", "Approach"), SettingsUISlider(min=5,max=50,step=1,unit="integer"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public int DiamondSpacing { get; set; } = 15;
-        [SettingsUISection("Edges", "EdgeLines")] public bool EdgeLines { get; set; } = true;
-        [SettingsUISection("Edges", "EdgeLines")] public EdgeStyle DefaultEdge { get; set; } = EdgeStyle.Original;
-        [SettingsUISection("Edges", "EdgeLines")] public CenterStyle DefaultCenter { get; set; } = CenterStyle.YellowDouble;
+        [SettingsUISection("Edges", "EdgeLines"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool EdgeLines { get; set; } = true;
+        [SettingsUISection("Edges", "EdgeLines"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public EdgeStyle DefaultEdge { get; set; } = EdgeStyle.Original;
+        [SettingsUISection("Edges", "EdgeLines"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public CenterStyle DefaultCenter { get; set; } = CenterStyle.YellowDouble;
         [SettingsUIHidden] public EdgeStyle Brush { get; set; } = EdgeStyle.YellowSolid;
-        [SettingsUISection("Edges", "EdgeLines")] public ToolSide Side { get; set; } = ToolSide.ClickedSide;
-        [SettingsUISection("Edges", "EdgeLines"), SettingsUISlider(min=0,max=1,step=0.05f,unit="floatTwoFractions")]
+        [SettingsUISection("Edges", "EdgeLines"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public ToolSide Side { get; set; } = ToolSide.ClickedSide;
+        [SettingsUISection("Edges", "EdgeLines"), SettingsUISlider(min=0,max=1,step=0.05f,unit="floatTwoFractions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public float EdgeLaneGap { get; set; } = 0;
         [SettingsUIHidden] public EdgeStyle CenterBrush { get; set; } = EdgeStyle.YellowDouble;
-        [SettingsUISection("Edges", "EdgeLines")] public ToolSide CenterSide { get; set; } = ToolSide.ClickedSide;
+        [SettingsUISection("Edges", "EdgeLines"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public ToolSide CenterSide { get; set; } = ToolSide.ClickedSide;
         [SettingsUIHidden] public float EdgeInset { get; set; }
-        [SettingsUISection("Directions", "Arrows"), SettingsUISlider(min=4,max=15,step=.5f,unit="floatSingleFraction")]
+        [SettingsUISection("Directions", "Arrows"), SettingsUISlider(min=4,max=15,step=.5f,unit="floatSingleFraction"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public float ArrowStopDistance { get; set; } = 5;
-        [SettingsUISection("Directions", "Arrows")] public bool Arrows { get; set; } = true;
+        [SettingsUISection("Directions", "Arrows"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool Arrows { get; set; } = true;
         [SettingsUIHidden] public bool LeftGuides { get; set; } = false;
         [SettingsUIHidden] public bool HideJunctionLines { get; set; } = false;
-        [SettingsUISection("Directions", "Guides"), SettingsUISlider(min=45,max=135,step=5,unit="integer")]
+        [SettingsUISection("Directions", "Guides"), SettingsUISlider(min=45,max=135,step=5,unit="integer"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public int TurnAngle { get; set; } = 45;
-        [SettingsUISection("Directions", "Guides"), SettingsUISlider(min=0.5f,max=3,step=0.1f,unit="floatSingleFraction")]
+        [SettingsUISection("Directions", "Guides"), SettingsUISlider(min=0.5f,max=3,step=0.1f,unit="floatSingleFraction"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public float GuideLeftOffset { get; set; } = 1.5f;
-        [SettingsUISection("Directions", "Guides"), SettingsUISlider(min=0.1f,max=5,step=0.1f,unit="floatSingleFraction")]
+        [SettingsUISection("Directions", "Guides"), SettingsUISlider(min=0.1f,max=5,step=0.1f,unit="floatSingleFraction"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public float GuideDash { get; set; } = .4f;
-        [SettingsUISection("Directions", "Guides"), SettingsUISlider(min=0.5f,max=5,step=0.5f,unit="floatSingleFraction")]
+        [SettingsUISection("Directions", "Guides"), SettingsUISlider(min=0.5f,max=5,step=0.5f,unit="floatSingleFraction"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public float GuideGap { get; set; } = .5f;
-        [SettingsUISection("Surface", "Wear")] public bool HideTransportColor { get; set; } = true;
-        [SettingsUISection("Surface", "Wear")] public bool HideTransportText { get; set; } = true;
-        [SettingsUISection("Surface", "Wear")] public bool Paving { get; set; } = true;
-        [SettingsUISection("Surface", "Wear")] public bool HighwayPaving { get; set; } = false;
-        [SettingsUISection("Surface", "Wear")] public bool HighwayCurbs { get; set; } = false;
+        [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool HideTransportColor { get; set; } = true;
+        [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool HideTransportText { get; set; } = true;
+        [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool Paving { get; set; } = true;
+        [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool HighwayPaving { get; set; } = false;
+        [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool HighwayCurbs { get; set; } = false;
         [SettingsUIHidden] public bool HighwayGutters { get; set; } = false;
-        [SettingsUISection("Surface", "Wear")] public PavingStyle DefaultPaving { get; set; } = PavingStyle.Brick01;
+        [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public PavingStyle DefaultPaving { get; set; } = PavingStyle.Brick01;
         [SettingsUIHidden] public PavingStyle PavingBrush { get; set; } = PavingStyle.Brick01;
-        [SettingsUISection("Surface", "Wear")] public bool LaneBoundaryCracks { get; set; }
-        [SettingsUISection("Performance", "Budget"), SettingsUISlider(min=1,max=8,step=1,unit="integer")]
+        [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool LaneBoundaryCracks { get; set; }
+        [SettingsUISection("Performance", "Budget"), SettingsUISlider(min=1,max=8,step=1,unit="integer"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public int Milliseconds { get; set; } = 2;
-        [SettingsUISection("Performance", "Budget"), SettingsUISlider(min=1,max=64,step=1,unit="integer")]
+        [SettingsUISection("Performance", "Budget"), SettingsUISlider(min=1,max=64,step=1,unit="integer"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public int RoadsPerFrame { get; set; } = 8;
-        [SettingsUISection("Performance", "Budget")] public bool UpdateEditedRoads { get; set; } = true;
+        [SettingsUISection("Performance", "Budget"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool UpdateEditedRoads { get; set; } = true;
         public override void SetDefaults()
         {
+            TLIKCompatibility=true;
             BulkCategory=ReplaceCategory.Center;BulkCenter=CenterStyle.YellowDouble;BulkEdge=EdgeStyle.YellowSolid;BulkCrosswalk=CrosswalkSize.Two;BulkPaving=PavingStyle.Brick01;
             DefaultCenter=CenterStyle.YellowDouble;DefaultPaving=PavingStyle.Brick01;
             HighwayPaving=HighwayCurbs=HighwayGutters=false;
@@ -135,6 +142,7 @@ namespace RoadStyleIntoKorea
         public IEnumerable<KeyValuePair<string,string>> ReadEntries(IList<IDictionaryEntryError> errors, Dictionary<string,int> indexCounts)
         {
             var d=new Dictionary<string,string> { [s.GetSettingsLocaleID()]="ROAD STYLE INTO KOREA" };
+            Add(d,"TLIKCompatibility","TLIK 모드와 호환하기","Integrate with TLIK","Traffic Light Into Korea가 활성화되어 있으면 ‘모두 추가’로 선택한 도로의 양 끝 또는 선택한 교차로에 한국식 신호등을 적용합니다. 기존 신호등이 켜진 곳만 적용하며, 이미 지정한 한국식 신호등 설정은 유지합니다. 기본 켜짐. 신호등 복원은 TLIK에서 합니다.","When Traffic Light Into Korea is active, Add all applies Korean signals at the selected junction or both ends of the selected road. Only active signalized nodes are affected; existing Korean selections are preserved. On by default. Restore signals using TLIK.");
             Add(d,"HideTransportColor","버스·택시 전용차로 빨간 표시 제거","Hide red bus/taxi lane surface","빨간 시각 효과만 제거합니다. 전용차로 통행 제한은 유지됩니다.","Hides the red surface only; reserved-lane traffic rules remain unchanged.");
             Add(d,"HideTransportText","버스·택시 문자 제거","Hide BUS TAXI markings","도로의 버스·택시 문자 데칼만 제거합니다. 끄면 원래 문자를 복원합니다.","Hides road BUS TAXI decals; disabling restores the original markings.");
             string[] tabs={"Apply","적용","Apply","Crosswalk","횡단보도·접근부","Crosswalks & approaches","Edges","가장자리","Road edges","Directions","방향·유도선","Arrows & guides","Performance","처리 속도","Performance"};

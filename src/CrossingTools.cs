@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Colossal.Serialization.Entities;
 using Game.Common;
@@ -114,14 +114,14 @@ namespace RoadStyleIntoKorea
             return a.m_Start==node||a.m_End==node;
         }
         void RefreshCrosswalkDependents(Entity edge,Entity node){
-            EnqueueCrossOnly(edge);EnqueueCrossOnly(node);RefreshCrosswalkApproach(edge);EnqueueCenterOnly(node);
+            EnqueueCrossOnly(edge);EnqueueCrossOnly(node);RefreshCrosswalkApproach(edge,node);EnqueueCenterOnly(node);
             if(EntityManager.HasBuffer<ConnectedEdge>(node))foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(node,true))
-                if(e.m_Edge!=edge&&SharedTransitionCrossing(edge,e.m_Edge,node)){EnqueueCrossOnly(e.m_Edge);RefreshCrosswalkApproach(e.m_Edge);}
+                if(e.m_Edge!=edge&&SharedTransitionCrossing(edge,e.m_Edge,node)){EnqueueCrossOnly(e.m_Edge);RefreshCrosswalkApproach(e.m_Edge,node);}
         }
-        void RefreshCrosswalkApproach(Entity road){
+        void RefreshCrosswalkApproach(Entity road,Entity changedNode=default){
             if((EntityManager.HasBuffer<CurbChoice>(road)||EntityManager.HasBuffer<GutterChoice>(road))){EnqueueCurb(road);EnqueuePaving(road);var curbEnds=EntityManager.GetComponentData<Edge>(road);EnqueuePaving(curbEnds.m_Start);EnqueuePaving(curbEnds.m_End);}
-            if(EntityManager.HasComponent<EdgeChoice>(road)){EnqueueEdgeOnly(road);var ends=EntityManager.GetComponentData<Edge>(road);EnqueueEdgeOnly(ends.m_Start);EnqueueEdgeOnly(ends.m_End);}
-            QueueBoundaryGuides(road);
+            if(EntityManager.HasComponent<EdgeChoice>(road)){EnqueueEdgeOnly(road);var ends=EntityManager.GetComponentData<Edge>(road);if(changedNode==Entity.Null||changedNode==ends.m_Start)EnqueueEdgeOnly(ends.m_Start);if(changedNode==Entity.Null||changedNode==ends.m_End)EnqueueEdgeOnly(ends.m_End);}
+            if(changedNode==Entity.Null)QueueBoundaryGuides(road);else QueueDerivedGuide(changedNode);
             if(EntityManager.HasComponent<CenterChoice>(road)||EntityManager.HasComponent<UTurnChoice>(road))EnqueueCenterOnly(road);
             if(EntityManager.HasComponent<ApproachChoice>(road)&&EntityManager.GetComponentData<ApproachChoice>(road).Enabled)approachPending.Add(road);
             else if(active)EnqueueMarkings(road);
@@ -225,7 +225,7 @@ namespace RoadStyleIntoKorea
                 else
                 {
                     var lanes=Lanes(edge);var paths=new List<EdgeBoundary>();
-                    Edges(edge,null,lanes,Drives(lanes),paths,style);
+                    Edges(edge,null,lanes,null,paths,style);
                     var crossings=Crossings(edge,lanes);var context=new EdgeClearanceContext{Owner=edge};
                     foreach(var path in paths)
                         foreach(var clear in EdgePaintParts(edge,style,path.Curve,crossings,context))
@@ -270,10 +270,12 @@ namespace RoadStyleIntoKorea
         internal void CycleCrosswalkBrush(){S.CrosswalkBrush=(CrosswalkSize)CrosswalkStylePolicy.Next((int)S.CrosswalkBrush);Status="횡단보도 / Crosswalk: "+CrosswalkStylePolicy.Label((int)S.CrosswalkBrush,true);}
         void PaintDivider(Entity owner,Record record,Entity prefab,Bezier4x3 curve)
         {
+            int first=record.Paint.Count;
             foreach(var safe in DividerBeforeStops(owner,curve))foreach(var piece in BoundaryPaint(owner,safe,.35f))PaintLane(owner,record,prefab,piece);
+            GroupPaintRemoval(record,first,curve);
         }
         void ClipNativeDividers(Entity owner,Record record,List<Entity> lanes)
-        {
+        {using(TestTrace.Measure("Analysis.ClipNativeDividers")){
             var crossings=NearbyCrossings(owner);if(crossings.Count==0)return;
             foreach(var lane in lanes)
             {
@@ -284,10 +286,12 @@ namespace RoadStyleIntoKorea
                 var original=CurveOf(lane);var pieces=new List<Bezier4x3>(BoundaryPaint(owner,original,.35f));
                 float oldLength=new Geometry.Arc(original).Length,length=0;foreach(var piece in pieces)length+=new Geometry.Arc(piece).Length;
                 if(oldLength-length<.05f)continue;
+                int first=record.Paint.Count;
                 foreach(var piece in pieces)PaintLane(owner,record,Prefab(lane),piece);
+                GroupPaintRemoval(record,first,original);
                 Hide(lane,record);
             }
-        }
+        }}
         // Exclusion is evaluated against the full painted footprint, including grade separation.
         bool NearCrossing(float3 point,List<Geometry.Arc> curves,List<float> widths,float clearance)
         {
@@ -300,8 +304,8 @@ namespace RoadStyleIntoKorea
             return false;
         }
         IEnumerable<Bezier4x3> ClearPaint(Bezier4x3 curve,List<Entity> crossings,float clearance,Entity edge=default)
-        {
-            if(crossings.Count==0){yield return curve;yield break;}
+        {using(TestTrace.Measure("Analysis.ClearPaint")){
+            if(crossings.Count==0)return new[]{curve};
             var curves=new List<Geometry.Arc>();var widths=new List<float>();
             var planeOrigins=new List<float3>();var planeNormals=new List<float3>();
             foreach(var lane in crossings)
@@ -314,11 +318,19 @@ namespace RoadStyleIntoKorea
                 float far=math.max(math.dot(c.a-mid,outward),math.dot(c.d-mid,outward))+extent+clearance;
                 planeOrigins.Add(mid+outward*far);planeNormals.Add(outward);
             }
+            string key=null;if(Mod.CrossClearResults!=null){
+                using(TestTrace.Measure("Analysis.CrossClearKey"))key=CrossClearResultKey.Create(curve,curves,widths,clearance,planeOrigins,planeNormals);
+                if(Mod.CrossClearResults.TryRaw(key,out var bytes,out bool disk)){
+                    TestTrace.Count(disk?"analysis.crossClearDiskHit":"analysis.crossClearMemoryHit");return CurveResultData.Decode(bytes);
+                }TestTrace.Count("analysis.crossClearMiss");
+            }
             // Crosswalk boundaries are hard limits, even on a short connector.
             var planes=new List<EdgeApproachPolicy.Limit>();
             for(int i=0;i<planeOrigins.Count;i++)planes.Add(new EdgeApproachPolicy.Limit{Origin=planeOrigins[i],Inward=planeNormals[i]});
+            var result=new List<Bezier4x3>();
             foreach(var outside in EdgeApproachPolicy.Clip(curve,planes))
-                foreach(var piece in Geometry.ClearSlices(outside,p=>!NearCrossing(p,curves,widths,clearance)))yield return piece;
-        }
+                foreach(var piece in Geometry.ClearSlices(outside,p=>!NearCrossing(p,curves,widths,clearance)))result.Add(piece);
+            if(key!=null)Mod.CrossClearResults.PutRaw(key,CurveResultData.Encode(result));return result;
+        }}
     }
 }

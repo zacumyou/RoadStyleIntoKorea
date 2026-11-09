@@ -13,7 +13,7 @@ namespace RoadStyleIntoKorea {
   bool pending=true;
   protected override void OnGamePreload(Purpose purpose,GameMode mode){pending=true;base.OnGamePreload(purpose,mode);}
   void Remove<T>() where T:unmanaged {using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<T>()))EntityManager.RemoveComponent<T>(q);}
-  protected override void OnUpdate(){
+  protected override void OnUpdate(){using(TestTrace.Measure("LegacyStyleCacheCleanupSystem.OnUpdate")){
    if(!pending)return;pending=false;EntityManager.CompleteAllTrackedJobs();
    var paint=new HashSet<Entity>();
    using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<GeneratedPaint>()))using(var list=q.ToEntityArray(Allocator.Temp))foreach(var e in list)paint.Add(e);
@@ -33,6 +33,6 @@ namespace RoadStyleIntoKorea {
    Remove<OriginalPaintHidden>();Remove<SavedStyleState>();Remove<SavedStyleEntry>();Remove<SavedStyleShape>();Remove<SavedStyleFlow>();
    Remove<SavedPavingMesh>();Remove<SavedPavingVertex>();Remove<SavedPavingIndex>();
    foreach(var e in paint)EntityManager.DestroyEntity(e);
-  }
+  }}
  }
 }

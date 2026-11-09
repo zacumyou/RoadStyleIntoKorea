@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Colossal.Mathematics;
 using Colossal.Serialization.Entities;
@@ -190,35 +190,57 @@ namespace RoadStyleIntoKorea
         void EnqueuePaving(Entity owner){if(markingsOnlyPending.Contains(owner)){Enqueue(owner);return;}EnqueueSelective(owner,pavingOnlyPending);}
         void ClearPaving(Record r)
         {
+            r.BatchPaving=false;r.StagePavingUploads=false;r.PavingBatches.Clear();r.PavingUploads.Clear();
             ReleaseNativePaving(r.WalkOwner);
             ReleaseNativeSideRoadCut(r.WalkOwner);
             r.WalkSurface=null;QueueWalkHeight(r.WalkOwner);
             foreach(var e in r.PavingPaint){if(EntityManager.Exists(e)&&!EntityManager.HasComponent<Deleted>(e))RetirePaint(e);r.Paint.Remove(e);}
             r.PavingPaint.Clear();
-            foreach(var surface in r.PavingSurfaces)surface.Dispose();r.PavingSurfaces.Clear();r.PavingFaces.Clear();
+            foreach(var surface in r.PavingSurfaces)if(!HoldPavingSurface(surface))surface.Dispose();r.PavingSurfaces.Clear();r.PavingFaces.Clear();r.PavingRenderHistory="root";
         }
-        void ApplyPaving(Entity edge,Record r){r.WalkOwner=edge;try{ApplyPavingGeometry(edge,r);}finally{QueueWalkHeight(edge);QueueDetailJoins(edge);if(EntityManager.HasBuffer<ManualDecalChoice>(edge))foreach(var choice in EntityManager.GetBuffer<ManualDecalChoice>(edge,true))if(choice.Kind==9||choice.Kind==10){manualDirty.Add(edge);break;}}}
-        void ApplyPavingGeometry(Entity edge,Record r)
-        {{
-            if(preservePavingForWork)return;
-            if(EntityManager.HasComponent<Node>(edge)){ApplyCornerPaving(edge,r);return;}
-            if(!EntityManager.HasComponent<EdgeGeometry>(edge))return;
-            if(ApplyNativePaving(edge))return;
-            PrepareNativeSideRoadCut(edge);
-            if(!S.Paving||!EntityManager.HasBuffer<PavingChoice>(edge)){PaintSideRoadAprons(edge,r);return;}
+        void ApplyPaving(Entity edge,Record r){foreach(var step in PavingSteps(edge,r)){} }
+        IEnumerable<int> PavingSteps(Entity edge,Record r){
+            r.WalkOwner=edge;r.BatchPaving=true;r.StagePavingUploads=true;
+            try{
+                foreach(var step in PavingGeometrySteps(edge,r)){
+                    yield return step;
+                    while(r.PavingUploads.Count>0)foreach(var upload in FlushPavingBatchSteps(r,r.PavingUploads.Dequeue()))yield return upload;
+                }
+                while(r.PavingUploads.Count>0)foreach(var upload in FlushPavingBatchSteps(r,r.PavingUploads.Dequeue()))yield return upload;
+                while(r.PavingBatches.Count>0){var batch=r.PavingBatches[0];r.PavingBatches.RemoveAt(0);foreach(var upload in FlushPavingBatchSteps(r,batch))yield return upload;}
+            }finally{r.BatchPaving=false;r.StagePavingUploads=false;r.PavingBatches.Clear();r.PavingUploads.Clear();}
+            QueueWalkHeight(edge);QueueDetailJoins(edge);
+            if(EntityManager.HasBuffer<ManualDecalChoice>(edge))foreach(var choice in EntityManager.GetBuffer<ManualDecalChoice>(edge,true))if(choice.Kind==9||choice.Kind==10){manualDirty.Add(edge);break;}
+        }
+        void ApplyPavingGeometry(Entity edge,Record r){foreach(var step in PavingGeometrySteps(edge,r)){} }
+        IEnumerable<int> PavingGeometrySteps(Entity edge,Record r)
+        {
+            if(preservePavingForWork)yield break;
+            if(EntityManager.HasComponent<Node>(edge)){foreach(var step in CornerPavingSteps(edge,r))yield return step;yield break;}
+            if(!EntityManager.HasComponent<EdgeGeometry>(edge))yield break;
+            // 0.1.329: cloned NetPiecePrefab variants can fail in BatchMeshSystem
+            // after registration. Preserve native compositions and use the existing
+            // standalone paving mesh path until that lifecycle is proven safe.
+            nativePavingWaiting.Remove(edge);
+            ReleaseNativePaving(edge);
+            TestTrace.Count("paving.nativeVariantBypassed");
+            var preparedOpenings=new List<SideRoadOpening>();
+            foreach(var step in PrepareNativeSideRoadCutSteps(edge,preparedOpenings))yield return step;
+            if(preparedOpenings.Count>0)yield return 0;
+            if(!S.Paving||!EntityManager.HasBuffer<PavingChoice>(edge)){foreach(var step in PaintSideRoadApronSteps(edge,r,preparedOpenings))yield return step;yield break;}
             var choices=new List<PavingChoice>();foreach(var c in EntityManager.GetBuffer<PavingChoice>(edge,true))choices.Add(c);
             var shape=EntityManager.GetComponentData<EdgeGeometry>(edge);
             foreach(var region in PavingRegions(edge))
             {
                 int style=PavingSelection(edge,region,choices);
                 if(style<1||style>PavingPolicy.StyleCount)continue;
-                if(PaintNativePaving(edge,r,style,region,shape))continue;
+                foreach(var step in PaintNativePavingSteps(edge,r,style,region,shape))yield return step;
             }
-            PaintSideRoadAprons(edge,r);
-        }}
-        void ApplyCornerPaving(Entity node,Record record)
+            foreach(var step in PaintSideRoadApronSteps(edge,r,preparedOpenings))yield return step;
+        }
+        IEnumerable<int> CornerPavingSteps(Entity node,Record record)
         {
-            if(!S.Paving||!EntityManager.HasBuffer<ConnectedEdge>(node))return;
+            if(!S.Paving||!EntityManager.HasBuffer<ConnectedEdge>(node))yield break;
             // Copy buffers before PaintLane performs structural changes.
             var edges=new List<Entity>();foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(node,true))edges.Add(c.m_Edge);
             foreach(var edge in edges)
@@ -268,7 +290,7 @@ namespace RoadStyleIntoKorea
                     float da=math.distance((a.a+b.a)*.5f,endPoint),dd=math.distance((a.d+b.d)*.5f,endPoint);
                     if(start?da<dd:dd<da){a=Geometry.Reverse(a);b=Geometry.Reverse(b);}
                     float phase=start?float.NaN:region.FirstArc.Length+region.SecondArc.Length;
-                    if(PaintNativeCorner(node,record,style,region.Kind,composition,segment,origin,width,min,max,right,start,a,b,phase,curbAtA,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft,raise,PavingPolicy.Bay(PieceName(region.Piece.m_Piece))))continue;
+                    foreach(var step in PaintNativeCornerSteps(node,record,style,region.Kind,composition,segment,origin,width,min,max,right,start,a,b,phase,curbAtA,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft,raise,PavingPolicy.Bay(PieceName(region.Piece.m_Piece)),CornerPavingWarp(node,edge,region,start,right,data,segment,origin,width,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft)))yield return step;
                 }
             }
         }

@@ -76,7 +76,7 @@ namespace RoadStyleIntoKorea {
     foreach(var clear in BoundaryPaint(owner,curve,GutterPolicy.Width*.5f+.15f))PaintLane(owner,record,prefab,clear);
    }else PaintLane(owner,record,prefab,curve);
   }
-  void BuildEdgeGutters(Entity edge,Record record){
+  void BuildEdgeGutters(Entity edge,Record record){using(TestTrace.Measure("GutterEditor.BuildEdgeGutters")){
    if(!HasGutterSelection(edge)||!EntityManager.HasComponent<EdgeGeometry>(edge))return;
    Geometry.Arc sideRoadArc=EntityManager.HasBuffer<SideRoadChoice>(edge)&&EntityManager.GetBuffer<SideRoadChoice>(edge,true).Length>0?new Geometry.Arc(CurveOf(edge)):null;
    foreach(var region in PavingRegions(edge)){
@@ -95,7 +95,7 @@ namespace RoadStyleIntoKorea {
      if(arc.Length-start>.05f)PaintGutter(edge,record,style,arc.Slice(start,arc.Length));
     }
    }
-  }
+  }}
   void PaintSideRoadGutterCap(Entity road,Record record,int style,Bezier4x3 curve){
    SideRoadOpening nearest=null;float best=float.MaxValue;
    foreach(var opening in SideRoadOpenings(road)){
@@ -106,10 +106,10 @@ namespace RoadStyleIntoKorea {
    if(nearest!=null){curve.c.y=math.max(curve.c.y,nearest.SurfaceHeight(curve.c)+.028f);curve.d.y=math.max(curve.d.y,nearest.SurfaceHeight(curve.d)+.028f);}
    PaintGutter(road,record,style,curve);
   }
-  void BuildCornerGutters(Entity node,Record record){
+  void BuildCornerGutters(Entity node,Record record){using(TestTrace.Measure("GutterEditor.BuildCornerGutters")){
    // Native junction strips may fold across the carriageway. Only join fitted
    // endpoints at a straight two-road seam; never project gutters onto node corners.
    BuildGutterSeam(node,record);
-  }
+  }}
  }
 }

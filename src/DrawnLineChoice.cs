@@ -1,27 +1,37 @@
-﻿using Colossal.Mathematics;
+using Colossal.Mathematics;
 using Colossal.Serialization.Entities;
 using Unity.Entities;
 using Unity.Mathematics;
 namespace RoadStyleIntoKorea {
  public struct DrawnLineChoice:IBufferElementData,ISerializable {
   public int Style;
-  public long Group;
-  public float Width,Phase;
+  public long Group; public long FillGroup; public int FillMode; public float FillSpacing; public bool FillMirror;
+  public float Width,Phase;public bool GuardSurface;
   public Bezier4x3 Local;
-  public void Serialize<T>(T w) where T:IWriter {w.Write(3);w.Write(Style);w.Write(Local.a);w.Write(Local.b);w.Write(Local.c);w.Write(Local.d);w.Write(Group);w.Write(Width);w.Write(Phase);}
+  public void Serialize<T>(T w) where T:IWriter {w.Write(6);w.Write(Style);w.Write(Local.a);w.Write(Local.b);w.Write(Local.c);w.Write(Local.d);w.Write(Group);w.Write(Width);w.Write(Phase);w.Write(GuardSurface);w.Write(FillGroup);w.Write(FillMode);w.Write(FillSpacing);w.Write(FillMirror);}
   public void Deserialize<T>(T r) where T:IReader {
    r.Read(out int v);r.Read(out Style);r.Read(out Local.a);r.Read(out Local.b);r.Read(out Local.c);r.Read(out Local.d);
    Group=0;Width=Phase=0;
-   if(v==2||v==3)r.Read(out Group);
-   if(v==3){r.Read(out Width);r.Read(out Phase);}
+   if(v>=2&&v<=6)r.Read(out Group);
+   if(v>=3&&v<=6){r.Read(out Width);r.Read(out Phase);}
+   GuardSurface=false;if(v>=4&&v<=6)r.Read(out GuardSurface);
+   FillGroup=0;FillMode=0;if(v>=5&&v<=6){r.Read(out FillGroup);r.Read(out FillMode);if(FillMode<0||FillMode>3){FillGroup=0;FillMode=0;}}
+   FillSpacing=PolygonFillGeometry.Spacing;FillMirror=false;if(v==6){r.Read(out FillSpacing);r.Read(out FillMirror);if(!math.isfinite(FillSpacing)||FillSpacing<.5f||FillSpacing>6)FillSpacing=PolygonFillGeometry.Spacing;}
    bool invalidPaving=RedPavingPolicy.IsRed(Style)&&(!math.isfinite(Width)||Width<=0||Width>32||!math.isfinite(Phase)||math.abs(Phase)>1000000);
-   if(v<1||v>3||Style<0||Style>=RedPavingPolicy.StyleCount||invalidPaving||!math.all(math.isfinite(Local.a))||!math.all(math.isfinite(Local.b))||!math.all(math.isfinite(Local.c))||!math.all(math.isfinite(Local.d)))Style=-1;
+   if(v<1||v>6||Style<0||Style>=DrawnLinePolicy.Assets.Length||invalidPaving||!math.all(math.isfinite(Local.a))||!math.all(math.isfinite(Local.b))||!math.all(math.isfinite(Local.c))||!math.all(math.isfinite(Local.d)))Style=-1;
   }
  }
  internal static class DrawnLinePolicy {
   internal static readonly int[] ColorOrder={0,1,2,6,3,4,5,7};
-  internal const int LineCount=16;internal const int ColorCount=8;internal static bool IsColor(int style)=>style>=LineCount&&style<LineCount+ColorCount;
-  internal static readonly string[] Assets={"CSKREdgeWhiteSolid6mNetLane","CSKREdgeYellowSolid6mNetLane","CSKREdgeYellowDouble6mNetLane","CSKREdgeYellowZigzag6mNetLane","CSKREdgeWhiteDotted6mNetLane","CSKREdgeYellowDotted6mNetLane","CSKREdgeYellowDoubleDotted6mNetLane","CSKRCenterYellowSolid6mNetLane","CSKRCenterYellowDouble6mNetLane","CSKRHighwayWhiteRightToLeft5mNetLane","CSKRHighwayWhiteLeftToRight5mNetLane","CSKRBusBlueSolid6mNetLane","CSKRBusBlueDashed6mNetLane","CSKRBusBlueRightToLeft6mNetLane","CSKRBusBlueLeftToRight6mNetLane","CSKRUTurnZone8mNetLane","CSKRColorGuidePinkChevronNetLane","CSKRColorGuideLightGreenChevronNetLane","CSKRColorGuideGreenChevronNetLane","CSKRColorGuidePinkJunctionNetLane","CSKRColorGuideLightGreenJunctionNetLane","CSKRColorGuideGreenJunctionNetLane","CSKRColorGuideBlueChevronNetLane","CSKRColorGuideBlueJunctionNetLane"};
+  internal const int LineCount=17, ColorStart=16, ColorCount=8, UrbanDivider=26;
+  // Brush 16 follows the U-turn brush. IDs 16-25 already belong to saved guides and paving.
+  internal static int LineStyle(int brush)=>brush==16?UrbanDivider:brush;
+  internal static bool IsFillBoundary(int style)=>style==27||style==28;
+  internal static int FillColor(int style)=>IsFillBoundary(style)?style-27:style;
+  internal static bool IsLine(int style)=>(style>=0&&style<ColorStart)||style==UrbanDivider;
+  internal static bool IsColor(int style)=>style>=ColorStart&&style<ColorStart+ColorCount;
+  internal static readonly string[] Assets={"CSKREdgeWhiteSolid6mNetLane","CSKREdgeYellowSolid6mNetLane","CSKREdgeYellowDouble6mNetLane","CSKREdgeYellowZigzag6mNetLane","CSKREdgeWhiteDotted6mNetLane","CSKREdgeYellowDotted6mNetLane","CSKREdgeYellowDoubleDotted6mNetLane","CSKRCenterYellowSolid6mNetLane","CSKRCenterYellowDouble6mNetLane","CSKRHighwayWhiteRightToLeft5mNetLane","CSKRHighwayWhiteLeftToRight5mNetLane","CSKRBusBlueSolid6mNetLane","CSKRBusBlueDashed6mNetLane","CSKRBusBlueRightToLeft6mNetLane","CSKRBusBlueLeftToRight6mNetLane","CSKRUTurnZone8mNetLane","CSKRColorGuidePinkChevronNetLane","CSKRColorGuideLightGreenChevronNetLane","CSKRColorGuideGreenChevronNetLane","CSKRColorGuidePinkJunctionNetLane","CSKRColorGuideLightGreenJunctionNetLane","CSKRColorGuideGreenJunctionNetLane","CSKRColorGuideBlueChevronNetLane","CSKRColorGuideBlueJunctionNetLane","","","CSKRUrbanWhiteLaneDivider8mNetLane","",""};
+  internal static bool SurfaceSupported(Bezier4x3 curve,System.Func<float3,bool> supported){var arc=new Geometry.Arc(curve);if(arc.Length>512)return false;int steps=math.max(2,(int)math.ceil(arc.Length/.5f));for(int i=0;i<=steps;i++)if(!supported(arc.At(arc.Length*i/steps)))return false;return true;}
   internal static bool ObjectBlocked(float3 local,float3 min,float3 max)=>math.abs(local.y)<1&&local.x>=min.x-.25f&&local.x<=max.x+.25f&&local.z>=min.z-.5f&&local.z<=max.z+.5f;
   // Keep each native decal projection short. Full texture-period boundaries
   // preserve dash spacing while avoiding a single large curved projection box.

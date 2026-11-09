@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -33,7 +33,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    cuts.Sort();for(int i=1;i<cuts.Count;i++){
     float a=cuts[i-1],b=cuts[i];if(b-a<.0001f)continue;float x=Geometry.Position(local,(a+b)*.5f).x;
     if(x<-.0001f||x>1.0001f)continue;var part=Geometry.Cut(local,a,b);
-    result.Add(new DrawnLineChoice{Style=item.Style,Group=item.Group,Local=part,Width=item.Width,Phase=item.Phase+(RedPavingPolicy.IsRed(item.Style)?new Geometry.Arc(item.Local).Distance(a):0)});
+    result.Add(new DrawnLineChoice{Style=item.Style,Group=item.Group,FillGroup=item.FillGroup,FillMode=item.FillMode,FillSpacing=item.FillSpacing,FillMirror=item.FillMirror,GuardSurface=item.GuardSurface,Local=part,Width=item.Width,Phase=item.Phase+(RedPavingPolicy.IsRed(item.Style)?new Geometry.Arc(item.Local).Distance(a):0)});
    }
   }
   if(result.Count==0&&!replace)return false;

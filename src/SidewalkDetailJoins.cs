@@ -9,7 +9,7 @@ namespace RoadStyleIntoKorea {
   void QueueDetailJoins(Entity owner){
    if(!Live(owner))return;
    if(EntityManager.HasComponent<Node>(owner)){manualDirty.Add(owner);return;}
-   if(EntityManager.HasComponent<Edge>(owner)){var edge=EntityManager.GetComponentData<Edge>(owner);manualDirty.Add(edge.m_Start);manualDirty.Add(edge.m_End);}
+   if(EntityManager.HasComponent<Edge>(owner)){var edge=EntityManager.GetComponentData<Edge>(owner);if(DerivedEndpointAllowed(edge.m_Start,owner))manualDirty.Add(edge.m_Start);if(DerivedEndpointAllowed(edge.m_End,owner))manualDirty.Add(edge.m_End);}
   }
   List<DetailEnd> DetailEnds(Entity road,Entity node){
    var result=new List<DetailEnd>();if(!EntityManager.HasBuffer<ManualDecalChoice>(road)||!EntityManager.HasComponent<EdgeGeometry>(road))return result;
@@ -42,7 +42,7 @@ namespace RoadStyleIntoKorea {
    }
    return true;
   }
-  void BuildDetailJoins(Entity node){{
+  void BuildDetailJoins(Entity node){using(TestTrace.Measure("SidewalkDetailJoins.BuildDetailJoins")){{
    if(!EntityManager.HasBuffer<ConnectedEdge>(node)||!CachedAssetsReady())return;
    var roads=new List<Entity>();foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(IsRoad(link.m_Edge)&&!roads.Contains(link.m_Edge))roads.Add(link.m_Edge);
    if(roads.Count<2||roads.Count>8)return;
@@ -74,6 +74,6 @@ namespace RoadStyleIntoKorea {
     var prefab=assets.Get(SidewalkDetailAsset(a.Kind));if(!Live(prefab))continue;
     PaintLane(node,record,prefab,curve);if(overlay)PaintSidewalkDetailSurface(node,record,a.Kind,curve,surfaces);
     used.Add(a);used.Add(b);   }
-  }}
+  }}}
  }
 }

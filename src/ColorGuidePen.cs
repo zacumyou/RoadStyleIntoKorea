@@ -48,7 +48,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }
  Bezier4x3 PenCurve(int state)=>state%2==0?penLanes[state/2].Curve:Geometry.Reverse(penLanes[state/2].Curve);
  static Bezier4x3 PenCut(Bezier4x3 c,float a,float b)=>a<b?Geometry.Cut(c,a,b):Geometry.Reverse(Geometry.Cut(c,b,a));
- void ColorPenTool(Entity target,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer buffer,bool press){
+ void ColorPenTool(Entity target,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer buffer,bool press){using(TestTrace.Measure("ColorGuidePen.ColorPenTool")){
   bool snapped=PenSnap(hit,out var point,out var owner,false,lineStarted?lineStartOwner:target);float best=1.44f;
   bool restricted=RestrictedGuideOwner(target)||(lineStarted&&RestrictedGuideOwner(lineStartOwner));
   // Junction endpoint dots take precedence over the moving road marker.
@@ -62,5 +62,5 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!press)return;if(!lineStarted){lineStarted=true;lineStart=point;lineStartOwner=owner;return;}
   if(math.distancesq(lineStart.Position,point.Position)<.04f)return;
   if(route){QueueLineRoute(SelectedLineStyle);lineStarted=false;}else if(connect){QueueDrawnLine(lineStartOwner,-1,free,SelectedLineStyle,false,false);lineStarted=false;}
- }
+ }}
 }}

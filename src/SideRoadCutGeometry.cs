@@ -76,6 +76,27 @@ namespace RoadStyleIntoKorea {
    }
    if(output.Count>60000)throw new InvalidOperationException("Side road mesh vertex limit");
   }
+  // Same depth-first split order as Emit, but no recursive triangle can monopolize a frame.
+  internal static IEnumerable<int> EmitSteps(Vertex a,Vertex b,Vertex c,List<Cell> cells,Func<float3,float3> deform,List<Vertex> output){
+   var pending=new List<(Vertex A,Vertex B,Vertex C,int Depth)>();pending.Add((a,b,c,0));int visited=0;
+   while(pending.Count>0){
+    var item=pending[pending.Count-1];pending.RemoveAt(pending.Count-1);a=item.A;b=item.B;c=item.C;int depth=item.Depth;
+    var triangle=new List<Vertex>{a,b,c};bool near=false;foreach(var cell in cells)if(Overlap(triangle,cell)){near=true;break;}
+    float ab=math.distancesq(a.World,b.World),bc=math.distancesq(b.World,c.World),ca=math.distancesq(c.World,a.World);
+    if(near&&deform!=null&&depth<16&&math.max(ab,math.max(bc,ca))>4){
+     if(ab>=bc&&ab>=ca){var m=Vertex.Mix(a,b,.5f);m.World=deform(m.Local);pending.Add((m,b,c,depth+1));pending.Add((a,m,c,depth+1));}
+     else if(bc>=ca){var m=Vertex.Mix(b,c,.5f);m.World=deform(m.Local);pending.Add((a,m,c,depth+1));pending.Add((a,b,m,depth+1));}
+     else{var m=Vertex.Mix(c,a,.5f);m.World=deform(m.Local);pending.Add((m,b,c,depth+1));pending.Add((a,b,m,depth+1));}
+    }else{
+     foreach(var polygon in Subtract(triangle,cells))for(int j=1;j+1<polygon.Count;j++){
+      if(math.lengthsq(math.cross(polygon[j].World-polygon[0].World,polygon[j+1].World-polygon[0].World))<1e-12f)continue;
+      output.Add(polygon[0]);output.Add(polygon[j]);output.Add(polygon[j+1]);
+     }
+     if(output.Count>60000)throw new InvalidOperationException("Side road mesh vertex limit");
+    }
+    if(++visited%32==0)yield return 0;
+   }
+  }
   internal static void ClipSurface(List<Cell> cells,ref List<float3> positions,ref List<int> indices,ref List<float2> uv){
    var result=new List<Vertex>();
    for(int i=0;i<indices.Count;i+=3){

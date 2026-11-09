@@ -63,11 +63,11 @@ namespace RoadStyleIntoKorea {
     if(!reset)choices.Add(choice);manualDirty.Add(road);InvalidateToolPreview();ObserveOwnerShape(road);
    });targetedActive=true;return true;
   }
-  void PaintSidewalkDetail(Entity road,Record record,ManualDecalChoice choice){{
+  void PaintSidewalkDetail(Entity road,Record record,ManualDecalChoice choice){using(TestTrace.Measure("SidewalkDetails.PaintSidewalkDetail")){{
    var prefab=assets.Get(SidewalkDetailAsset(choice.Kind));if(!Live(prefab)||!EntityManager.HasComponent<NetLaneGeometryData>(prefab))return;
    foreach(var region in PavingRegions(road))if(ResolveDetailOffset(road,region,choice,out float offset)){
     foreach(var curve in SidewalkDetailCurves(road,region,offset)){PaintLane(road,record,prefab,curve);PaintSidewalkDetailSurface(road,record,choice.Kind,curve);}break;
    }
-  }}
+  }}}
  }
 }

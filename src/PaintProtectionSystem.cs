@@ -12,7 +12,7 @@ namespace RoadStyleIntoKorea {
    All=new[]{ComponentType.ReadOnly<SubLane>()},
    Any=new[]{ComponentType.ReadOnly<Updated>(),ComponentType.ReadOnly<Deleted>()},
    None=new[]{ComponentType.ReadOnly<Temp>()}});}
-  protected override void OnUpdate(){
+  protected override void OnUpdate(){using(TestTrace.Measure("PaintProtectionSystem.OnUpdate")){
    if(changedOwners.IsEmptyIgnoreFilter)return;
    var styles=World.GetExistingSystemManaged<StyleSystem>();if(styles==null)return;int detached=0;
    using(var owners=changedOwners.ToEntityArray(Allocator.Temp))foreach(var owner in owners){
@@ -20,6 +20,6 @@ namespace RoadStyleIntoKorea {
     var lanes=EntityManager.GetBuffer<SubLane>(owner);
     for(int i=lanes.Length-1;i>=0;i--)if(EntityManager.HasComponent<GeneratedPaint>(lanes[i].m_SubLane)){lanes.RemoveAt(i);detached++;}
    }
-  }
+  }}
  }
 }

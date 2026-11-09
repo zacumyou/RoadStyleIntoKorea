@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Colossal.IO.AssetDatabase;
 using Colossal.Mathematics;
@@ -17,7 +17,8 @@ namespace RoadStyleIntoKorea
         sealed class PavingSurfaceInstance
         {
             internal GameObject Object;internal Mesh Mesh;internal int Style;
-            internal void Dispose(){if(Object!=null)UnityEngine.Object.Destroy(Object);if(Mesh!=null)UnityEngine.Object.Destroy(Mesh);}
+            internal Material Material;internal float Lift;internal bool Hard;internal List<int> Indices;
+            internal void Dispose(){if(Object!=null){TestTrace.Count("paving.objectDestroyRequested");UnityEngine.Object.Destroy(Object);}if(Mesh!=null){TestTrace.Count("paving.meshDestroyRequested");UnityEngine.Object.Destroy(Mesh);}}
         }
         SurfaceAsset PavingSurfaceAsset(Entity entity,int depth=0)
         {
@@ -42,27 +43,13 @@ namespace RoadStyleIntoKorea
         {
             if(pavingMaterials.TryGetValue(style,out var existing))return existing;
             var surface=PavingSurfaceAsset(assets.Get(PavingPolicy.Asset(style,8)));
-            var shader=Shader.Find("HDRP/Lit");
-            if(surface==null||shader==null)throw new InvalidOperationException("Paving surface or HDRP/Lit unavailable; keeping native sidewalk.");
-            surface.LoadProperties(false);
-            var material=new Material(shader){name="RSIK world paving "+style,hideFlags=HideFlags.HideAndDontSave};
-            var acquired=new List<TextureAsset>();
-            try
-            {
-                foreach(var name in new[]{"_BaseColorMap","_NormalMap","_MaskMap"})
-                    if(surface.TryGetTexture(name,out var asset)&&asset!=null)
-                    {
-                        var texture=asset.Load();acquired.Add(asset);material.SetTexture(name,texture);
-                    }
-                if(material.GetTexture("_BaseColorMap")==null)throw new InvalidOperationException("Paving BaseColor unavailable");
-                material.SetColor("_BaseColor",Color.white);material.SetFloat("_Metallic",0);
-                material.SetFloat("_Smoothness",.25f);material.SetFloat("_NormalScale",.55f);
-                HDMaterial.ValidateMaterial(material);
-                pavingMaterials.Add(style,material);pavingTextures.AddRange(acquired);return material;
+            var resource=World.GetExistingSystemManaged<PavingWarmupSystem>()?.Take(style,surface);
+            using(TestTrace.Measure(resource==null?"PavingMaterial.LazyCreate":"PavingMaterial.WarmTransfer"))
+            using(resource=resource??PreparedPavingMaterial.Create(surface,style)){
+                var material=resource.TransferTo(pavingTextures);pavingMaterials.Add(style,material);return material;
             }
-            catch{foreach(var texture in acquired)texture.Unload();UnityEngine.Object.Destroy(material);throw;}
-            finally{surface.Unload();}
         }
+
         float PaintPavingSurface(Record record,int style,Bezier4x3 a,Bezier4x3 b,float phase=0,bool curb=false,bool curbAtA=false,bool nativeRows=false,Entity owner=default)
         {
             var material=PavingMaterial(style);
@@ -80,51 +67,117 @@ namespace RoadStyleIntoKorea
             CreatePavingMesh(record,material,positions,indices,textureUV);
             return textureUV[textureUV.Count-1].y*8;
         }
-        void CreatePavingMesh(Record record,Material material,List<float3> positions,List<int> indices,List<float2> textureUV,float lift=.012f,bool hardEdges=false)
-        {{
-            if(indices.Count==0)return;
-            var vertices=new List<Vector3>();var uv=new List<Vector2>();var triangles=new List<int>();
+        void CreatePavingMesh(Record record,Material material,List<float3> positions,List<int> indices,List<float2> textureUV,float lift=.012f,bool hardEdges=false,string resultKey=null)
+        {
+            if(record.BatchPaving){AppendPavingBatch(record,material,positions,indices,textureUV,lift,hardEdges,resultKey);return;}
+            UploadPavingMesh(record,material,positions,indices,textureUV,lift,hardEdges);
+        }
+        void UploadPavingMesh(Record record,Material material,List<float3> positions,List<int> indices,List<float2> textureUV,float lift,bool hardEdges,string renderKey=null,PavingRenderData ready=null){
+            foreach(var step in UploadPavingMeshSteps(record,material,positions,indices,textureUV,lift,hardEdges,renderKey,ready)){}
+        }
+        IEnumerable<int> UploadPavingMeshSteps(Record record,Material material,List<float3> positions,List<int> indices,List<float2> textureUV,float lift,bool hardEdges,string renderKey=null,PavingRenderData ready=null){
+            using(var steps=UploadPavingMeshCore(record,material,positions,indices,textureUV,lift,hardEdges,renderKey,ready).GetEnumerator()){
+                while(true){bool more;using(TestTrace.Measure("PavingSurface.CreatePavingMesh"))more=steps.MoveNext();if(!more)break;TestTrace.Count("paving.uploadSteps");yield return steps.Current;}
+            }
+        }
+        IEnumerable<int> UploadPavingMeshCore(Record record,Material material,List<float3> positions,List<int> indices,List<float2> textureUV,float lift,bool hardEdges,string renderKey=null,PavingRenderData ready=null)
+        {
+            record.PavingRenderHistory=renderKey;
+            if(indices.Count==0)yield break;
+            var vertices=new List<Vector3>(positions.Count);var uv=new List<Vector2>(positions.Count);var triangles=new List<int>(indices.Count);
             var anchor=positions[0];
-            for(int i=0;i<positions.Count;i++){vertices.Add((Vector3)(positions[i]-anchor));var tex=textureUV[i];uv.Add(new Vector2(tex.x,tex.y));}
-            for(int i=0;i+2<indices.Count;i+=3)
-            {
-                var keys=new[]{math.round(positions[indices[i]]*1000).ToString(),math.round(positions[indices[i+1]]*1000).ToString(),math.round(positions[indices[i+2]]*1000).ToString()};
-                Array.Sort(keys,StringComparer.Ordinal);var key=string.Join("|",keys);
-                if(!record.PavingFaces.Add(key))continue;
-                triangles.Add(indices[i]);triangles.Add(indices[i+1]);triangles.Add(indices[i+2]);
+            for(int begin=0;begin<positions.Count;begin+=512){
+                using(TestTrace.Measure("PavingUpload.Vertices"))for(int i=begin;i<Math.Min(begin+512,positions.Count);i++){vertices.Add((Vector3)(positions[i]-anchor));var tex=textureUV[i];uv.Add(new Vector2(tex.x,tex.y));}
+                yield return 0;
             }
-            if(triangles.Count==0)return;
-            var sums=new Dictionary<int3,float3>();
-            for(int i=0;i<triangles.Count;i+=3)
-            {
-                var n=math.cross(positions[triangles[i+1]]-positions[triangles[i]],positions[triangles[i+2]]-positions[triangles[i]]);
-                for(int j=0;j<3;j++){var key=(int3)math.round(positions[triangles[i+j]]*1000);sums.TryGetValue(key,out var sum);sums[key]=sum+n;}
+            int faceCursor=0;
+            while(faceCursor+2<indices.Count){
+                var faceWatch=System.Diagnostics.Stopwatch.StartNew();int examined=0,gcBefore=GC.CollectionCount(0);
+                using(TestTrace.Measure("PavingUpload.Faces")){
+                    do{
+                        int i=faceCursor;faceCursor+=3;examined++;
+                        var key=new PavingFaceKey(positions[indices[i]],positions[indices[i+1]],positions[indices[i+2]]);
+                        bool added=record.PavingFaces.Add(key);
+                        if(ready!=null||added){triangles.Add(indices[i]);triangles.Add(indices[i+1]);triangles.Add(indices[i+2]);}
+                    }while(faceCursor+2<indices.Count&&examined<512&&(examined%16!=0||faceWatch.Elapsed.TotalMilliseconds<1));
+                }
+                if(GC.CollectionCount(0)!=gcBefore)TestTrace.Count("paving.faceSliceGc");
+                TestTrace.Count("paving.facesExamined",examined);
+                if(faceCursor+2<indices.Count&&examined<512)TestTrace.Count("paving.faceTimeYield");
+                yield return 0;
             }
-            var normals=new List<Vector3>();foreach(var point in positions){sums.TryGetValue((int3)math.round(point*1000),out var n);normals.Add((Vector3)math.normalizesafe(n,new float3(0,1,0)));}
-            var mesh=new Mesh{name="RSIK native sidewalk ribbon",hideFlags=HideFlags.HideAndDontSave,indexFormat=IndexFormat.UInt32};
-            GameObject go=null;
+            if(triangles.Count==0)yield break;
+            var normals=new List<Vector3>();
+            if(ready!=null){foreach(var n in ready.Normals)normals.Add((Vector3)n);}
+            else using(TestTrace.Measure("PavingRender.Normals")){
+                var sums=new Dictionary<int3,float3>();
+                for(int i=0;i<triangles.Count;i+=3){
+                    var n=math.cross(positions[triangles[i+1]]-positions[triangles[i]],positions[triangles[i+2]]-positions[triangles[i]]);
+                    for(int j=0;j<3;j++){var key=(int3)math.round(positions[triangles[i+j]]*1000);sums.TryGetValue(key,out var sum);sums[key]=sum+n;}
+                }
+                foreach(var point in positions){sums.TryGetValue((int3)math.round(point*1000),out var n);normals.Add((Vector3)math.normalizesafe(n,new float3(0,1,0)));}
+            }
+            yield return 0;
+            var reused=TakePavingSurface(material,lift,hardEdges);
+            var mesh=reused?.Mesh??new Mesh{name="RSIK native sidewalk ribbon",hideFlags=HideFlags.HideAndDontSave,indexFormat=IndexFormat.UInt32};
+            GameObject go=reused?.Object;bool committed=false;
             try
             {
-                mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(triangles,0);
-                if(hardEdges)mesh.RecalculateNormals();else mesh.SetNormals(normals);
-                mesh.RecalculateTangents();mesh.RecalculateBounds();
-                go=new GameObject("RSIK sidewalk surface"){hideFlags=HideFlags.HideAndDontSave};
+                if(go!=null)go.SetActive(false);
+                bool sameTopology=reused!=null&&mesh.vertexCount==vertices.Count&&RenderReusePolicy.SameIndices(reused.Indices,triangles);
+                using(TestTrace.Measure("PavingUpload.MeshBuffers")){
+                if(!sameTopology)mesh.Clear();
+                mesh.SetVertices(vertices);mesh.SetUVs(0,uv);if(!sameTopology)mesh.SetTriangles(triangles,0);
+                else TestTrace.Count("paving.topologyReused");
+                }
+                yield return 0;
+                using(TestTrace.Measure("PavingUpload.NormalsTangents")){
+                if(ready!=null){
+                    mesh.SetNormals(normals);var tangents=new List<Vector4>(ready.Tangents.Count);foreach(var t in ready.Tangents)tangents.Add((Vector4)t);mesh.SetTangents(tangents);
+                }else{using(TestTrace.Measure("PavingRender.UnityNormalsTangents")){if(hardEdges)mesh.RecalculateNormals();else mesh.SetNormals(normals);mesh.RecalculateTangents();}}
+                mesh.RecalculateBounds();
+                }
+                yield return 0;
+                if(ready==null&&renderKey!=null&&Mod.PavingRenders!=null){
+                    // Only finalized, deduplicated output is committed. Bounds/Unity ownership stay live.
+                    using(TestTrace.Measure("PavingBatch.Store")){
+                        var baked=new PavingRenderData{Positions=positions,UV=textureUV,Indices=triangles,Normals=new List<float3>(),Tangents=new List<float4>()};
+                        var ns=new List<Vector3>();var ts=new List<Vector4>();mesh.GetNormals(ns);mesh.GetTangents(ts);
+                        foreach(var n in ns)baked.Normals.Add((float3)n);foreach(var t in ts)baked.Tangents.Add((float4)t);
+                        try{Mod.PavingRenders.PutRaw(renderKey,baked.Encode());}catch(Exception error){TestTrace.Event("PAVING_RENDER_CACHE","store skipped: "+error.Message);}
+                    }
+                }
+                yield return 0;
+                using(TestTrace.Measure("PavingUpload.Register")){
+                if(go==null)go=new GameObject("RSIK sidewalk surface"){hideFlags=HideFlags.HideAndDontSave};
+                go.SetActive(false);
                 go.transform.position=(Vector3)(anchor+new float3(0,lift,0));
-                go.AddComponent<MeshFilter>().sharedMesh=mesh;
-                var renderer=go.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;
+                (go.GetComponent<MeshFilter>()??go.AddComponent<MeshFilter>()).sharedMesh=mesh;
+                var renderer=go.GetComponent<MeshRenderer>()??go.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;
                 renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=true;
+                }
+                yield return 0;
                 int style=0;foreach(var pair in pavingMaterials)if(pair.Value==material){style=pair.Key;break;}
-                record.PavingSurfaces.Add(new PavingSurfaceInstance{Object=go,Mesh=mesh,Style=style});
+                TestTrace.Count(reused==null?"paving.meshCreated":"paving.meshReused");TestTrace.Count("paving.verticesCreated",vertices.Count);TestTrace.Count("paving.trianglesCreated",triangles.Count/3);
+                using(RuntimeCostTrace.Measure("WalkFootprint"))using(TestTrace.Measure("PavingUpload.WalkFootprint")){
                 if(style>=1&&style<=PavingPolicy.StyleCount){
                     if(record.WalkSurface==null)record.WalkSurface=new SidewalkFootprint();
                     var walkPoints=new List<float3>(positions.Count);foreach(var point in positions)walkPoints.Add(point+new float3(0,lift,0));
                     record.WalkSurface.Add(walkPoints,triangles);
                 }
+                }
+                record.PavingSurfaces.Add(new PavingSurfaceInstance{Object=go,Mesh=mesh,Style=style,Material=material,Lift=lift,Hard=hardEdges,Indices=triangles});
+                go.SetActive(true);committed=true;TestTrace.Count("paving.uploadCommitted");
             }
-            catch{if(go!=null)UnityEngine.Object.Destroy(go);UnityEngine.Object.Destroy(mesh);throw;}
-        }}
+            finally{if(!committed){if(go!=null)UnityEngine.Object.Destroy(go);UnityEngine.Object.Destroy(mesh);TestTrace.Count("paving.uploadAborted");}}
+        }
         void DisposePavingMaterials()
         {
+            PavingMeshGeometry.ClearSourceCache();
+            Geometry.Arc.ClearCache();
+            roadAnalysis.Clear();outerRoadAnalysis.Clear();sidewalkMaskCache.Clear();RoadSurfaceFootprint.ClearCache();
+            ClearPavingFingerprints();failedBundlePrefabs.Clear();bundleDiagnosticCounts.Clear();
+            pavingUvJobsDisabled=false;pavingUvRoadChecks=pavingUvCornerChecks=0;
             pavingTemplates.Clear();redMaterialRetry=0;
             foreach(var material in pavingMaterials.Values)UnityEngine.Object.Destroy(material);pavingMaterials.Clear();
             DisposeSideRoadMaterials();

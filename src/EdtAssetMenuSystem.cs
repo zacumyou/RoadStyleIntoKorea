@@ -29,7 +29,7 @@ namespace RoadStyleIntoKorea {
    group=p as UIGroupPrefab;
    return group!=null&&ps.TryGetEntity(group,out entity)&&EntityManager.Exists(entity)&&!EntityManager.HasComponent<Created>(entity)&&EntityManager.HasBuffer<UIGroupElement>(entity)&&EntityManager.HasBuffer<UnlockRequirement>(entity);
   }
-  protected override void OnUpdate(){
+  protected override void OnUpdate(){using(TestTrace.Measure("EdtAssetMenuSystem.OnUpdate")){
    float now=UnityEngine.Time.realtimeSinceStartup;if(!ready||now<nextCheck)return;nextCheck=now+2;
    var ps=World.GetExistingSystemManaged<PrefabSystem>();if(ps==null)return;
    bool lanesReady=Category(ps,"RoadMarking NetLanes",out var laneGroup,out var laneEntity);
@@ -58,7 +58,7 @@ namespace RoadStyleIntoKorea {
    }
    foreach(var name in stale)targets.Remove(name);
    Report($"netlanes={lanes}/70 decals={decals}/60 loaded={targets.Count}/130 groups={lanesReady}/{decalsReady}");
-  }
+  }}
   bool Bind(PrefabBase prefab,Entity entity,UIGroupPrefab group,Entity groupEntity,int priority,bool decal,HashSet<Entity> members,HashSet<Entity> unlocks){
    bool changed=false;
    // EDT uses PlaceableObject for native decals as well; preserve existing costs/flags.
