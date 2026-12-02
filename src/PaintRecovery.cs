@@ -33,7 +33,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   }
   if(paintAudit.Count==0)return;
   var item=paintAudit.Dequeue();if(!Live(item.Owner)){
-   if(TrackedStyleOwner(item.Owner)){using(TestTrace.Measure("Sync.PaintRecovery"))EntityManager.CompleteAllTrackedJobs();ReleaseDeletedStyleOwner(item.Owner);}
+   if(TrackedStyleOwner(item.Owner)){using(TestTrace.Measure("Sync.PaintRecovery"))EntityManager.CompleteAllTrackedJobs();BeginPaintRetirement();try{var groups=new HashSet<long>();CollectDeletedFillGroups(item.Owner,groups);DirtyFillGroups(groups);FinishRenderReuse(item.Owner);ReleaseDeletedStyleOwner(item.Owner);}finally{EndPaintRetirement();}}
    return;
   }
   if(pending.Contains(item.Owner)||manualDirty.Contains(item.Owner)||curbDirty.Contains(item.Owner)||guideDirty.Contains(item.Owner)||approachPending.Contains(item.Owner)||approachStopsPending.Contains(item.Owner)||(approachWork!=null&&approachOwner==item.Owner))return;
@@ -43,11 +43,13 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   // Updated events repair normal changes immediately. A slow fallback sweep is
   // still needed for graphics resets that clear native indexes without Updated.
   // It is separate from edit work and registration remains bounded to 32/frame.
-  foreach(var e in current.Paint)QueuePaintRegistration(e);
-  int repaired=0;
-  foreach(var e in current.Paint)if(near&&Live(e)&&!EntityManager.HasComponent<Game.Tools.Hidden>(e)&&!EntityManager.HasComponent<Created>(e)){
+  int repaired=0;bool missing=false;
+  foreach(var e in current.Paint){
+   QueuePaintRegistration(e);
+   if(!EntityManager.Exists(e)||EntityManager.HasComponent<Deleted>(e)){missing=true;continue;}
+   if(!near||EntityManager.HasComponent<Game.Tools.Temp>(e)||EntityManager.HasComponent<Game.Tools.Hidden>(e)||EntityManager.HasComponent<Created>(e))continue;
    bool missingRender=!EntityManager.HasComponent<Game.Rendering.CullingInfo>(e)||!EntityManager.HasBuffer<Game.Rendering.MeshBatch>(e);
-   if(missingRender){QueuePaintRegistration(e);if(renderRepairPending.Add(e)){renderRepair.Enqueue(e);repaired++;}}
+   if(missingRender&&renderRepairPending.Add(e)){renderRepair.Enqueue(e);repaired++;}
   }
   foreach(var surface in current.PavingSurfaces){
    if(surface.Object==null||surface.Mesh==null){if(item.Kind==5)curbDirty.Add(item.Owner);else EnqueuePaving(item.Owner);break;}
@@ -60,7 +62,6 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   foreach(var e in current.Hidden)if(Live(e)&&(!EntityManager.HasComponent<Game.Tools.Hidden>(e)||!EntityManager.HasComponent<OriginalPaintHidden>(e))){
    ProtectHidden(e);EntityManager.AddComponent<Game.Tools.Hidden>(e);EntityManager.AddComponent<OriginalPaintHidden>(e);DirtyBatch(e);
   }
-  bool missing=false;foreach(var e in current.Paint)if(!EntityManager.Exists(e)||EntityManager.HasComponent<Deleted>(e)){missing=true;break;}
   if(!missing)return;
   // Only repair the category already represented by this record. No new choices.
   if(item.Kind==1)approachPending.Add(item.Owner);

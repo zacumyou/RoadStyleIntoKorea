@@ -146,7 +146,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(preserveStyle&&index>=0&&index<choices.Length){style=choices[index].Style;guardSurface=choices[index].GuardSurface;}
    if(!remove&&guardSurface&&!SafeFreeLine(owner,curve)){TestTrace.Event("FREE_LINE_REJECTED",$"owner={owner}");return;}
    if(!remove&&(style<0||style>=DrawnLinePolicy.Assets.Length||assets.Get(DrawnLinePolicy.Assets[style])==Entity.Null))return;
-   if(index>=0){if(index>=choices.Length)return;if(remove){var group=choices[index].Group;if(group!=0){RemoveDrawnGroup(group);InvalidateToolPreview();lineRevision=-1;targetedActive=true;PlayStyleSound(StyleSound.Remove);return;}choices.RemoveAt(index);}else choices[index]=new DrawnLineChoice{Style=preserveStyle?choices[index].Style:style,Group=choices[index].Group,FillGroup=choices[index].FillGroup,FillMode=choices[index].FillMode,FillSpacing=choices[index].FillSpacing,FillMirror=choices[index].FillMirror,GuardSurface=guardSurface,Local=LineTransform(owner,curve,true)};}
+   if(index>=0){if(index>=choices.Length)return;if(remove){var group=choices[index].Group;if(group!=0){RemoveDrawnGroup(group);InvalidateToolPreview();lineRevision=-1;targetedActive=true;PlayStyleSound(StyleSound.Remove);return;}choices.RemoveAt(index);RefreshFillOwner(owner);}else choices[index]=new DrawnLineChoice{Style=preserveStyle?choices[index].Style:style,Group=choices[index].Group,FillGroup=choices[index].FillGroup,FillMode=choices[index].FillMode,FillSpacing=choices[index].FillSpacing,FillMirror=choices[index].FillMirror,FillAngle=choices[index].FillAngle,FillDecal=choices[index].FillDecal,GuardSurface=guardSurface,Local=LineTransform(owner,curve,true)};}
    else {if(choices.Length>=128)return;var local=LineTransform(owner,curve,true);foreach(var existing in choices)if(existing.Style==style&&(Geometry.SameCurve(existing.Local,local)||Geometry.SameCurve(existing.Local,Geometry.Reverse(local))))return;choices.Add(new DrawnLineChoice{Style=style,GuardSurface=guardSurface,Group=System.BitConverter.ToInt64(System.Guid.NewGuid().ToByteArray(),0),Local=local});}
    manualDirty.Add(owner);InvalidateToolPreview();lineRevision=-1;targetedActive=true;PlayStyleSound(remove?StyleSound.Remove:StyleSound.Build);
   }finally{lineMutationPending=false;}});
@@ -154,25 +154,46 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void BuildDrawnLines(Entity owner){
   if(!LineOwner(owner)||!EntityManager.HasBuffer<DrawnLineChoice>(owner))return;
   PruneUnsafeFreeLines(owner);
-  bool filled=false;foreach(var c in EntityManager.GetBuffer<DrawnLineChoice>(owner,true))if(c.FillMode>0){filled=true;break;}
-  if(LoadingThroughput||filled){BeginDrawnWork(owner);return;}
-  using(TestTrace.Measure("DrawnLines.BuildDrawnLines"))foreach(var step in BuildDrawnLineSteps(owner)){}
+  if(EntityManager.GetBuffer<DrawnLineChoice>(owner,true).Length>0)BeginDrawnWork(owner);
  }
  IEnumerable<int> BuildDrawnLineSteps(Entity owner){
   if(!LineOwner(owner)||!EntityManager.HasBuffer<DrawnLineChoice>(owner))yield break;
   if(!manualRecords.TryGetValue(owner,out var record))manualRecords[owner]=record=new Record();
 
   var choices=ChoiceBuffer<DrawnLineChoice>(owner);System.Array.Sort(choices,(a,b)=>DrawnLinePolicy.IsColor(a.Style).CompareTo(DrawnLinePolicy.IsColor(b.Style)));
-  using(RuntimeCostTrace.Measure("DrawnHideOriginals"))using(TestTrace.Measure("DrawnLines.HideOriginals"))HideDrawnLineOriginals(owner,record,choices);yield return 0;
+  System.Func<float3,bool> support=null;
+
+  var visibleByIndex=new List<Bezier4x3>[choices.Length];
+  for(int i=0;i<choices.Length;i++){
+   var item=choices[i];if(!DrawnLinePolicy.IsLine(item.Style))continue;
+   var authored=LineTransform(owner,item.Local,false);
+   if(DrawnLinePolicy.IsPaintedFillEdge(item)){visibleByIndex[i]=new List<Bezier4x3>{authored};continue;}
+   if(support==null)support=DrawnRoadSupport(owner,false);
+   visibleByIndex[i]=new List<Bezier4x3>();
+   foreach(var step in Geometry.CollectClearSteps(authored,support,visibleByIndex[i]))yield return step;
+  }
+  using(var hide=HideDrawnLineOriginals(owner,record,choices,visibleByIndex).GetEnumerator()){
+   while(true){
+    bool more;using(RuntimeCostTrace.Measure("DrawnHideOriginals"))using(TestTrace.Measure("DrawnLines.HideOriginals"))more=hide.MoveNext();
+    if(!more)break;yield return 0;
+   }
+  }
+  yield return 0;
   foreach(var fillStep in BuildPolygonFills(owner,record,choices))yield return fillStep;
-  HashSet<Entity> colorOwners=null;List<ColorObstacle> obstacles=null;SidewalkFootprint redSurface=null,colorSurface=null;bool redSurfaceRead=false,colorSurfaceRead=false;
-  foreach(var choice in choices){
+  HashSet<Entity> colorOwners=null;List<ColorObstacle> obstacles=null;SidewalkFootprint redSurface=null,colorSurface=null;bool redSurfaceRead=false,colorSurfaceRead=false;List<SidewalkFootprint> detailSurfaces=null;
+  for(int choiceIndex=0;choiceIndex<choices.Length;choiceIndex++){var choice=choices[choiceIndex];
    if(RedPavingPolicy.IsRed(choice.Style)){
     if(!redSurfaceRead){using(RuntimeCostTrace.Measure("DrawnRedSurface"))using(TestTrace.Measure("DrawnLines.RedSurface"))redSurface=RedRoadSurface(owner);redSurfaceRead=true;yield return 0;}
     foreach(var step in SafeRedPavingSteps(owner,record,choice,redSurface))yield return step;continue;
    }
    if(choice.Style<0||choice.Style>=DrawnLinePolicy.Assets.Length||DrawnLinePolicy.IsFillBoundary(choice.Style))continue;var asset=assets.Get(DrawnLinePolicy.Assets[choice.Style]);if(asset==Entity.Null)continue;
    var c=LineTransform(owner,choice.Local,false);if(math.distance(c.a,c.d)<.1f)continue;bool color=DrawnLinePolicy.IsColor(choice.Style);
+   if(DrawnLinePolicy.IsSidewalkDetail(choice.Style)){
+    int first=record.Paint.Count;int kind=choice.Style==29?9:10;
+    if(detailSurfaces==null){detailSurfaces=new List<SidewalkFootprint>{BuildEdgeSidewalks(owner,true)};if(records.TryGetValue(owner,out var paving)&&paving.WalkSurface!=null)detailSurfaces.Add(paving.WalkSurface);}
+    c=DrawnLinePolicy.FollowSurface(c,p=>DetailHeight(detailSurfaces,p,out float y)?(float?)y:null);
+    foreach(var part in nodeSideRoadCuts.ContainsKey(owner)?Geometry.ClearSlices(c,p=>!InsideNodeOpening(owner,p)):new[]{c}){PaintDrawnLane(owner,record,asset,part);PaintSidewalkDetailSurface(owner,record,kind,part,detailSurfaces);}GroupPaintRemoval(record,first,c);yield return 0;continue;
+   }
    if(!color&&!redSurfaceRead){
     redSurface=RedRoadSurface(owner);
     redSurfaceRead=true;
@@ -189,7 +210,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    // Sample only the owning road deck, never terrain or a road underneath it.
    float? DeckHeight(float3 p){return colorSurface!=null&&colorSurface.TryHeight(p,out float y,8)?(float?)y:null;}
    float period=EntityManager.GetComponentData<Game.Prefabs.NetLaneGeometryData>(asset).m_Size.z;
-   var curves=color?DrawnLinePolicy.RenderPieces(c,period):new[]{c};
+   IEnumerable<Bezier4x3> curves=color?DrawnLinePolicy.RenderPieces(c,period):visibleByIndex[choiceIndex];
    int removalFirst=record.Paint.Count;
    foreach(var section in curves){var fitted=color&&colorSurface!=null?DrawnLinePolicy.FollowSurface(section,DeckHeight):section;
     foreach(var clear in ClearPaint(fitted,NearbyCrossings(owner),color?.25f:.05f)){if(color){foreach(var part in Geometry.ClearSlices(clear,p=>ColorGuideClear(p,obstacles))){PaintRoadHeightLane(owner,record,asset,part);yield return 0;}}else foreach(var piece in DrawnLinePolicy.RenderPieces(clear,period)){PaintRoadHeightLane(owner,record,asset,DrawnLinePolicy.FollowSurface(piece,OrdinaryDeckHeight));yield return 0;}}
@@ -208,6 +229,5 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   int first=record.Paint.Count;PaintLane(owner,record,asset,curve);
   for(int i=first;i<record.Paint.Count;i++)EntityManager.AddComponentData(record.Paint[i],new Game.Net.Elevation{m_Elevation=new float2(0)});
  }
- void RestoreDrawnLines(){using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<DrawnLineChoice>()))using(var owners=q.ToEntityArray(Allocator.Temp))foreach(var owner in owners)if(LineOwner(owner))manualDirty.Add(owner);}
 }}
 

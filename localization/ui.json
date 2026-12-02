@@ -1340,8 +1340,8 @@
     "ko": "선택한 채우기 편집"
   },
   "RSIK.Fill.Editing": {
-    "en": "Preview spacing and direction. Done saves; Cancel restores the original.",
-    "ko": "간격·방향 변경을 미리 봅니다. 완료하면 저장하고 취소하면 되돌립니다."
+    "en": "Changes are saved as each fill finishes. Done closes editing; Cancel restores the original.",
+    "ko": "채우기와 변경 사항은 생성이 끝나면 자동 반영됩니다. 완료는 편집 종료, 취소는 편집 전으로 되돌리기입니다."
   },
   "RSIK.Fill.Confirm": {
     "en": "Done",
@@ -1378,5 +1378,169 @@
   "RSIK.Fill.ManualInvalid": {
     "en": "Select a non-crossing area (up to 64 points, 128m width/length).",
     "ko": "교차하지 않는 영역을 지정하세요 (최대 64점, 폭·길이 128m)."
+  },
+  "RSIK.Fill.Busy": {
+    "en": "Filling…",
+    "ko": "채우는 중…"
+  },
+  "RSIK.Fill.Rotation": {
+    "en": "Rotation",
+    "ko": "회전"
+  },
+  "RSIK.Fill.RotateCCW": {
+    "en": "Rotate 15° counterclockwise",
+    "ko": "반시계 방향으로 15° 회전"
+  },
+  "RSIK.Fill.RotateCW": {
+    "en": "Rotate 15° clockwise",
+    "ko": "시계 방향으로 15° 회전"
+  },
+  "RSIK.UI.Tool.ParallelLane": {
+    "en": "Parallel net lanes",
+    "ko": "평행 넷레인 만들기"
+  },
+  "RSIK.Parallel.Road": {
+    "en": "Road segment",
+    "ko": "도로 구간"
+  },
+  "RSIK.Parallel.Drawn": {
+    "en": "Drawn line",
+    "ko": "그린 차선"
+  },
+  "RSIK.Parallel.Search": {
+    "en": "Search net lanes",
+    "ko": "넷레인 검색"
+  },
+  "RSIK.Parallel.CSKR": {
+    "en": "Dedicated assets only",
+    "ko": "전용 에셋만"
+  },
+  "RSIK.Parallel.More": {
+    "en": "Show more",
+    "ko": "더 보기"
+  },
+  "RSIK.Parallel.Offset": {
+    "en": "Side offset",
+    "ko": "좌우 간격"
+  },
+  "RSIK.Parallel.Height": {
+    "en": "Placement height",
+    "ko": "설치 높이"
+  },
+  "RSIK.Parallel.Reverse": {
+    "en": "Reverse direction",
+    "ko": "방향 반전"
+  },
+  "RSIK.Parallel.Pick": {
+    "en": "Hover a boundary · right-click to exit",
+    "ko": "경계선에 마우스 올리기 · 우클릭 종료"
+  },
+  "RSIK.Parallel.SelectAsset": {
+    "en": "Select a net lane asset",
+    "ko": "넷레인 에셋을 선택하세요"
+  },
+  "RSIK.Parallel.Place": {
+    "en": "Click to create independently",
+    "ko": "클릭하여 독립 넷레인 생성"
+  },
+  "RSIK.Parallel.Building": {
+    "en": "Creating…",
+    "ko": "생성 중…"
+  },
+  "RSIK.Parallel.Created": {
+    "en": "Independent net lane created",
+    "ko": "독립 넷레인 생성됨"
+  },
+  "RSIK.Parallel.Blocked": {
+    "en": "Placement blocked by the game",
+    "ko": "게임에서 배치를 허용하지 않습니다"
+  },
+  "RSIK.Parallel.Unavailable": {
+    "en": "Placement unavailable",
+    "ko": "배치할 수 없습니다"
+  },
+  "Assets.NAME[RSIKParallelLaneTool]": {
+    "en": "Parallel net lanes",
+    "ko": "평행 넷레인 만들기"
+  },
+  "RSIK.Parallel.Remove": {
+    "en": "Click: remove placed group",
+    "ko": "클릭: 설치한 그룹 삭제"
+  },
+  "RSIK.Parallel.Connect": {
+    "en": "Connect ends",
+    "ko": "끝점 연결"
+  },
+  "RSIK.Parallel.ConnectHelp": {
+    "en": "Click two ends of placed lanes using the same asset. Right-click: cancel.",
+    "ko": "같은 에셋의 설치된 넷레인 끝 두 곳을 차례로 클릭합니다. 우클릭: 취소."
+  },
+  "RSIK.Fill.Context": {
+    "ko": "채우기 변경",
+    "en": "Edit fill"
+  },
+  "RSIK.Fill.Change": {
+    "ko": "변경",
+    "en": "Change"
+  },
+  "RSIK.Fill.Close": {
+    "ko": "닫기",
+    "en": "Close"
+  },
+  "RSIK.Parallel.SortRecent": {
+    "en": "Recently selected",
+    "ko": "선택순"
+  },
+  "RSIK.Parallel.SortName": {
+    "en": "Name (A–Z)",
+    "ko": "가나다순"
+  },
+  "RSIK.Parallel.SortNameReverse": {
+    "en": "Name (Z–A)",
+    "ko": "가나다 역순"
+  },
+  "RSIK.Paving.World": {
+    "en": "World axes",
+    "ko": "월드 좌표 고정"
+  },
+  "RSIK.Paving.Along": {
+    "en": "Follow sidewalk",
+    "ko": "보도 방향"
+  },
+  "RSIK.Paving.BuiltIn": {
+    "en": "Built-in styles",
+    "ko": "기존 스타일"
+  },
+  "RSIK.Paving.Surfaces": {
+    "en": "Custom surfaces",
+    "ko": "Surface"
+  },
+  "RSIK.Paving.Search": {
+    "en": "Search surfaces",
+    "ko": "Surface 검색"
+  },
+  "RSIK.Paving.Empty": {
+    "en": "No matching surfaces",
+    "ko": "표시할 Surface 없음"
+  },
+  "RSIK.Paving.Prev": {
+    "en": "Previous",
+    "ko": "이전"
+  },
+  "RSIK.Paving.Next": {
+    "en": "Next",
+    "ko": "다음"
+  },
+  "RSIK.Paving.Missing": {
+    "en": "Selected surface unavailable",
+    "ko": "선택한 Surface를 불러올 수 없음"
+  },
+  "RSIK.Paving.ClearSearch": {
+    "en": "Clear surface search",
+    "ko": "Surface 검색어 지우기"
+  },
+  "RSIK.UI.ResizeToolPanel": {
+    "ko": "하단 패널 높이 조절",
+    "en": "Resize tool panel"
   }
 }

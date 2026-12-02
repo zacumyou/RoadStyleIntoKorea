@@ -21,14 +21,22 @@ namespace RoadStyleIntoKorea {
     blocksA=new NativeArray<float4>(8,Allocator.Persistent);blocksB=new NativeArray<float4>(8,Allocator.Persistent);
     for(int i=0;i<source.Count;i++)points[i]=source[i];
     var a=new Geometry.Arc(first);var b=corner?a:new Geometry.Arc(second);
-    for(int i=0;i<=64;i++){samplesA[i]=a.ProjectionSample(i);samplesB[i]=b.ProjectionSample(i);}
-    for(int i=0;i<8;i++){blocksA[i]=a.ProjectionBlock(i);blocksB[i]=b.ProjectionBlock(i);}
+    CopyProjection(a,samplesA,blocksA);
+    if(!corner)CopyProjection(b,samplesB,blocksB);
     var job=new MapJob{Points=points,Output=output,SamplesA=samplesA,SamplesB=samplesB,BlocksA=blocksA,BlocksB=blocksB,
      A=first,B=second,UniformA=a.UniformLine,UniformB=b.UniformLine,LengthA=a.Length,Width=width,Corner=corner,Phase=phase};
     // A small independent projection must not hold an owner slot for a whole
     // frame. Run the identical Burst job; never block on another scheduled job.
     if(immediate)job.Run(source.Count);else handle=job.Schedule(source.Count,64);
    }catch{Dispose();throw;}
+  }
+  static void CopyProjection(Geometry.Arc arc,NativeArray<float4> samples,NativeArray<float4> blocks){
+   if(arc.UniformLine){
+    for(int i=0;i<=64;i++)samples[i]=new float4(0,0,0,arc.SampleDistance(i));
+    return;
+   }
+   for(int i=0;i<=64;i++)samples[i]=arc.ProjectionSample(i);
+   for(int i=0;i<8;i++)blocks[i]=arc.ProjectionBlock(i);
   }
   internal void Complete(List<float2> target){handle.Complete();for(int i=0;i<output.Length;i++)target[i]=output[i];}
   public void Dispose(){handle.Complete();if(points.IsCreated)points.Dispose();if(output.IsCreated)output.Dispose();

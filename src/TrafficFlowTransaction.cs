@@ -52,6 +52,10 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(a)uses[link.m_StartNode]++;if(d)uses[link.m_EndNode]++;
    var original=WalkBase(lane,EntityManager.GetComponentData<Curve>(lane));
    var source=SourceCurve(lane);
+   if(a&&EntityManager.HasComponent<Game.Net.CarLane>(lane)&&EntityManager.HasComponent<Edge>(EntityManager.GetComponentData<Owner>(lane).m_Owner)&&TrafficCurvePolicy.ExtendsRoadStart(source,first)){
+    TestTrace.Event("FLOW_REJECTED",$"lane={lane} reason=upstream-road-start original={source.a} requested={first}");
+    return false;
+   }
    var target=Geometry.MoveEndpoints(source,a?first:original.m_Bezier.a,d?last:original.m_Bezier.d);
    bool changed=!Geometry.SameCurve(target,original.m_Bezier);
    float length=changed?new Geometry.Arc(target).Length:original.m_Length;

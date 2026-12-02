@@ -10,7 +10,7 @@ using Unity.Mathematics;
 using UnityEngine;
 namespace RoadStyleIntoKorea
 {
-    public class EdgeToolPrefab:PrefabBase { public bool Eyedropper; public bool Crosswalk; public bool CrossingDistance; public bool DrawLine; public bool PolygonFill; public bool ColorGuide; public bool RedPaving; public bool Paving; public bool Curb; public bool Gutter; public bool SideRoad; public bool RemovePaint; public bool Diagnostic; public bool Center; public bool UTurn; public bool Guide; public bool GuideAuto; public bool Approach; public bool AddAll; public bool RemoveAll; public int ManualDecal; public int Divider; }
+    public class EdgeToolPrefab:PrefabBase { public bool ParallelLane; public bool Eyedropper; public bool Crosswalk; public bool CrossingDistance; public bool DrawLine; public bool PolygonFill; public bool ColorGuide; public bool RedPaving; public bool Paving; public bool Curb; public bool Gutter; public bool SideRoad; public bool RemovePaint; public bool Diagnostic; public bool Center; public bool UTurn; public bool Guide; public bool GuideAuto; public bool Approach; public bool AddAll; public bool RemoveAll; public int ManualDecal; public int Divider; }
     public partial class EdgeStyleTool:ToolBaseSystem
     {
         PrefabBase prefab;
@@ -33,7 +33,7 @@ namespace RoadStyleIntoKorea
         internal int ManualDecalKind=>(prefab as EdgeToolPrefab)?.ManualDecal??0;
         internal bool IsApproachMode=>(prefab as EdgeToolPrefab)?.Approach==true;
         internal bool IsLocalStylesMode=>(prefab as EdgeToolPrefab)?.AddAll==true||(prefab as EdgeToolPrefab)?.RemoveAll==true;
-        void ExitOnReset(){if(secondaryApplyAction.WasPressedThisFrame()){Hover(Entity.Null);World.GetOrCreateSystemManaged<ToolSystem>().activeTool=World.GetOrCreateSystemManaged<DefaultToolSystem>();}}
+        void ExitOnReset(){if(secondaryApplyAction.WasPressedThisFrame()){World.GetExistingSystemManaged<StyleSystem>()?.PlayStyleSound(StyleSound.Cancel);Hover(Entity.Null);World.GetOrCreateSystemManaged<ToolSystem>().activeTool=World.GetOrCreateSystemManaged<DefaultToolSystem>();}}
         bool actionGuideAutoMode;
         bool actionGuideMode;
         bool actionUTurnMode;
@@ -57,7 +57,7 @@ namespace RoadStyleIntoKorea
                 if(!EntityManager.HasComponent<BatchesUpdated>(edge))EntityManager.AddComponent<BatchesUpdated>(edge);
             }
         }
-        protected override void OnStopRunning(){if(IsEyedropperMode)World.GetExistingSystemManaged<StyleSystem>()?.ClearPresetSample();if(presetDragging)World.GetExistingSystemManaged<StyleSystem>()?.PresetCommand("clear","");presetDragging=false;CancelStyleDrag();World.GetExistingSystemManaged<StyleSystem>()?.EndGuideEdit();World.GetExistingSystemManaged<StyleSystem>()?.EndLineEdit();Hover(Entity.Null);base.OnStopRunning();}
+        protected override void OnStopRunning(){if(IsPavingMode)World.GetExistingSystemManaged<StyleSystem>()?.ClearPavingHover();World.GetExistingSystemManaged<StyleSystem>()?.CloseFillContext();CancelParallelPlacement();if(IsEyedropperMode)World.GetExistingSystemManaged<StyleSystem>()?.ClearPresetSample();if(presetDragging)World.GetExistingSystemManaged<StyleSystem>()?.PresetCommand("clear","");presetDragging=false;CancelStyleDrag();World.GetExistingSystemManaged<StyleSystem>()?.EndGuideEdit();World.GetExistingSystemManaged<StyleSystem>()?.EndLineEdit();Hover(Entity.Null);base.OnStopRunning();}
         internal static Color BrushColor(EdgeStyle style,float alpha)=>style==EdgeStyle.WhiteSolid?new Color(177f/255,177f/255,176f/255,alpha):
             style>=EdgeStyle.YellowSolid?new Color(191f/255,150f/255,47f/255,alpha):new Color(.55f,.6f,.65f,alpha);
         internal static string BrushIcon(EdgeStyle style)=>"coui://rsik/Brush"+(style==EdgeStyle.WhiteSolid?"White":style>=EdgeStyle.YellowSolid?"Yellow":"None")+".svg";
@@ -68,8 +68,8 @@ namespace RoadStyleIntoKorea
         public override void ElevationScroll()=>SetUnderground(!requireUnderground);
         public override void SetUnderground(bool underground){if(requireUnderground==underground)return;presetDragging=false;CancelStyleDrag();Hover(Entity.Null);requireUnderground=underground;}
         public override PrefabBase GetPrefab()=>prefab;
-        public override bool TrySetPrefab(PrefabBase p){if(!(p is EdgeToolPrefab))return false;if(prefab!=p){if(IsEyedropperMode)World.GetExistingSystemManaged<StyleSystem>()?.ClearPresetSample();presetDragging=false;CancelStyleDrag();World.GetExistingSystemManaged<StyleSystem>()?.EndGuideEdit();World.GetExistingSystemManaged<StyleSystem>()?.EndLineEdit();}prefab=p;return true;}
-        public override void InitializeRaycast(){base.InitializeRaycast();m_ToolRaycastSystem.typeMask=TypeMask.Net;m_ToolRaycastSystem.netLayerMask=Game.Net.Layer.Road;m_ToolRaycastSystem.collisionMask=requireUnderground?CollisionMask.Underground:CollisionMask.OnGround|CollisionMask.Overground;m_ToolRaycastSystem.raycastFlags|=RaycastFlags.SubElements;if(IsColorGuideMode){m_ToolRaycastSystem.raycastFlags|=RaycastFlags.Markers;m_ToolRaycastSystem.netLayerMask|=Game.Net.Layer.PublicTransportRoad;}}
+        public override bool TrySetPrefab(PrefabBase p){if(!(p is EdgeToolPrefab))return false;if(prefab!=p){CancelParallelPlacement();if(IsEyedropperMode)World.GetExistingSystemManaged<StyleSystem>()?.ClearPresetSample();presetDragging=false;CancelStyleDrag();World.GetExistingSystemManaged<StyleSystem>()?.EndGuideEdit();World.GetExistingSystemManaged<StyleSystem>()?.EndLineEdit();}prefab=p;return true;}
+        public override void InitializeRaycast(){base.InitializeRaycast();m_ToolRaycastSystem.typeMask=TypeMask.Net;m_ToolRaycastSystem.netLayerMask=Game.Net.Layer.Road;m_ToolRaycastSystem.collisionMask=requireUnderground?CollisionMask.Underground:CollisionMask.OnGround|CollisionMask.Overground;m_ToolRaycastSystem.raycastFlags|=RaycastFlags.SubElements;if(IsParallelLaneMode){m_ToolRaycastSystem.typeMask|=TypeMask.StaticObjects;m_ToolRaycastSystem.raycastFlags|=RaycastFlags.EditorContainers|RaycastFlags.UpgradeIsMain;if(!requireUnderground||World.GetExistingSystemManaged<StyleSystem>()?.ParallelConnect==true)m_ToolRaycastSystem.typeMask|=TypeMask.Terrain;m_ToolRaycastSystem.netLayerMask|=Game.Net.Layer.LaneEditor;m_ToolRaycastSystem.raycastFlags|=RaycastFlags.Markers;}if(IsColorGuideMode){m_ToolRaycastSystem.raycastFlags|=RaycastFlags.Markers;m_ToolRaycastSystem.netLayerMask|=Game.Net.Layer.PublicTransportRoad;}}
         Game.Input.IProxyAction NativeAction(string name)
         {
             var property=typeof(Game.Input.InputManager).GetProperty("toolActionCollection",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
@@ -79,22 +79,30 @@ namespace RoadStyleIntoKorea
             return null;
         }
         internal void CycleSelection(bool reverse=false){
-         if(IsEyedropperMode||IsPolygonFillMode)return;
+         if(IsPolygonFillMode){World.GetExistingSystemManaged<StyleSystem>()?.FillContextCommand(reverse?"previous":"next");return;}
+         if(IsEyedropperMode||IsParallelLaneMode)return;
          var symbols=World.GetExistingSystemManaged<StyleSystem>();
          if(symbols?.SignSearchFocused==true)return;
          if(StyleSystem.IsSymbolKind(ManualDecalKind)&&symbols!=null){symbols.SelectSymbol((symbols.SymbolBrush(ManualDecalKind)+(reverse?11:1))%12);return;}
          int count=IsDrawLineMode?DrawnLinePolicy.LineCount:IsColorGuideMode?DrawnLinePolicy.ColorCount:IsDiagnosticMode?3:IsPavingMode?PavingPolicy.StyleCount:IsSideRoadMode?10:ManualDecalKind==2?StyleSystem.ManualArrowSymbols.Length:ManualDecalKind==5?13:ManualDecalKind==6?RoadSignPolicy.Text.Length:DividerGroup==1?3:DividerGroup==2?5:IsRedPavingMode||IsGutterMode||ManualDecalKind==8?2:4;
          for(int i=0;i<(reverse?count-1:1);i++)CycleSelectionForward();
+         World.GetExistingSystemManaged<StyleSystem>()?.PlayStyleSound(StyleSound.Select);
         }
         void CycleSelectionForward(){var system=World.GetExistingSystemManaged<StyleSystem>();if(system==null)return;if(IsRedPavingMode)system.CycleRedPaving();else if(IsColorGuideMode)system.CycleColorGuideBrush();else if(IsDrawLineMode)system.CycleLineBrush();else if(IsCrossingDistanceMode)return;else if(IsSideRoadMode)system.AdjustSideRoadWidth(1,true);else if(DividerGroup>0)system.CycleDivider(DividerGroup);else if(IsGutterMode)system.CycleGutterBrush();else if(ManualDecalKind==8)system.CycleHump();else if((ManualDecalKind==5||ManualDecalKind==6)&&!system.SignSearchFocused)system.CycleRoadSign(ManualDecalKind);else if(ManualDecalKind==2)system.CycleManualArrow();else if(ManualDecalKind>0||IsRemovePaintMode||IsCurbMode||IsGuideMode||IsGuideAutoMode||IsUTurnMode||IsApproachMode||IsLocalStylesMode||IsSideRoadMode){}else if(IsDiagnosticMode)system.CycleCaptureScope();else if(IsCenterMode)system.CycleCenterBrush();else if(IsPavingMode)system.CyclePavingBrush();else if(CrosswalkMode)system.CycleCrosswalkBrush();else system.CycleEdgeBrush();}
         void RefreshActions(){actionDiagnosticMode=IsDiagnosticMode;actionGuideAutoMode=IsGuideAutoMode;actionGuideMode=IsGuideMode;actionUTurnMode=IsUTurnMode;actionCenterMode=IsCenterMode;actionCrosswalkMode=CrosswalkMode;actionPavingMode=IsPavingMode;actionSideRoadMode=IsSideRoadMode;applyActionOverride=NativeAction("Upgrade Net Edge");secondaryApplyActionOverride=NativeAction("Downgrade Net Edge");applyAction.shouldBeEnabled=true;secondaryApplyAction.shouldBeEnabled=true;cancelAction.shouldBeEnabled=false;}
         protected override void OnStartRunning(){base.OnStartRunning();RefreshActions();}
         JobHandle UpdateWithoutSound(JobHandle deps)
         {
-            if(IsPolygonFillMode){var fillOverlay=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();var fillBuffer=fillOverlay.GetBuffer(out var fillWriter);fillWriter.Complete();World.GetExistingSystemManaged<StyleSystem>()?.DrawFocusedFill(fillBuffer);fillOverlay.AddBufferWriter(default);}
+            applyMode=ApplyMode.None;
+            if(IsPolygonFillMode){deps.Complete();var fillOverlay=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();var fillBuffer=fillOverlay.GetBuffer(out var fillWriter);fillWriter.Complete();World.GetExistingSystemManaged<StyleSystem>()?.DrawFocusedFill(fillBuffer);fillOverlay.AddBufferWriter(default);}
+            var contextSystem=World.GetExistingSystemManaged<StyleSystem>();var contextKeys=UnityEngine.InputSystem.Keyboard.current;
+            if(IsPolygonFillMode&&contextSystem?.FillContextOpen==true&&Application.isFocused&&!Game.Input.InputManager.instance.hasInputFieldFocus&&contextKeys!=null){
+             if(contextKeys.escapeKey.wasPressedThisFrame){contextSystem.FillContextCommand("close");return deps;}
+             if((contextKeys.leftShiftKey.isPressed||contextKeys.rightShiftKey.isPressed)&&(contextKeys.rKey.wasPressedThisFrame||contextKeys.tKey.wasPressedThisFrame)){contextSystem.FillContextCommand(contextKeys.tKey.wasPressedThisFrame?"previous":"next");return deps;}
+            }
             var uiInput=Game.Input.InputManager.instance;
             if(World.GetExistingSystemManaged<StyleSystem>()?.MenuSearchFocused==true||!Application.isFocused||!uiInput.controlOverWorld||uiInput.hasInputFieldFocus||uiInput.overlayActive){
-                deps.Complete();if(presetDragging)World.GetExistingSystemManaged<StyleSystem>()?.PresetCommand("clear","");presetDragging=false;CancelStyleDrag();World.GetExistingSystemManaged<StyleSystem>()?.CancelLineDrag();Hover(Entity.Null);return deps;
+                deps.Complete();CancelParallelStroke();if(IsParallelLaneMode)World.GetExistingSystemManaged<StyleSystem>()?.ResetParallelHover();if(presetDragging)World.GetExistingSystemManaged<StyleSystem>()?.PresetCommand("clear","");presetDragging=false;CancelStyleDrag();World.GetExistingSystemManaged<StyleSystem>()?.CancelLineDrag();Hover(Entity.Null);return deps;
             }
             deps.Complete();var system=World.GetExistingSystemManaged<StyleSystem>();if(system!=null)system.ToolResetHandled=false;
             if(system!=null&&IsPavingMode)system.PavingHint="RSIK.Paving.NoTarget";
@@ -102,6 +110,7 @@ namespace RoadStyleIntoKorea
             if(system!=null&&(applyAction.WasPressedThisFrame()||secondaryApplyAction.WasPressedThisFrame()))system.PrioritizeUserEdit();
             var keyboard=UnityEngine.InputSystem.Keyboard.current;
             if(system!=null&&Application.isFocused&&!Game.Input.InputManager.instance.hasInputFieldFocus&&keyboard!=null&&(keyboard.rKey.wasPressedThisFrame||keyboard.tKey.wasPressedThisFrame)&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed)){CycleSelection(keyboard.tKey.wasPressedThisFrame);}
+            if(system!=null&&IsPolygonFillMode&&keyboard?.escapeKey.wasPressedThisFrame==true)system.CloseFillContext();
             if(system!=null&&IsSideRoadMode&&Application.isFocused&&!Game.Input.InputManager.instance.hasInputFieldFocus&&keyboard!=null){
              if(keyboard.numpadPlusKey.wasPressedThisFrame||keyboard.equalsKey.wasPressedThisFrame)system.AdjustSideRoadWidth(1);
              if(keyboard.numpadMinusKey.wasPressedThisFrame||keyboard.minusKey.wasPressedThisFrame)system.AdjustSideRoadWidth(-1);
@@ -113,7 +122,32 @@ namespace RoadStyleIntoKorea
             }
             if(system!=null&&IsEyedropperMode){UpdateEyedropper(system);return deps;}
             if(system!=null&&UpdateStyleDrag(system))return deps;
-            if(system==null||!GetRaycastResult(out Entity owner,out RaycastHit hit)){if(zoneDelta!=0)system?.AdjustUTurnLength(Entity.Null,zoneDelta);system?.CancelLineDrag();if(IsRedPavingMode&&UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame==true)system?.CancelRedPavingClick();Hover(Entity.Null);if(IsPolygonFillMode&&system?.FillEditing==true){if(UnityEngine.InputSystem.Mouse.current?.rightButton.wasPressedThisFrame==true)system.FillEditCommand("cancel");}else ExitOnReset();return deps;}
+            if(system==null||!ParallelRaycast(out Entity owner,out RaycastHit hit)){if(IsPolygonFillMode)system?.ClearFillHover();if(IsParallelLaneMode){CancelParallelStroke();system?.ResetParallelHover();}if(zoneDelta!=0)system?.AdjustUTurnLength(Entity.Null,zoneDelta);system?.CancelLineDrag();if(IsRedPavingMode&&UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame==true)system?.CancelRedPavingClick();Hover(Entity.Null);if(IsPolygonFillMode&&system?.FillEditing==true){if(UnityEngine.InputSystem.Mouse.current?.rightButton.wasPressedThisFrame==true)system.FillEditCommand("cancel");}else ExitOnReset();return deps;}
+            if(IsParallelLaneMode){
+                var placed=parallelMarkerOnly?Entity.Null:ParallelHit(hit.m_HitEntity,owner);
+                var render=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();
+                var draw=render.GetBuffer(out var writer);writer.Complete();
+                Hover(Entity.Null);
+                float3 pointer=validParallelRay?ParallelHoverGeometry.PointerAtHeight(parallelPointerRay,hit.m_HitPosition):hit.m_HitPosition;
+                float scale=ParallelPixelScale(pointer);
+                if(system.ParallelConnect){
+                 system.ResetParallelHover();ParallelConnectTool(system,placed,pointer,draw,scale);render.AddBufferWriter(default);return deps;
+                }
+                parallelConnectStart=Entity.Null;
+                if(placed!=Entity.Null&&!parallelDragging){
+                 system.ResetParallelHover();system.ParallelStatus="RSIK.Parallel.Remove";DrawPlacedParallel(placed,draw,scale);
+                 render.AddBufferWriter(default);
+                 if(applyAction.WasPressedThisFrame()||secondaryApplyAction.WasPressedThisFrame())BeginParallelRemoval(placed);
+                 return deps;
+                }
+                var target=system.LineTarget(hit.m_HitEntity,owner);
+                bool terrain=!requireUnderground&&EntityManager.HasComponent<Game.Common.Terrain>(owner);
+                var layers=terrain?CollisionMask.OnGround:requireUnderground?CollisionMask.Underground:CollisionMask.OnGround|CollisionMask.Overground;
+                var paths=system.ParallelPreview(ref target,pointer,scale,terrain||parallelMarkerOnly,layers,draw,!parallelDragging);
+                ParallelStroke(system,target,paths,draw,scale);
+                render.AddBufferWriter(default);
+                ExitOnReset();return deps;
+            }
             if(IsDrawLineMode||IsPolygonFillMode||IsColorGuideMode||IsRedPavingMode){
  Hover(Entity.Null);var target=system.LineTarget(hit.m_HitEntity,owner,IsColorGuideMode);
  var lineOverlay=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();var lineBuffer=lineOverlay.GetBuffer(out var lineWriter);lineWriter.Complete();
@@ -154,13 +188,21 @@ namespace RoadStyleIntoKorea
                 if(applyAction.WasPressedThisFrame())system.CaptureNetwork(target,hit.m_HitPosition);
                 return deps;
             }
-            if(ManualDecalKind>=2&&ManualDecalKind<=6){
+            if(ManualDecalKind>=1&&ManualDecalKind<=6){
  var node=EntityManager.HasComponent<Game.Net.Node>(hit.m_HitEntity)?hit.m_HitEntity:owner;
  if(EntityManager.HasComponent<Game.Net.Node>(node)){
   Hover(Entity.Null);var input=Game.Input.InputManager.instance;if(!Application.isFocused||!input.controlOverWorld||input.hasInputFieldFocus||input.overlayActive||system.SignSearchFocused)return deps;
   var render=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();var draw=render.GetBuffer(out var job);job.Complete();var mouse=UnityEngine.InputSystem.Mouse.current;
   bool reset=mouse!=null&&mouse.rightButton.wasPressedThisFrame;bool place=mouse!=null&&mouse.leftButton.wasPressedThisFrame;
-  bool handled=system.NodeManualTool(node,hit.m_HitPosition,ManualDecalKind,draw,place,reset,keyboard!=null&&(keyboard.leftAltKey.isPressed||keyboard.rightAltKey.isPressed));render.AddBufferWriter(default);if(reset&&!handled)ExitOnReset();return deps;
+  bool handled=ManualDecalKind==1?system.NodeStopTool(node,hit.m_HitPosition,draw,place,reset,keyboard!=null&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed)):system.NodeManualTool(node,hit.m_HitPosition,ManualDecalKind,draw,place,reset,keyboard!=null&&(keyboard.leftAltKey.isPressed||keyboard.rightAltKey.isPressed));render.AddBufferWriter(default);if(reset&&!handled)ExitOnReset();return deps;
+ }
+}
+if(IsSideRoadMode){
+ var node=EntityManager.HasComponent<Game.Net.Node>(hit.m_HitEntity)?hit.m_HitEntity:owner;
+ if(EntityManager.HasComponent<Game.Net.Node>(node)){
+  Hover(Entity.Null);var render=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();var draw=render.GetBuffer(out var writer);writer.Complete();var mouse=UnityEngine.InputSystem.Mouse.current;
+  bool apply=mouse!=null&&mouse.leftButton.wasPressedThisFrame,reset=mouse!=null&&mouse.rightButton.wasPressedThisFrame;
+  if(apply||reset)system.PrioritizeUserEdit();bool handled=system.NodeSideRoadTool(node,hit.m_HitPosition,draw,apply,reset);render.AddBufferWriter(default);if(reset&&!handled)ExitOnReset();return deps;
  }
 }
 var edge=hit.m_HitEntity;if(!system.IsRoad(edge))edge=owner;
@@ -191,7 +233,8 @@ var edge=hit.m_HitEntity;if(!system.IsRoad(edge))edge=owner;
                 bool reset=secondaryApplyAction.WasPressedThisFrame()||mouse!=null&&mouse.rightButton.wasPressedThisFrame;
                 if(apply||reset)system.PrioritizeUserEdit();
                 var render=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();var draw=render.GetBuffer(out var job);job.Complete();
-                bool handled=system.SideRoadTool(edge,hit.m_HitPosition,draw,apply,reset);
+                bool handled=system.NodeSideRoadTool(edge,hit.m_HitPosition,draw,apply,reset);
+                if(!handled)handled=system.SideRoadTool(edge,hit.m_HitPosition,draw,apply,reset);
                 render.AddBufferWriter(default);
                 if(reset&&!handled)ExitOnReset();return deps;
             }
@@ -246,20 +289,15 @@ var edge=hit.m_HitEntity;if(!system.IsRoad(edge))edge=owner;
                 if(region==null){ExitOnReset();return deps;}
                 if(region!=null)
                 {
-                    var pavingOverlay=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();
-                    var pavingBuffer=pavingOverlay.GetBuffer(out var pavingDeps);pavingDeps.Complete();
-                    bool canApply=Mod.Options!=null&&Mod.Options.Enabled&&Mod.Options.Paving;
-                    var color=canApply?new Color(.1f,.85f,1,.35f):new Color(1,.2f,.2f,.35f);
-                    foreach(var part in system.PavingGroup(edge,region)){pavingBuffer.DrawCurve(color,part.First,math.max(0,part.PaintMax-part.PaintMin));pavingBuffer.DrawCurve(color,part.Second,math.max(0,part.PaintMax-part.PaintMin));}
-                    pavingOverlay.AddBufferWriter(default);
-                    if(applyAction.WasPressedThisFrame())system.ChoosePaving(edge,region,false);
+                    system.DrawPavingHover(edge,region);
+                    if(applyAction.WasPressedThisFrame())system.ChoosePaving(edge,region,false,true);
                     else if(secondaryApplyAction.WasPressedThisFrame()){system.ChoosePaving(edge,region,true);if(!system.ToolResetHandled)ExitOnReset();}
                 }
                 return deps;
             }
             Hover(Entity.Null);
             var c=EntityManager.GetComponentData<Game.Net.Curve>(edge).m_Bezier;if(hoverArc==null||!Geometry.SameCurve(hoverArc.Curve,c))hoverArc=new Geometry.Arc(c);float t=hoverArc.Nearest(hit.m_HitPosition);
-            var position=Geometry.Position(c,t);bool left=math.dot(hit.m_HitPosition-position,Geometry.Left(Geometry.Tangent(c,t)))>=0;
+            var position=Geometry.Position(c,t);bool left=math.dot(hit.m_HitPosition-position,Geometry.Left(Geometry.Tangent(c,t)))>=0;if(!CrosswalkMode)left=system.RoadBoundarySide(edge,hit.m_HitPosition,left);
             var overlay=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();var buffer=overlay.GetBuffer(out var drawDeps);drawDeps.Complete();
             bool enabled=Mod.Options!=null&&Mod.Options.Enabled;
             system.DrawMarkingPreview(edge,hit.m_HitPosition,CrosswalkMode,left,buffer,
@@ -277,14 +315,14 @@ var edge=hit.m_HitEntity;if(!system.IsRoad(edge))edge=owner;
         internal readonly System.Collections.Generic.Dictionary<string,EdgeToolPrefab> Tools=new System.Collections.Generic.Dictionary<string,EdgeToolPrefab>();
         protected override void OnUpdate(){using(TestTrace.Measure("EdgeStyleTool.OnUpdate")){
             
-            var ps=World.GetExistingSystemManaged<PrefabSystem>();if(ps==null)return;EnsureFillPrefabs(ps);if(Tools.Count==32)return;
+            var ps=World.GetExistingSystemManaged<PrefabSystem>();if(ps==null)return;EnsureFillPrefabs(ps);if(Tools.Count==33)return;
             string location=typeof(Mod).Assembly.Location;
             if(Game.SceneFlow.GameManager.instance.modManager.TryGetExecutableAsset(typeof(Mod).Assembly,out var asset))location=asset.path;
             Game.SceneFlow.GameManager.instance.userInterface.view.uiSystem.AddHostLocation("rsik",System.IO.Path.GetDirectoryName(location),false);
-            foreach(var name in new[]{"Eyedropper","RedPaving","ColorGuide","DrawLine","PolygonFill","CrossingDistance","RoadEdge","Center","Crosswalk","Paving","Curb","Gutter","SideRoad","SpeedHump","Tactile","CyclePath","UTurn","Guide","GuideAuto","Approach","ManualStop","ManualArrow","ManualUTurn","ManualDiamond","ManualSpeed","ManualText","MergeDivider","BusDivider","AddAll","RemoveAll","RemovePaint","Diagnostic"}){
+            foreach(var name in new[]{"ParallelLane","Eyedropper","RedPaving","ColorGuide","DrawLine","PolygonFill","CrossingDistance","RoadEdge","Center","Crosswalk","Paving","Curb","Gutter","SideRoad","SpeedHump","Tactile","CyclePath","UTurn","Guide","GuideAuto","Approach","ManualStop","ManualArrow","ManualUTurn","ManualDiamond","ManualSpeed","ManualText","MergeDivider","BusDivider","AddAll","RemoveAll","RemovePaint","Diagnostic"}){
                 if(Tools.ContainsKey(name))continue;
                 var p=ScriptableObject.CreateInstance<EdgeToolPrefab>();p.name="RSIK"+name+"Tool";
-                p.Eyedropper=name=="Eyedropper";p.RedPaving=name=="RedPaving";p.ColorGuide=name=="ColorGuide";p.DrawLine=name=="DrawLine";p.PolygonFill=name=="PolygonFill";p.CrossingDistance=name=="CrossingDistance";p.Divider=name=="MergeDivider"?1:name=="BusDivider"?2:0;
+                p.ParallelLane=name=="ParallelLane";p.Eyedropper=name=="Eyedropper";p.RedPaving=name=="RedPaving";p.ColorGuide=name=="ColorGuide";p.DrawLine=name=="DrawLine";p.PolygonFill=name=="PolygonFill";p.CrossingDistance=name=="CrossingDistance";p.Divider=name=="MergeDivider"?1:name=="BusDivider"?2:0;
                 p.ManualDecal=name=="Tactile"?9:name=="CyclePath"?10:name=="SpeedHump"?8:name=="ManualStop"?1:name=="ManualArrow"?2:name=="ManualUTurn"?3:name=="ManualDiamond"?4:name=="ManualSpeed"?5:name=="ManualText"?6:0; p.AddAll=name=="AddAll";p.RemoveAll=name=="RemoveAll";p.RemovePaint=name=="RemovePaint";p.Approach=name=="Approach";p.GuideAuto=name=="GuideAuto";p.Guide=name=="Guide";p.Center=name=="Center";p.Crosswalk=name=="Crosswalk";p.Paving=name=="Paving";p.Curb=name=="Curb";p.Gutter=name=="Gutter";p.SideRoad=name=="SideRoad";p.UTurn=name=="UTurn";p.Diagnostic=name=="Diagnostic";
                 var ui=p.AddComponent<UIObject>();ui.m_Icon="coui://rsik/"+(name=="Center"?"CenterLine":name)+".svg";
                 // No maintenance group: tools are activated from our GameTopRight menu.

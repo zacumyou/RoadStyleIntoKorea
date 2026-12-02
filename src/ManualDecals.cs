@@ -79,7 +79,6 @@ namespace RoadStyleIntoKorea {
   bool TickManualCore(Entity road){using(TestTrace.Measure("ManualDecals.TickManual")){{
    // Keep the queued selection and existing visuals until assets are ready.
    if(Live(road)&&!CachedAssetsReady())return false;
-   if(manualRecords.TryGetValue(road,out var old))foreach(var e in old.Paint)if(Live(e)&&EntityManager.HasComponent<Created>(e))return false;
    using(TestTrace.Measure("Sync.ManualDecals"))EntityManager.CompleteAllTrackedJobs();manualDirty.Remove(road);ConsumeDeferredLoad(road,64);TraceUserWorkStart(road);if(StyleBlocked(road)){ReleaseManual(road);return true;}if(TryReuseManualDecals(road))return true;ReleaseManual(road);
    if(Live(road)&&EntityManager.HasComponent<Node>(road)){try{BuildDetailJoins(road);BuildNodeManual(road);BuildDrawnLines(road);}catch(System.Exception traceError){TestTrace.Event("ERROR", "ManualDecals.cs "+traceError);ReleaseManual(road);}return true;}
    QueueDetailJoins(road);

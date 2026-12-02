@@ -55,13 +55,80 @@ namespace RoadStyleIntoKorea
             }
             if(start>=0&&arc.Length-start>.05f)yield return arc.Slice(start,arc.Length);
         }
+        // Batched equivalent for manual work. Work452 checks the exact probe and output streams.
+        internal static System.Collections.Generic.IEnumerable<int> CollectClearSteps(Bezier4x3 curve,System.Func<float3,bool> clear,System.Collections.Generic.List<Bezier4x3> parts)
+        {
+            var arc=new Arc(curve);float start=-1;
+            int count=math.max(1,(int)math.ceil(arc.Length/.5f));
+            bool previous=clear(arc.At(0));
+            for(int i=0;i<count;i++)
+            {
+                float lo=arc.Length*i/count,hi=arc.Length*(i+1)/count;
+                bool next=clear(arc.At(hi));
+                bool allowed=previous&&next&&clear(arc.At((lo+hi)*.5f));previous=next;
+                if(allowed&&start<0)start=lo;
+                if(!allowed&&start>=0){if(lo-start>.05f)parts.Add(arc.Slice(start,lo));start=-1;}
+                if((i&15)==15)yield return 0;
+            }
+            if(start>=0&&arc.Length-start>.05f)parts.Add(arc.Slice(start,arc.Length));
+            yield return 0;
+        }
         internal sealed class Arc
         {
-            const int Steps=64;
+            internal const int Steps=64;
             internal readonly Bezier4x3 Curve;
-            readonly float[] distances;
-            readonly float3[] samples;
-            readonly float2[] blockMin,blockMax;
+            float[] distances;
+            // Bounding-box and nearest-point consumers need no distance table.
+            // Each immutable curve shares one fully constructed table across cache hits.
+            float[] Distances {
+                get {
+                    var owner=tableOwner??this;
+                    if(owner.distances!=null)return owner.distances;
+                    var lengths=new float[Steps+1];
+                    FillDistances(Curve,lengths,owner.projection?.Samples);
+                    return owner.distances=lengths;
+                }
+            }
+            internal static void FillDistances(Bezier4x3 curve,float[] lengths,float3[] positions=null){
+                var previous=curve.a;lengths[0]=0;
+                for(int i=1;i<=Steps;i++){
+                    var point=positions==null?GridPoint(curve,i):positions[i];
+                    lengths[i]=lengths[i-1]+math.distance(previous,point);previous=point;
+                }
+            }
+            static readonly float4[] grid=GridWeights();
+            static float4[] GridWeights(){
+                var values=new float4[Steps+1];
+                for(int i=0;i<=Steps;i++){
+                    float t=i/(float)Steps,u=1-t;
+                    values[i]=new float4(u*u*u,3*u*u*t,3*u*t*t,t*t*t);
+                }
+                return values;
+            }
+            static float3 GridPoint(Bezier4x3 curve,int i){
+                var w=grid[i];return w.x*curve.a+w.y*curve.b+w.z*curve.c+w.w*curve.d;
+            }
+            // Most consumers only walk distances. Build the spatial index on its first
+            // projection query and share it with all wrappers for the same cache entry.
+            readonly Arc tableOwner;
+            ProjectionIndex projection;
+            sealed class ProjectionIndex {
+                internal readonly float3[] Samples=new float3[Steps+1];
+                internal readonly float2[] Min=new float2[8],Max=new float2[8];
+                internal ProjectionIndex(Bezier4x3 curve){
+                    Samples[0]=curve.a;
+                    for(int i=1;i<=Steps;i++)Samples[i]=GridPoint(curve,i);
+                    for(int block=0;block<8;block++){
+                        var lo=Samples[block*8].xz;var hi=lo;
+                        for(int i=1;i<=8;i++){var p=Samples[block*8+i].xz;lo=math.min(lo,p);hi=math.max(hi,p);}
+                        Min[block]=lo;Max[block]=hi;
+                    }
+                }
+            }
+            ProjectionIndex GetProjection(){
+                var owner=tableOwner??this;
+                return owner.projection??(owner.projection=new ProjectionIndex(Curve));
+            }
             readonly struct Key:System.IEquatable<Key>{
                 readonly float3 a,b,c,d;
                 internal Key(Bezier4x3 curve){a=curve.a;b=curve.b;c=curve.c;d=curve.d;}
@@ -85,31 +152,43 @@ namespace RoadStyleIntoKorea
             readonly bool uniformLine;
             readonly float3 boundsMin,boundsMax;
             internal bool MayBeNear(float3 p,float radius,float height=2)=>math.all(p.xz>=boundsMin.xz-radius)&&math.all(p.xz<=boundsMax.xz+radius)&&p.y>=boundsMin.y-height&&p.y<=boundsMax.y+height;
-            internal float Length=>distances[Steps];
+            internal bool BoundsOverlap(Arc other,float horizontal,float vertical)=>
+                math.all(boundsMin.xz<=other.boundsMax.xz+horizontal)&&math.all(boundsMax.xz>=other.boundsMin.xz-horizontal)
+                &&boundsMin.y<=other.boundsMax.y+vertical&&boundsMax.y>=other.boundsMin.y-vertical;
+            internal float Length=>Distances[Steps];
+            // A paint entity stores only the final length. Reuse an existing arc when
+            // present, but do not build and retain a 65-entry table for a one-off curve.
+            internal static float MeasureLength(Bezier4x3 curve){
+                var store=memo;
+                if(store!=null&&store.Entries.TryGetValue(new Key(curve),out var entry)){
+                    store.Hits++;
+                    store.Recent.Remove(entry);store.Recent.AddLast(entry);
+                    return entry.Value.Length;
+                }
+                float length=0;var previous=curve.a;
+                for(int i=1;i<=Steps;i++){
+                    var point=GridPoint(curve,i);
+                    length+=math.distance(previous,point);previous=point;
+                }
+                return length;
+            }
             internal bool UniformLine=>uniformLine;
-            internal float4 ProjectionSample(int i)=>new float4(samples[i],distances[i]);
-            internal float4 ProjectionBlock(int i)=>new float4(blockMin[i],blockMax[i]);
+            internal float SampleDistance(int i)=>Distances[i];
+            internal float4 ProjectionSample(int i)=>new float4(GetProjection().Samples[i],Distances[i]);
+            internal float4 ProjectionBlock(int i){var index=GetProjection();return new float4(index.Min[i],index.Max[i]);}
             internal Arc(Bezier4x3 curve,bool cache=true)
             {
                 Curve=curve;
                 var store=cache?(memo??(memo=new Memo())):null;var key=new Key(curve);
                 if(store!=null&&store.Entries.TryGetValue(key,out var entry)){
-                    var saved=entry.Value;distances=saved.distances;samples=saved.samples;blockMin=saved.blockMin;blockMax=saved.blockMax;
+                    var saved=entry.Value;tableOwner=saved;
                     boundsMin=saved.boundsMin;boundsMax=saved.boundsMax;uniformLine=saved.uniformLine;
                     store.Recent.Remove(entry);store.Recent.AddLast(entry);store.Hits++;return;
                 }
-                distances=new float[Steps+1];samples=new float3[Steps+1];blockMin=new float2[8];blockMax=new float2[8];
                 // Native long straight roads contain millimetre control-point
                 // noise. A 0.1mm threshold sent them through 64 segment searches
                 // and 24 cubic evaluations for every clearance sample.
                 Curve=curve;boundsMin=math.min(math.min(curve.a,curve.b),math.min(curve.c,curve.d));boundsMax=math.max(math.max(curve.a,curve.b),math.max(curve.c,curve.d));uniformLine=math.distancesq(curve.b,math.lerp(curve.a,curve.d,1f/3))<.000025f&&math.distancesq(curve.c,math.lerp(curve.a,curve.d,2f/3))<.000025f;
-                samples[0]=curve.a;var previous=curve.a;
-                for(int i=1;i<=Steps;i++){var p=Position(curve,i/(float)Steps);samples[i]=p;distances[i]=distances[i-1]+math.distance(previous,p);previous=p;}
-                for(int block=0;block<8;block++){
-                    var lo=samples[block*8].xz;var hi=lo;
-                    for(int i=1;i<=8;i++){lo=math.min(lo,samples[block*8+i].xz);hi=math.max(hi,samples[block*8+i].xz);}
-                    blockMin[block]=lo;blockMax[block]=hi;
-                }
                 if(store!=null){
                     store.Misses++;
                     if(store.Entries.Count>=2048){var oldest=store.Recent.First;store.Entries.Remove(new Key(oldest.Value.Curve));store.Recent.RemoveFirst();}
@@ -117,18 +196,31 @@ namespace RoadStyleIntoKorea
                 }
             }
             internal float T(float distance)
-            {distance=math.clamp(distance,0,Length);int lo=0,hi=Steps;while(hi-lo>1){int m=(lo+hi)/2;if(distances[m]<distance)lo=m;else hi=m;}return (lo+(distance-distances[lo])/math.max(0.0001f,distances[hi]-distances[lo]))/Steps;}
+            {
+                var distances=Distances;float length=distances[Steps];
+                distance=math.clamp(distance,0,length);int lo=0,hi=Steps;
+                if(uniformLine&&length>0){
+                    int guess=math.clamp((int)(distance/length*Steps),0,Steps-1);
+                    // Keep the original lower-bound tie rule for exact samples and plateaus.
+                    if(guess>0&&distances[guess]>=distance)guess--;
+                    if((guess==0||distances[guess]<distance)&&distances[guess+1]>=distance){lo=guess;hi=guess+1;}
+                }
+                while(hi-lo>1){int m=(lo+hi)/2;if(distances[m]<distance)lo=m;else hi=m;}
+                return (lo+(distance-distances[lo])/math.max(0.0001f,distances[hi]-distances[lo]))/Steps;
+            }
             internal float3 At(float distance)=>Position(Curve,T(distance));
-            internal float Distance(float t){float f=math.saturate(t)*Steps;int i=math.min((int)f,Steps-1);return math.lerp(distances[i],distances[i+1],f-i);}
+            internal float Distance(float t)=>Distance(Distances,t);
+            internal static float Distance(float[] distances,float t){float f=math.saturate(t)*Steps;int i=math.min((int)f,Steps-1);return math.lerp(distances[i],distances[i+1],f-i);}
             internal Bezier4x3 Slice(float start,float end)=>Cut(Curve,T(start),T(end));
             internal float Nearest(float3 point)
             {
                 var span=Curve.d.xz-Curve.a.xz;
                 if(uniformLine)return math.saturate(math.dot(point.xz-Curve.a.xz,span)/math.max(.00000001f,math.lengthsq(span)));
+                var index=GetProjection();var samples=index.Samples;
                 float best=float.MaxValue;int segment=0;
                 for(int block=0;block<8;block++)
                 {
-                    var outside=math.max(math.max(blockMin[block]-point.xz,point.xz-blockMax[block]),new float2(0));
+                    var outside=math.max(math.max(index.Min[block]-point.xz,point.xz-index.Max[block]),new float2(0));
                     if(math.lengthsq(outside)>best)continue;
                     for(int i=block*8;i<(block+1)*8;i++){
                     var a=samples[i].xz;var delta=samples[i+1].xz-a;

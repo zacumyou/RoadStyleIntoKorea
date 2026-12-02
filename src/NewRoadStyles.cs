@@ -144,6 +144,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   if(createdRoads.IsEmptyIgnoreFilter)return;
   using(var list=createdRoads.ToEntityArray(Allocator.Temp))foreach(var road in list){
    if(!knownRoads.Add(road))continue;
+     if(EntityManager.HasBuffer<DrawnLineChoice>(road))RefreshFillOwner(road);
    if(EntityManager.HasComponent<Curve>(road))knownRoadCurves[road]=CurveOf(road);
    if(now<newRoadHistoryBusyUntil||!S.Enabled||restoring||restoreRequested||!StyleRoad(road))continue;
    bool replaced=TryReplacedStyle(road,out _,out _);

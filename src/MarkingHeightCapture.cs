@@ -5,8 +5,7 @@ using Unity.Mathematics;
 using Game.Net;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void CaptureMarkingHeights(Entity owner){
-  var ribbons=new List<RoadRibbon>(EdgeRoadRibbons(owner));
-  if(EntityManager.HasComponent<Node>(owner)&&EntityManager.HasBuffer<ConnectedEdge>(owner))foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(owner,true))if(IsRoad(link.m_Edge))ribbons.AddRange(EdgeRoadRibbons(link.m_Edge));
+  var ribbons=EntityManager.HasComponent<Node>(owner)?ConnectedRibbons(owner):EdgeRoadRibbons(owner);
   captureText.AppendLine($"HEIGHT_CONTEXT owner={owner} ribbons={ribbons.Count} bundleLift=0.025 nativeSamples=projection-input-not-final-rendered-pixels surface=RSIK-numeric-road-footprint");
   Action<string,float3> sample=(label,p)=>{
    float best=float.MaxValue,y=0;int picked=-1,hits=0;

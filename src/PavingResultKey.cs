@@ -25,7 +25,7 @@ namespace RoadStyleIntoKorea {
     return key.Finish();
    }
   }
-  internal string Finish(){Writer.Flush();return PavingResultCache.Hash(stream.ToArray());}
+  internal string Finish(){Writer.Flush();return PavingResultCache.Hash(stream);}
   public void Dispose(){Writer.Dispose();stream.Dispose();}
  }
 }

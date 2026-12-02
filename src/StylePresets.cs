@@ -133,7 +133,7 @@ namespace RoadStyleIntoKorea {
      if(compatible&&(math.abs(min-r.Min)>.05f||math.abs(max-r.Max)>.05f))continue;
      if(!compatible&&(max/source.Width<=r.Min/math.max(1,width)||min/source.Width>=r.Max/math.max(1,width)))continue;
      float d=math.abs(x/source.Width-y/math.max(1,width));if(d<distance){distance=d;best=p;}}
-    if(best.HasValue)paving.Add(new PavingChoice{Section=r.Section,Kind=r.Kind,Min=r.Min,Max=r.Max,Style=best.Value.Style});
+    if(best.HasValue)paving.Add(new PavingChoice{Section=r.Section,Kind=r.Kind,Min=r.Min,Max=r.Max,Style=best.Value.Style,Surface=best.Value.Surface,WorldLocked=best.Value.WorldLocked});
    }SetPresetBuffer(road,paving);pavingActive=true;}
    if((mask&16)!=0){var curbs=new List<CurbChoice>();var gutters=new List<GutterChoice>();if(exact||compatible){
     foreach(var c in source.Curbs)curbs.Add(new CurbChoice{Kind=c.Kind,Min=reverse&&!exact?-c.Max:c.Min,Max=reverse&&!exact?-c.Min:c.Max});

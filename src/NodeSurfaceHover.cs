@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Game.Net;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -45,6 +45,15 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
       if(mode==1){CurbLimits(region,out float min,out float max);bool fromA=min+max>=0;if(region.Kind==1){if(fromA)min-=.6f;else max+=.6f;}var s=part==0?shape.m_Start:shape.m_End;arc=new Geometry.Arc(CurbLaneGeometry.Curve(Between(s.m_Left,s.m_Right,.5f+min/region.RoadWidth,CurbHeight(region)),Between(s.m_Left,s.m_Right,.5f+max/region.RoadWidth,CurbHeight(region)),fromA,0));}
       nodeSurfaceCandidates.Add(new SurfaceHoverCandidate{Edge=road,Arc=arc,PickArc=pick});
      }
+    }
+   }
+   if(mode==0&&RoundaboutNode(node)){
+    var sources=new List<SurfaceHoverCandidate>(nodeSurfaceCandidates);
+    foreach(var lane in Lanes(node)){
+     if(!EntityManager.HasComponent<PedestrianLane>(lane)||IsCrosswalk(lane))continue;
+     var arc=new Geometry.Arc(CurveOf(lane));var point=Geometry.Position(arc.Curve,.5f);SurfaceHoverCandidate nearest=null;float score=float.MaxValue;
+     foreach(var candidate in sources){float d=math.distancesq(point.xz,Geometry.Position(candidate.PickArc.Curve,candidate.PickArc.Nearest(point)).xz);if(d<score){score=d;nearest=candidate;}}
+     if(nearest!=null)nodeSurfaceCandidates.Add(new SurfaceHoverCandidate{Edge=nearest.Edge,Arc=arc,PickArc=nearest.PickArc});
     }
    }
   }

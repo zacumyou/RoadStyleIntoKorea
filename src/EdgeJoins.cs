@@ -9,7 +9,7 @@ namespace RoadStyleIntoKorea
     {
         sealed class EdgeBoundary
         {
-            internal Bezier4x3 Curve;internal EdgeStyle Style;internal bool Left;
+            internal Bezier4x3 Curve;internal EdgeStyle Style;internal bool Left;internal int Boundary;
         }
         EdgeBoundary NearestBoundary(List<EdgeBoundary> paths,bool left,bool start,float3 node)
         {
@@ -50,6 +50,7 @@ namespace RoadStyleIntoKorea
             }
             // A seam joins two road sections; never draw a shortcut through a three-way junction.
             if(inspect)captureText.AppendLine($"EDGE_JOIN_ROADS node={node} roads={roads.Count}");
+            if(RoundaboutNode(node)){foreach(var step in RoundaboutEdgeSteps(node,record,roads,inspect))yield return step;yield break;}
             if(roads.Count==1){JoinDeadEnd(node,record,roads[0],false,inspect);yield break;}
             if(roads.Count>2){foreach(var step in JoinJunctionEdges(node,record,roads,inspect))yield return step;yield break;}
             if(roads.Count!=2)yield break;
@@ -61,13 +62,13 @@ namespace RoadStyleIntoKorea
             var roadAway=Geometry.Tangent(CurveOf(roads[1]),bStart?0:1)*(bStart?1:-1);
             // Native node lanes already encode the bend; no road-angle rejection here.
             var origin=EntityManager.GetComponentData<Node>(node).m_Position;
-            var ribbons=new List<RoadRibbon>(EdgeRoadRibbons(node));foreach(var road in roads)ribbons.AddRange(EdgeRoadRibbons(road));var sidewalks=EdgeSidewalks(node);
+            var partsAtNode=new List<List<RoadRibbon>>{EdgeRoadRibbons(node)};foreach(var road in roads)partsAtNode.Add(EdgeRoadRibbons(road));var ribbons=JoinRibbons(node,partsAtNode,false);
             var tapers=new EdgeTaperPolicy(Geometry.Line(origin-roadInto*50,origin+roadInto*50));
             bool bay=false;
             foreach(var road in roads)foreach(var lane in Lanes(road))bay|=assets.Name(Prefab(lane)).IndexOf("Car Bay",System.StringComparison.OrdinalIgnoreCase)>=0;
             // Ordinary two-road width transitions must connect. Only bus-bay joins
             // inherit the user's widening/narrowing omission rule.
-            if(bay){foreach(var ribbon in ribbons){tapers.Add(ribbon.Left);tapers.Add(ribbon.Right);}foreach(var boundary in sidewalks.Boundaries)tapers.Add(boundary);}
+            if(bay){foreach(var ribbon in ribbons){tapers.Add(ribbon.Left);tapers.Add(ribbon.Right);}foreach(var boundary in EdgeClipBoundaries(node))tapers.Add(boundary);}
             else tapers=null;
             var aLanes=Lanes(roads[0]);var bLanes=Lanes(roads[1]);
             var aPaths=new List<EdgeBoundary>();var bPaths=new List<EdgeBoundary>();
@@ -76,18 +77,14 @@ namespace RoadStyleIntoKorea
             var aRaw=aPaths;var bRaw=bPaths;
             aPaths=VisibleJoinBoundaries(roads[0],aPaths,aLanes);yield return 0;
             bPaths=VisibleJoinBoundaries(roads[1],bPaths,bLanes);yield return 0;
-            foreach(bool left in new[]{true,false})
-            {
-                var first=NearestBoundary(aPaths,left,aStart,origin);
-                var second=NearestBoundary(bPaths,EdgeJoinPolicy.OtherSide(left,aStart,bStart),bStart,origin);
-                // A crossing can consume a very short segment completely. Its
-                // clipped paint is not a prerequisite for the adjoining node's
-                // native road lane. Keep the anchor; PaintJoin still clips it.
-                if(PedestrianRoadSeam(node)){
-                    if(first==null)first=NearestBoundary(aRaw,left,aStart,origin);
-                    if(second==null)second=NearestBoundary(bRaw,EdgeJoinPolicy.OtherSide(left,aStart,bStart),bStart,origin);
-                }
-                if(inspect)captureText.AppendLine($"EDGE_JOIN_ANCHORS node={node} left={left} visibleFirst={aPaths.Count} visibleSecond={bPaths.Count} missingFirst={first==null} missingSecond={second==null}");
+            var usedSecond=new HashSet<int>();
+            foreach(var raw in aRaw){
+                bool left=raw.Left;var first=NearestBoundary(aPaths.FindAll(x=>x.Boundary==raw.Boundary),left,aStart,origin);bool rawFirst=first==null;if(first==null)first=raw;
+                bool side=EdgeJoinPolicy.OtherSide(left,aStart,bStart);var position=aStart?raw.Curve.a:raw.Curve.d;
+                var other=NearestBoundary(bRaw.FindAll(x=>!usedSecond.Contains(x.Boundary)),side,bStart,position);if(other==null)continue;
+                var reciprocal=NearestBoundary(aRaw,left,aStart,bStart?other.Curve.a:other.Curve.d);if(reciprocal!=null&&reciprocal.Boundary!=raw.Boundary)continue;
+                var second=NearestBoundary(bPaths.FindAll(x=>x.Boundary==other.Boundary),side,bStart,origin);bool rawSecond=second==null;if(second==null)second=other;usedSecond.Add(other.Boundary);
+                if(inspect)captureText.AppendLine($"EDGE_JOIN_ANCHORS node={node} left={left} visibleFirst={aPaths.Count} visibleSecond={bPaths.Count} rawFirst={rawFirst} rawSecond={rawSecond} rawCandidatesFirst={aRaw.Count} rawCandidatesSecond={bRaw.Count} missingFirst={first==null} missingSecond={second==null}");
                 if(first==null||second==null||first.Style==EdgeStyle.None||second.Style==EdgeStyle.None){continue;}
                 var p=aStart?first.Curve.a:first.Curve.d;var q=bStart?second.Curve.a:second.Curve.d;
                 var into=Geometry.Tangent(first.Curve,aStart?0:1)*(aStart?-1:1);
@@ -102,11 +99,11 @@ namespace RoadStyleIntoKorea
                 float distance=0;
                 foreach(var join in joins){
                     var arc=new Geometry.Arc(join);float split=total*.5f-distance;
-                    if(first.Style==second.Style||split>=arc.Length)PaintJoin(node,record,first.Style,join,ribbons,sidewalks,tapers,inspect,seam:true);
-                    else if(split<=0)PaintJoin(node,record,second.Style,join,ribbons,sidewalks,tapers,inspect,seam:true);
+                    if(first.Style==second.Style||split>=arc.Length)PaintJoin(node,record,first.Style,join,ribbons,tapers,inspect,seam:true);
+                    else if(split<=0)PaintJoin(node,record,second.Style,join,ribbons,tapers,inspect,seam:true);
                     else {
-                        PaintJoin(node,record,first.Style,arc.Slice(0,split),ribbons,sidewalks,tapers,inspect,seam:true);
-                        PaintJoin(node,record,second.Style,arc.Slice(split,arc.Length),ribbons,sidewalks,tapers,inspect,seam:true);
+                        PaintJoin(node,record,first.Style,arc.Slice(0,split),ribbons,tapers,inspect,seam:true);
+                        PaintJoin(node,record,second.Style,arc.Slice(split,arc.Length),ribbons,tapers,inspect,seam:true);
                     }
                     distance+=arc.Length;yield return 0;
                 }
@@ -159,7 +156,7 @@ namespace RoadStyleIntoKorea
             foreach(var candidate in candidates){
                 if(candidate.Style==EdgeStyle.None||candidate.Style==EdgeStyle.Original)continue;
                 foreach(var part in EdgePaintParts(road,candidate.Style,candidate.Curve,crossings,context))
-                    result.Add(new EdgeBoundary{Curve=part,Left=candidate.Left,Style=candidate.Style});
+                    result.Add(new EdgeBoundary{Curve=part,Left=candidate.Left,Style=candidate.Style,Boundary=candidate.Boundary});
             }
             return result;
         }
@@ -170,10 +167,11 @@ namespace RoadStyleIntoKorea
             int code=left?choice.Left:choice.Right;return code==0?(active?S.DefaultEdge:EdgeStyle.Original):(EdgeStyle)(code-1);
         }
         IEnumerable<int> JoinJunctionEdges(Entity node,Record record,List<Entity> roads,bool inspect){
-            var painted=new List<Bezier4x3>();var ribbons=new List<RoadRibbon>(EdgeRoadRibbons(node));var sidewalks=EdgeSidewalks(node);
+            var painted=new List<Bezier4x3>();var ribbonParts=new List<List<RoadRibbon>>{EdgeRoadRibbons(node)};
             var visible=new Dictionary<Entity,List<EdgeBoundary>>();
             var centers=new Dictionary<Entity,Geometry.Arc>();
-            foreach(var road in roads){centers[road]=new Geometry.Arc(CurveOf(road));var lanes=Lanes(road);var paths=new List<EdgeBoundary>();Edges(road,record,lanes,null,paths);visible[road]=VisibleJoinBoundaries(road,paths,lanes);ribbons.AddRange(EdgeRoadRibbons(road));yield return 0;}
+            foreach(var road in roads){centers[road]=new Geometry.Arc(CurveOf(road));var lanes=Lanes(road);var paths=new List<EdgeBoundary>();Edges(road,record,lanes,null,paths);visible[road]=VisibleJoinBoundaries(road,paths,lanes);ribbonParts.Add(EdgeRoadRibbons(road));yield return 0;}
+            var ribbons=JoinRibbons(node,ribbonParts,false);
             EdgeBoundary EndBoundary(Entity road,float3 point){var center=centers[road];float t=center.Nearest(point);bool left=math.dot(point-Geometry.Position(center.Curve,t),Geometry.Left(Geometry.Tangent(center.Curve,t)))>0;return NearestBoundary(visible[road],left,EntityManager.GetComponentData<Edge>(road).m_Start==node,point);}
             var nodeLanes=Lanes(node);var obstacles=new JunctionObstacleIndex();
             using(TestTrace.Measure("Analysis.JunctionObstacleBuild"))foreach(var other in nodeLanes)if(EntityManager.HasComponent<CarLane>(other)&&!EntityManager.HasComponent<MasterLane>(other))obstacles.Add(other.Index,CurveOf(other));
@@ -206,21 +204,21 @@ namespace RoadStyleIntoKorea
                 var boundaryTangent=Geometry.Tangent(boundary,.5f);
                 foreach(var joined in joins)
                 foreach(var safe in Geometry.ClearSlices(joined,p=>obstacles.Clear(lane.Index,p,boundaryTangent))){
-                    var arc=new Geometry.Arc(safe);if(!Geometry.SameCurve(joined,boundary))PaintJoin(node,record,math.distance(joined.a,boundary.d)<.001f?last:first,safe,ribbons,sidewalks,null,inspect);else if(first==last)PaintJoin(node,record,first,safe,ribbons,sidewalks,null,inspect);
-                    else {PaintJoin(node,record,first,arc.Slice(0,arc.Length/2),ribbons,sidewalks,null,inspect);PaintJoin(node,record,last,arc.Slice(arc.Length/2,arc.Length),ribbons,sidewalks,null,inspect);}
+                    var arc=new Geometry.Arc(safe);if(!Geometry.SameCurve(joined,boundary))PaintJoin(node,record,math.distance(joined.a,boundary.d)<.001f?last:first,safe,ribbons,null,inspect);else if(first==last)PaintJoin(node,record,first,safe,ribbons,null,inspect);
+                    else {PaintJoin(node,record,first,arc.Slice(0,arc.Length/2),ribbons,null,inspect);PaintJoin(node,record,last,arc.Slice(arc.Length/2,arc.Length),ribbons,null,inspect);}
                 }
             }
             TestTrace.Count("analysis.junctionQueries",obstacles.Queries);TestTrace.Count("analysis.junctionCandidates",obstacles.Candidates);TestTrace.Count("analysis.junctionNearest",obstacles.Nearest);
         }
-        void PaintJoin(Entity owner,Record record,EdgeStyle style,Bezier4x3 curve,List<RoadRibbon> ribbons=null,SidewalkFootprint sidewalks=null,EdgeTaperPolicy tapers=null,bool inspect=false,bool seam=false)
+        void PaintJoin(Entity owner,Record record,EdgeStyle style,Bezier4x3 curve,List<RoadRibbon> ribbons=null,EdgeTaperPolicy tapers=null,bool inspect=false,bool seam=false,SidewalkFootprint overrideWalk=null)
         {
             foreach(var untapered in tapers==null?new[]{curve}:Geometry.ClearSlices(curve,tapers.Clear))
-            foreach(var roadPart in RoadOnlyEdge(owner,style,untapered,ribbons,sidewalks,unionSurface:true))
+            foreach(var roadPart in RoadOnlyEdge(owner,style,untapered,ribbons,unionSurface:true,overrideWalk:overrideWalk))
             foreach(var clear in seam?ClearPaint(roadPart,NearbyCrossings(owner),S.PaintClearance):BoundaryPaint(owner,roadPart,S.PaintClearance))
             {
                 if(inspect){CaptureCurve("EDGE_JOIN_ACCEPTED",clear);continue;}
                 int before=record.Paint.Count;
-                PaintDrivewayEdgeCore(owner,record,style,clear,Driveways(owner));
+                foreach(var part in nodeSideRoadCuts.ContainsKey(owner)?Geometry.ClearSlices(clear,p=>!InsideNodeOpening(owner,p,1.5f)):new[]{clear})PaintDrivewayEdgeCore(owner,record,style,part,Driveways(owner));
                 for(int i=before;i<record.Paint.Count;i++)record.EdgeJoins.Add(record.Paint[i]);
             }
         }

@@ -35,13 +35,19 @@ export function useMenuPlacement(){
  },[layout,position,commit,isOpen,saved]);
  // Cohtml applies layout after React effects: measure on the next rendered frames.
  React.useEffect(()=>{
-  if(!isOpen)return;let second=0;
-  const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{
+  if(!isOpen)return;let first=0,second=0;
+  const measure=()=>{
    const r=shell.current?.getBoundingClientRect();if(!r)return;
    const x=Math.max(8,Math.min(r.left,window.innerWidth-r.width-8));
    const y=Math.max(8,Math.min(r.top,window.innerHeight-r.height-88));
    if(Math.abs(x-r.left)>.5||Math.abs(y-r.top)>.5){dirty.current=true;setPosition({x,y});setCommit(v=>v+1);}
-  });});return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);};
+  };
+  const schedule=()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);first=requestAnimationFrame(()=>{second=requestAnimationFrame(measure);});};
+  schedule();
+  const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(schedule):null;
+  if(shell.current)observer?.observe(shell.current);
+  window.addEventListener('resize',schedule);
+  return()=>{observer?.disconnect();window.removeEventListener('resize',schedule);cancelAnimationFrame(first);cancelAnimationFrame(second);};
  },[layout,isOpen]);
  const changeLayout=(value:number)=>{dirty.current=true;setLayout(value);};
  return {layout,position,shell,drag,setLayout:changeLayout};

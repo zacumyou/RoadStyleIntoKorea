@@ -1,6 +1,7 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {bindValue,useValue,trigger} from 'cs2/api';
-import {Button} from 'cs2/ui';
+import {Scrollable} from "cs2/ui";
+import {Button} from "./controls";
 import {useLocalization} from 'cs2/l10n';
 import {localize} from './localization';
 import {signPlacement} from './sign-placement';
@@ -36,10 +37,10 @@ export function StylePresets({anchor,placementKey,ko,library=false,onClose,onLoa
     {saving&&<div className={styles.presetSave}><input {...inputProps} maxLength={60} value={name} disabled={busy} placeholder={text('Name')} aria-label={text('Name')} onChange={e=>setName(e.target.value)}/><div className={styles.presetActions}>{action('SaveConfirm',()=>{send('save',name);setSaving(false);},!name.trim())}{action('Cancel',()=>setSaving(false))}</div></div>}
    </>}
   </>}
-  {library&&<div className={styles.presetLibrary}><input {...inputProps} value={query} placeholder={text('Search')} aria-label={text('Search')} onChange={e=>setQuery(e.target.value)}/>{(state.Saved??[]).filter(p=>p.Name.toLowerCase().includes(query.toLowerCase())).map(p=><div className={styles.presetEntry} key={p.Id}>
+  {library&&<Scrollable className={styles.presetScroll} vertical horizontal={false} trackVisibility="scrollable" smooth={false}><div className={styles.presetLibrary}><input {...inputProps} value={query} placeholder={text('Search')} aria-label={text('Search')} onChange={e=>setQuery(e.target.value)}/>{(state.Saved??[]).filter(p=>p.Name.toLowerCase().includes(query.toLowerCase())).map(p=><div className={styles.presetEntry} key={p.Id}>
    <div className={styles.presetName}>{safeName(p)}</div><div className={styles.presetMeta}>{info(p)}</div>
    {editing===p.Id?<><input {...inputProps} maxLength={60} value={name} aria-label={text('Name')} onChange={e=>setName(e.target.value)}/><div className={styles.presetActions}>{action('Rename',()=>{send('rename',p.Id+'|'+name);setEditing('');},!name.trim())}{action('Cancel',()=>setEditing(''))}</div></>:<div className={styles.presetActions}>{action('Use',()=>{send('load',p.Id);onLoad();})}{action('Rename',()=>{setEditing(p.Id);setName(safeName(p));})}{action(deleting===p.Id?'ConfirmDelete':'Delete',()=>{if(deleting===p.Id){send('delete',p.Id);setDeleting('');}else setDeleting(p.Id);})}{deleting===p.Id&&action('Cancel',()=>setDeleting(''))}</div>}
-  </div>)}{!(state.Saved??[]).filter(p=>p.Name.toLowerCase().includes(query.toLowerCase())).length&&<div className={styles.hint}>{text('Empty')}</div>}</div>}
+  </div>)}{!(state.Saved??[]).filter(p=>p.Name.toLowerCase().includes(query.toLowerCase())).length&&<div className={styles.hint}>{text('Empty')}</div>}</div></Scrollable>}
   {state.Message&&<div role="status" aria-live="polite" className={styles.presetStatus}>{text(state.Message)}{busy&&` · ${state.Done}/${state.Total}`}{!!state.Skipped&&` · ${text('Skipped')} ${state.Skipped}`}</div>}
  </div>;
 }

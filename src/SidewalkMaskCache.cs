@@ -13,8 +13,8 @@ namespace RoadStyleIntoKorea {
    var key=(vertices,indices,rims,offset,sign,length,width,left,right,endLeft,endRight,node,sync.Enabled,sync.Source,sync.Target);
    if(entries.TryGetValue(key,out var result)){hit=true;return result;}
    hit=false;result=new SidewalkFootprint();
-   PavingMeshGeometry.Build(vertices,indices,offset,sign,length,width,-width*.5f,width*.5f,left,right,endLeft,endRight,out var p,out var f,out _,node,sync);
-   result.Add(p,f);
+   PavingMeshGeometry.Build(vertices,indices,offset,sign,length,width,-width*.5f,width*.5f,left,right,endLeft,endRight,out _,out _,out _,node,sync,maskTriangle:result.AddTriangle);
+   result.FinishMesh();
    foreach(var rim in rims){
     var a=vertices[rim.x];var b=vertices[rim.y];
     if(node&&(a.z*sign.y+offset.z>.01f||b.z*sign.y+offset.z>.01f||a.z*sign.y+offset.z<-.5f*length-.01f||b.z*sign.y+offset.z<-.5f*length-.01f))continue;

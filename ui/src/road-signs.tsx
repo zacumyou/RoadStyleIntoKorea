@@ -1,3 +1,4 @@
+import {ToolPanelHeader} from "./tool-panel-header";
 import {useRecent} from './use-recent';
 import {textIndex,textGroup,textValue} from './road-sign-policy';
 ﻿import {useLocalization} from "cs2/l10n";
@@ -5,7 +6,8 @@ import {localize,LocalText} from "./localization";
 import React,{useState,useEffect,useRef} from 'react';
 import {signPlacement} from './sign-placement';
 import {bindValue,useValue,trigger} from 'cs2/api';
-import {Button} from 'cs2/ui';
+import {Scrollable} from "cs2/ui";
+import {Button} from "./controls";
 import autoIcon from './sign-auto.svg';
 import searchIcon from './sign-search.svg';
 import placeholderIcon from './sign-placeholder.svg';
@@ -39,13 +41,13 @@ export function RoadSigns({speed,symbols=false,ko,anchor,placementKey}:{speed:bo
  },[anchor,placementKey,speed,query]);
  const q=query.trim().toLowerCase();
  const results=Array.from({length:count},(_,i)=>i).filter(i=>speed||(symbols?[symbolKeys[i],t('RSIK.UI.'+symbolKeys[i])]:[...textSigns[i],t('RSIK.UI.Sign.'+i)]).some(t=>t.toLowerCase().includes(q)));
- const renderSign=(i:number)=><Button key={i} selected={index===i} className={`${styles.signChoice} ${index===i?styles.signSelected:''}`} onSelect={()=>choose(symbols?i:speed?size*count+i:textValue(i,size))}><span className={styles.signThumb} aria-hidden="true"><img src={symbols?(i===11?'coui://rsik/HintDiamond.svg':`coui://rsik/HintArrow${symbolIcons[i]}.svg`):speed&&i===0?autoIcon:(!speed&&icons[textValue(i,size)])||placeholderIcon} onError={e=>{if(e.currentTarget.getAttribute("src")!==placeholderIcon)e.currentTarget.src=placeholderIcon;}} alt=""/></span><span className={styles.signChoiceLabel}>{symbols?t('RSIK.UI.'+symbolKeys[i]):speed?signName(true,i,ko,t):t('RSIK.UI.Sign.'+i)}</span></Button>;
+ const renderSign=(i:number)=><Button key={i} selected={index===i} aria-pressed={index===i} className={`${styles.signChoice} ${index===i?styles.signSelected:''}`} onSelect={()=>choose(symbols?i:speed?size*count+i:textValue(i,size))}><span className={styles.signThumb} aria-hidden="true"><img src={symbols?(i===11?'coui://rsik/HintDiamond.svg':`coui://rsik/HintArrow${symbolIcons[i]}.svg`):speed&&i===0?autoIcon:(!speed&&icons[textValue(i,size)])||placeholderIcon} onError={e=>{if(e.currentTarget.getAttribute("src")!==placeholderIcon)e.currentTarget.src=placeholderIcon;}} alt=""/></span><span className={styles.signChoiceLabel}>{symbols?t('RSIK.UI.'+symbolKeys[i]):speed?signName(true,i,ko,t):t('RSIK.UI.Sign.'+i)}</span></Button>;
  const recentResults=recent.map(Number).filter(i=>results.includes(i)).slice(0,6);
  return <div ref={panel} className={styles.signPanel} style={floating?{...floating,position:'fixed',right:'auto',marginTop:0}:undefined} data-rsik-menu="true">
-  <div className={styles.signTitle}>{(symbols?t("RSIK.UI.SymbolMarkings"):speed?t("RSIK.UI.SpeedMarking"):t("RSIK.UI.TextMarkingManualOnly"))}</div>
-  {!symbols&&<div className={styles.signSizes}>{[t("RSIK.UI.AutoWidth"),'3 m','4 m'].map((label,i)=><Button key={i} selected={size===i} className={size===i?styles.signSelected:''} onSelect={()=>choose(speed?i*count+index:textValue(index,i))}>{i===0&&<img className={styles.signAutoIcon} src={autoIcon} alt=""/>}<span>{label}</span></Button>)}</div>}
+  <ToolPanelHeader label={t("RSIK.UI.Close")}><div className={styles.signTitle}>{(symbols?t("RSIK.UI.SymbolMarkings"):speed?t("RSIK.UI.SpeedMarking"):t("RSIK.UI.TextMarkingManualOnly"))}</div></ToolPanelHeader>
+  {!symbols&&<div className={styles.signSizes}>{[t("RSIK.UI.AutoWidth"),'3 m','4 m'].map((label,i)=><Button key={i} selected={size===i} aria-pressed={size===i} className={size===i?styles.signSelected:''} onSelect={()=>choose(speed?i*count+index:textValue(index,i))}>{i===0&&<img className={styles.signAutoIcon} src={autoIcon} alt=""/>}<span>{label}</span></Button>)}</div>}
   {!speed&&<div className={styles.signSearchWrap}><input className={styles.signSearch} value={query} placeholder={t(symbols?"RSIK.UI.SearchSymbolMarkings":"RSIK.UI.SearchTextMarkings")} aria-label={t(symbols?"RSIK.UI.SearchSymbolMarkings":"RSIK.UI.SearchTextMarkings")} onChange={e=>setQuery(e.target.value)} onFocus={()=>trigger('RoadStyleIntoKorea','signFocus',true)} onBlur={()=>trigger('RoadStyleIntoKorea','signFocus',false)} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape')e.currentTarget.blur();}}/><img className={styles.signSearchIcon} src={searchIcon} alt=""/></div>}
-  <div className={styles.signResults}>{!speed&&!symbols&&recentResults.length>0&&<><div className={styles.groupTitle}>{t('RSIK.UI.Recent')}</div>{recentResults.map(renderSign)}<div className={styles.groupTitle}>{t('RSIK.UI.AllTextSigns')}</div></>}{results.map(renderSign)}</div>
+  <Scrollable className={styles.signScroll} vertical horizontal={false} trackVisibility="scrollable" smooth={false}><div className={styles.signResults}>{!speed&&!symbols&&recentResults.length>0&&<><div className={styles.groupTitle}>{t('RSIK.UI.Recent')}</div>{recentResults.map(renderSign)}<div className={styles.groupTitle}>{t('RSIK.UI.AllTextSigns')}</div></>}{results.map(renderSign)}</div></Scrollable>
   {results.length===0&&<div className={styles.hint}>{t("RSIK.UI.NoResults")}</div>}
  </div>;
 }

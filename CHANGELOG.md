@@ -1,3 +1,21 @@
+# 0.1.469
+
+한국어
+
+- 모드 화면을 24개 언어로 사용할 수 있습니다. 게임은 그대로 두고 이 모드의 메뉴와 도구 설명만 다른 언어로 바꿀 수 있습니다.
+- ‘평행 넷레인’으로 도로 가장자리나 직접 그린 차선을 따라 시설물을 나란히 놓을 수 있습니다. 간격과 높이를 조절하고 최근 사용한 항목을 다시 선택할 수 있습니다.
+- 보도블록 도구에서 현재 플레이셋의 바닥 재질을 선택하고 무늬 방향을 정할 수 있습니다. 점자블록과 보도 자전거도로도 원하는 경로를 따라 직접 그릴 수 있습니다.
+- 설정에서 같은 방향의 차로 사이에 한국 시가지형 흰색 점선을 사용할 수 있습니다. 채우기 표시는 도로 위에서 선택해 색을 바꾸거나 지울 수 있습니다.
+- 도구 패널에서 최근 사용한 도구를 찾기 쉬워졌고, 아래쪽 선택 목록은 손잡이를 끌어 높이를 조절할 수 있습니다.
+
+English
+
+- Use the mod in 24 languages. You can change its menus and tooltips while keeping the rest of the game in your preferred language.
+- Use Parallel net lanes to place roadside features alongside a road edge or a line you drew. Adjust their spacing and height, or pick an item from your recent selections.
+- Choose sidewalk surfaces from your playset and set the pattern direction. You can also draw tactile paving and sidewalk cycle strips along your own paths.
+- An optional setting gives lanes going in the same direction Korean-style white dashed dividers. Click a fill marking on the road to change its color or remove it.
+- Recently used tools are easier to find. Drag the handle on a lower selection panel to give its list more room.
+
 # 0.1.376
 
 한국어

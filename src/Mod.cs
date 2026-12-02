@@ -1,3 +1,4 @@
+using System.Linq;
 using Colossal.IO.AssetDatabase;
 using Game;
 using Game.Modding;
@@ -10,15 +11,25 @@ namespace RoadStyleIntoKorea
     public sealed class Mod : IMod
     {
         internal static Settings Options;
-        internal static PavingResultCache PavingResults,PavingRenders,CurveResults,CrossClearResults,NativeAtlasProofs;
-        private Locale en, ko;
+        internal static PavingResultCache PavingResults,PavingRenders,CurveResults,WalkProofs,CrosswalkCuts,CrossClearResults,NativeAtlasProofs;
+        internal static bool LocalesRegistered { get; private set; }
+        private System.Collections.Generic.Dictionary<string,BundledLocale> bundledLocales;
+        // ModManager uses GetUninitializedObject: instance field initializers never run.
+        private System.Collections.Generic.Dictionary<string,BundledLocale> BundledLocales =>
+            bundledLocales ?? (bundledLocales = new System.Collections.Generic.Dictionary<string,BundledLocale>());
         public void OnLoad(UpdateSystem updates)
         {
             TestTrace.Configure(true,"mod-load",true);
-            TestTrace.Event("BUNDLE_BACKEND","version=0.1.376 backend=native-lane bundle=disabled reason=height-and-area-overlay category=edges,joins");
+            TestTrace.Event("BUNDLE_BACKEND","version=0.1.411 backend=native-lane bundle=disabled reason=height-and-area-overlay category=edges,joins");
             PavingResults=new PavingResultCache(System.IO.Path.Combine(UnityEngine.Application.persistentDataPath,"ModsData","RoadStyleIntoKorea","PavingResults","geometry-v1.bin"),message=>TestTrace.Event("PAVING_CACHE",message));
             PavingRenders=new PavingResultCache(System.IO.Path.Combine(UnityEngine.Application.persistentDataPath,"ModsData","RoadStyleIntoKorea","PavingResults","render-v1.bin"),message=>TestTrace.Event("PAVING_RENDER_CACHE",message),PavingRenderData.ValidateBytes);
-            CurveResults=new PavingResultCache(System.IO.Path.Combine(UnityEngine.Application.persistentDataPath,"ModsData","RoadStyleIntoKorea","PavingResults","curves-v1.bin"),message=>TestTrace.Event("CURVE_CACHE",message),CurveResultData.Validate);
+            var curveDirectory=System.IO.Path.Combine(UnityEngine.Application.persistentDataPath,"ModsData","RoadStyleIntoKorea","PavingResults");
+            CurveResults=new PavingResultCache(System.IO.Path.Combine(curveDirectory,"curves-v2.bin"),message=>TestTrace.Event("CURVE_CACHE",message),
+                CurveResultData.Validate,protectRestoreReads:true,smallCurveResults:true,legacyPath:System.IO.Path.Combine(curveDirectory,"curves-v1.bin"));
+            WalkProofs=new PavingResultCache(System.IO.Path.Combine(curveDirectory,"walk-input-v1.bin"),
+                message=>TestTrace.Event("WALK_INPUT_CACHE",message),WalkProofKey.Validate);
+            CrosswalkCuts=new PavingResultCache(System.IO.Path.Combine(curveDirectory,"crosswalk-surface-v1.bin"),
+                message=>TestTrace.Event("CROSSWALK_SURFACE_CACHE",message),CrosswalkCutCache.Validate);
             CrossClearResults=new PavingResultCache(System.IO.Path.Combine(UnityEngine.Application.persistentDataPath,"ModsData","RoadStyleIntoKorea","PavingResults","cross-clear-v1.bin"),message=>TestTrace.Event("CROSS_CLEAR_CACHE",message),CurveResultData.Validate);
             NativeAtlasProofs=new PavingResultCache(System.IO.Path.Combine(UnityEngine.Application.persistentDataPath,"ModsData","RoadStyleIntoKorea","PavingResults","native-atlas-proof-v2.bin"),message=>TestTrace.Event("ATLAS_CACHE",message),AtlasProof.Validate);
             TestTrace.Event("PAVING_BACKEND","native-variant=disabled reason=BatchMeshSystem-null-reference fallback=standalone-mesh original-composition=preserved");
@@ -26,7 +37,12 @@ namespace RoadStyleIntoKorea
             UnityEngine.Application.logMessageReceivedThreaded -= TestTrace.UnityLog;
             UnityEngine.Application.logMessageReceivedThreaded += TestTrace.UnityLog;
 #endif
+            TestTrace.Event("SIDE_ROAD_BACKEND","native-cut=disabled standalone-apron=enabled reason=repeated-native-crash-with-aliases-retained");
             GamePhaseTrace.Register(updates);
+            updates.UpdateBefore<ObjectSearchLifetimeGuard,Game.Simulation.GroundHeightSystem>(SystemUpdatePhase.Modification2);
+            updates.UpdateBefore<ObjectSearchCleanupGuard,Game.Common.CleanUpSystem>(SystemUpdatePhase.Cleanup);
+            updates.UpdateAfter<SideRoadRetirementSystem>(SystemUpdatePhase.CompleteRendering);
+            UIHitchTrace.Register(updates);
             Options = new Settings(this);
             AssetDatabase.global.LoadSettings("RoadStyleIntoKorea", Options, new Settings(this));
             if(Options.PlacementVersion<5){Options.StopGap=System.Math.Max(3,Options.StopGap);Options.PlacementVersion=5;}
@@ -36,9 +52,13 @@ namespace RoadStyleIntoKorea
                         if(Options.PlacementVersion<8){if(System.Math.Abs(Options.EdgeInset-.15f)<.001f)Options.EdgeInset=0;Options.PlacementVersion=8;}
             if(Options.PlacementVersion<9){Options.EdgeLaneGap=0;Options.PlacementVersion=9;}
             if(Options.PlacementVersion<10){Options.UTurnZones=false;Options.PlacementVersion=10;}
-            en = new Locale(Options, false); ko = new Locale(Options, true);
-            GameManager.instance.localizationManager.AddSource("en-US", en);
-            GameManager.instance.localizationManager.AddSource("ko-KR", ko);
+            var manager = GameManager.instance.localizationManager;
+            foreach (var language in manager.GetSupportedLocales().Union(BundledLocale.Languages, System.StringComparer.OrdinalIgnoreCase)) {
+                var source = new BundledLocale(Options, language);
+                BundledLocales.Add(language, source);
+                GameManager.instance.localizationManager.AddSource(language, source);
+            }
+            LocalesRegistered = true;
             Options.RegisterInOptionsUI();
             updates.UpdateBefore<LegacyStyleCacheCleanupSystem,PrimaryPrefabReferencesSystem>(SystemUpdatePhase.PrefabReferences);
             // Create/retire visuals before BOTH object and lane spatial indexes,
@@ -48,12 +68,15 @@ namespace RoadStyleIntoKorea
             updates.UpdateAt<PavingWarmupSystem>(SystemUpdatePhase.MainLoop);
             updates.UpdateAt<StyleLoadingWatchdog>(SystemUpdatePhase.MainLoop);
             updates.UpdateAt<EdtAssetMenuSystem>(SystemUpdatePhase.Modification5);
+            updates.UpdateBefore<ParallelElevationSystem,Game.Tools.GenerateNodesSystem>(SystemUpdatePhase.Modification1);
             updates.UpdateAt<NativeCrossingSystem>(SystemUpdatePhase.Modification1);
             updates.UpdateBefore<UTurnRoutingSystem,Game.Net.LaneReferencesSystem>(SystemUpdatePhase.Modification4B);
             updates.UpdateBefore<TrafficGeometrySystem,Game.Net.LaneOverlapSystem>(SystemUpdatePhase.Modification4B);
             updates.UpdateBefore<VisibilitySystem, Game.Rendering.RequiredBatchesSystem>(SystemUpdatePhase.ModificationEnd);
             updates.UpdateBefore<BeforeSaveSystem, BeginPrefabSerializationSystem>(SystemUpdatePhase.Serialize);
             updates.UpdateAfter<AfterSaveSystem, EndPrefabSerializationSystem>(SystemUpdatePhase.Serialize);
+            updates.UpdateBefore<FillOwnerDeletionSystem,Game.Objects.SubElementDeleteSystem>(SystemUpdatePhase.PostTool);
+            updates.UpdateBefore<FillOwnerDeletionSystem,Game.Net.LaneSystem>(SystemUpdatePhase.Modification4);
             updates.UpdateBefore<FillAreaReferenceGuard,Game.Objects.SubElementDeleteSystem>(SystemUpdatePhase.PostTool);
             updates.UpdateBefore<FillSurfaceSystem,Game.Areas.GeometrySystem>(SystemUpdatePhase.Modification2B);
             updates.UpdateAfter<FillSurfaceGeometrySystem,Game.Areas.GeometrySystem>(SystemUpdatePhase.Modification2B);
@@ -78,11 +101,15 @@ namespace RoadStyleIntoKorea
                 Runtime?.EndCityLoading();Runtime?.Clear();Runtime?.RestoreNativeVisibility();
                 world.GetExistingSystemManaged<PavingWarmupSystem>()?.ClearPrepared();
             }
-            Options?.UnregisterInOptionsUI(); Options = null;            if (en != null) GameManager.instance.localizationManager.RemoveSource("en-US", en);
-            if (ko != null) GameManager.instance.localizationManager.RemoveSource("ko-KR", ko);
-            try{System.Threading.Tasks.Task.WaitAll(new[]{PavingResults?.Flush()??System.Threading.Tasks.Task.CompletedTask,PavingRenders?.Flush()??System.Threading.Tasks.Task.CompletedTask,CurveResults?.Flush()??System.Threading.Tasks.Task.CompletedTask,CrossClearResults?.Flush()??System.Threading.Tasks.Task.CompletedTask,NativeAtlasProofs?.Flush()??System.Threading.Tasks.Task.CompletedTask},2000);}catch(System.Exception error){TestTrace.Event("PAVING_CACHE","shutdown flush: "+error.Message);}
+            LocalesRegistered = false;
+            Options?.UnregisterInOptionsUI(); Options = null;
+            if (bundledLocales != null) {
+                foreach (var locale in bundledLocales) GameManager.instance.localizationManager.RemoveSource(locale.Key, locale.Value);
+                bundledLocales.Clear();
+            }
+            try{System.Threading.Tasks.Task.WaitAll(new[]{PavingResults?.Flush()??System.Threading.Tasks.Task.CompletedTask,PavingRenders?.Flush()??System.Threading.Tasks.Task.CompletedTask,CurveResults?.Flush()??System.Threading.Tasks.Task.CompletedTask,WalkProofs?.Flush()??System.Threading.Tasks.Task.CompletedTask,CrosswalkCuts?.Flush()??System.Threading.Tasks.Task.CompletedTask,CrossClearResults?.Flush()??System.Threading.Tasks.Task.CompletedTask,NativeAtlasProofs?.Flush()??System.Threading.Tasks.Task.CompletedTask},2000);}catch(System.Exception error){TestTrace.Event("PAVING_CACHE","shutdown flush: "+error.Message);}
             TestTrace.Stop();
-            PavingResults=null;PavingRenders=null;CurveResults=null;CrossClearResults=null;NativeAtlasProofs=null;
+            PavingResults=null;PavingRenders=null;CurveResults=null;WalkProofs=null;CrosswalkCuts=null;CrossClearResults=null;NativeAtlasProofs=null;
         }
     }
     public partial class VisibilitySystem : GameSystemBase

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text;
 using System.Collections.Generic;
@@ -36,6 +36,7 @@ namespace RoadStyleIntoKorea
                 foreach(var road in roots){foreach(var owner in CaptureGraph.Collect(road,radius,64,CaptureNeighbors))if(seen.Count<1024&&seen.Add(owner))captureOwners.Enqueue(owner);if(seen.Count>=1024)break;}
                 File.WriteAllText(capturePath,$"RSIK {typeof(Mod).Assembly.GetName().Version} UTC={DateTime.UtcNow:O} scope={CaptureScope} selectedSegments={roots.Count} owners={seen.Count} cap=1024\nCapture is incremental. Selected segments are recorded first in camera-distance order.\n",new UTF8Encoding(false));
                 Status="도로 진단 기록 시작 / Capture started: "+capturePath;
+                PlayStyleSound(StyleSound.Select);
             }catch(Exception error){captureOwners.Clear();Status="진단 저장 실패 / Capture failed: "+error.Message;}
         }
         internal void CaptureNetwork(Entity edge,float3 hit)
@@ -64,6 +65,7 @@ namespace RoadStyleIntoKorea
                 File.WriteAllText(capturePath,$"RSIK {typeof(Mod).Assembly.GetName().Version} UTC={DateTime.UtcNow:O} scope={CaptureScope} root={edge} hit={hit} owners={owners.Count} cap=64 connectedRadius=3-road-hops\n"+
                     $"gap={S.EdgeLaneGap} brush={S.Brush} syncTraffic={S.SyncTraffic} stopGap={S.StopGap} enabled={S.Enabled}\nCapture is incremental; timestamps and pending/updated flags identify unstable topology.\n",new UTF8Encoding(false));
                 Status="도로 진단 기록 시작 / Capture started: "+capturePath;
+                PlayStyleSound(StyleSound.Select);
             }
             catch(Exception error){captureOwners.Clear();Status="진단 저장 실패 / Capture failed: "+error.Message;}
         }

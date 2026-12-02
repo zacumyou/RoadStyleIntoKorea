@@ -7,7 +7,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    bool contains=false;foreach(var c in EntityManager.GetBuffer<DrawnLineChoice>(owner,true))if(c.Group==group){contains=true;break;}if(!contains)continue;
    DirtyRelatedFills(owner);var choices=EntityManager.GetBuffer<DrawnLineChoice>(owner);bool changed=false;
    for(int i=choices.Length-1;i>=0;i--)if(choices[i].Group==group){choices.RemoveAt(i);changed=true;}
-   if(changed)manualDirty.Add(owner);
+   if(changed){RefreshFillOwner(owner);manualDirty.Add(owner);}
   }
  }
 }}

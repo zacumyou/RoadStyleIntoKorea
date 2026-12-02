@@ -11,6 +11,8 @@ namespace RoadStyleIntoKorea {
  internal static class TestTrace {
   sealed class Metric {internal long Count,Ticks,Max,Over2,Over8;}
   sealed class Session {
+   internal StreamWriter CrossingWriter;
+   internal bool CrossingWriterFailed;
    internal readonly BlockingCollection<string> Lines=new BlockingCollection<string>(20000);
    internal readonly Dictionary<string,Metric> Metrics=new Dictionary<string,Metric>();
    internal readonly Dictionary<string,long> Counters=new Dictionary<string,long>();
@@ -23,6 +25,19 @@ namespace RoadStyleIntoKorea {
   }
   static volatile Session current;static bool requested;
   internal static string LastPath;
+  // Main-thread mutation records must survive a native process crash before the async log flush.
+  internal static void CrossingLine(string message){
+   var session=current;if(session==null||session.CrossingWriterFailed)return;
+   try{
+    if(session.CrossingWriter==null){
+     var file=Path.ChangeExtension(LastPath,"crosswalk.log");
+     session.CrossingWriter=new StreamWriter(new FileStream(file,FileMode.Append,FileAccess.Write,FileShare.ReadWrite),new UTF8Encoding(false)){AutoFlush=true};
+    }
+    session.CrossingWriter.WriteLine(DateTime.UtcNow.ToString("O")+" "+message);
+   }catch(Exception error){
+    session.CrossingWriterFailed=true;Event("ERROR","Crosswalk diagnostic writer: "+error.Message);
+   }
+  }
   static string N(double n)=>n.ToString("0.###",CultureInfo.InvariantCulture);
   internal static bool Active=>current!=null&&!current.Failed;
   internal static void Configure(bool enabled,string reason,bool fresh=false){
@@ -86,7 +101,7 @@ namespace RoadStyleIntoKorea {
    double now=Stopwatch.GetTimestamp()/(double)Stopwatch.Frequency;if(now<s.Next)return;s.Next=now+2;
    Metrics(s);Event("STATE","queue="+queue+" records="+records+" loading="+loading+" lastFrameMs="+N(delta*1000)+" managedBytes="+GC.GetTotalMemory(false)+" gc="+GC.CollectionCount(0)+","+GC.CollectionCount(1)+","+GC.CollectionCount(2)+" logQueue="+s.Lines.Count+" dropped="+Interlocked.Read(ref s.Dropped)+" detailSuppressed="+Interlocked.Read(ref s.Suppressed));
   }
-  internal static void Stop(){var s=current;if(s==null)return;Metrics(s);Event("STOP","capture finished");current=null;s.Lines.CompleteAdding();s.Thread.Join(2000);}
+  internal static void Stop(){var s=current;if(s==null)return;Metrics(s);Event("STOP","capture finished");current=null;try{s.CrossingWriter?.Dispose();}catch(IOException){}s.Lines.CompleteAdding();s.Thread.Join(2000);}
   internal static void UnityLog(string message,string stack,UnityEngine.LogType type){if(!Active)return;if((message??"").IndexOf("RoadStyleIntoKorea",StringComparison.OrdinalIgnoreCase)<0&&(message??"").IndexOf("RSIK",StringComparison.OrdinalIgnoreCase)<0&&(stack??"").IndexOf("RoadStyleIntoKorea",StringComparison.Ordinal)<0)return;Event("UNITY_"+type,message+" "+stack);}
  }
 }

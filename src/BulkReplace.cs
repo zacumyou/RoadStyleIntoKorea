@@ -41,7 +41,7 @@ public partial class StyleSystem {
   string name=bulkCategory==ReplaceCategory.Center?CenterLinePolicy.Asset(bulkStyle):bulkCategory==ReplaceCategory.Edge?AssetCatalog.Edge((EdgeStyle)bulkStyle):bulkCategory==ReplaceCategory.Crosswalk?AssetCatalog.Crosswalk(bulkStyle):"";
   if(!string.IsNullOrEmpty(name)&&assets.Get(name)==Entity.Null){Status="에셋 누락 / Missing: "+name;return;}
   bulkRoads.Clear();using(var a=roads.ToEntityArray(Allocator.Temp))foreach(var edge in a)if(StyleRoad(edge))bulkRoads.Enqueue(edge);
-  Status="분야별 교체 대기 / Category replacement queued: "+bulkRoads.Count;if(bulkRoads.Count>0)PlayStyleSound(StyleSound.Build);
+  Status="분야별 교체 대기 / Category replacement queued: "+bulkRoads.Count;
  }
  void TickBulk(){using(TestTrace.Measure("BulkReplace.TickBulk")){
   if(!S.Enabled){bulkRoads.Clear();return;}if(bulkRoads.Count==0)return;

@@ -19,9 +19,15 @@ namespace RoadStyleIntoKorea {
    foreach(var item in EntityManager.GetBuffer<UIGroupElement>(group,true))members.Add(item.m_Prefab);
    foreach(var item in EntityManager.GetBuffer<UnlockRequirement>(group,true))requirements.Add(item.m_Prefab);
   }
-  EntityQuery query;float nextCheck,nextScan;string lastStatus;bool ready;
-  protected override void OnCreate(){base.OnCreate();query=GetEntityQuery(ComponentType.ReadOnly<PrefabData>());}
-  protected override void OnGamePreload(Purpose purpose,GameMode mode){ready=false;targets.Clear();nextCheck=nextScan=0;lastStatus=null;base.OnGamePreload(purpose,mode);}
+  EntityQuery query;float nextCheck,nextScan,nextFullScan;int scannedVersion;bool scanned;
+  readonly List<string> stale=new List<string>();
+  string lastStatus;bool ready;
+  protected override void OnCreate(){base.OnCreate();query=GetEntityQuery(new EntityQueryDesc{
+    All=new[]{ComponentType.ReadOnly<PrefabData>()},
+    Any=new[]{ComponentType.ReadOnly<NetLaneGeometryData>(),ComponentType.ReadOnly<ObjectData>()},
+    None=new[]{ComponentType.ReadOnly<Created>(),ComponentType.ReadOnly<Deleted>()}
+   });}
+  protected override void OnGamePreload(Purpose purpose,GameMode mode){ready=false;targets.Clear();nextCheck=nextScan=nextFullScan=0;scanned=false;lastStatus=null;base.OnGamePreload(purpose,mode);}
   protected override void OnGameLoadingComplete(Purpose purpose,GameMode mode){base.OnGameLoadingComplete(purpose,mode);ready=mode==GameMode.Game||mode==GameMode.Editor;}
   bool Category(PrefabSystem ps,string name,out UIGroupPrefab group,out Entity entity){
    group=null;entity=Entity.Null;
@@ -37,15 +43,20 @@ namespace RoadStyleIntoKorea {
    if(!lanesReady&&!decalsReady){Report("waiting for EDT categories; no asset groups changed");return;}
    if(targets.Count<priorities.Count&&now>=nextScan){
     nextScan=now+10;
-    using(var entities=query.ToEntityArray(Allocator.Temp))foreach(var entity in entities){
-     if(EntityManager.HasComponent<Created>(entity)||EntityManager.HasComponent<Deleted>(entity))continue;
-     if(ps.TryGetPrefab<PrefabBase>(entity,out var p)&&p!=null&&priorities.ContainsKey(p.name)&&
+    int version=EntityManager.GetComponentOrderVersion<PrefabData>();
+    // A quiet, partially installed pack needs no full discovery on each retry.
+    // Keep a periodic pass for managed prefab renames with no structural change.
+    if(!scanned||version!=scannedVersion||now>=nextFullScan){
+     scanned=true;scannedVersion=version;nextFullScan=now+60;
+     using(var entities=query.ToEntityArray(Allocator.Temp))foreach(var entity in entities){
+      if(ps.TryGetPrefab<PrefabBase>(entity,out var p)&&p!=null&&priorities.ContainsKey(p.name)&&
        (p is NetLaneGeometryPrefab||p is StaticObjectPrefab))targets[p.name]=entity;
+     }
     }
    }
    if(lanesReady)ReadMembers(laneEntity,laneMembers,laneRequirements);
    if(decalsReady)ReadMembers(decalEntity,decalMembers,decalRequirements);
-   int lanes=0,decals=0,changed=0;var stale=new List<string>();
+   int lanes=0,decals=0,changed=0;stale.Clear();
    foreach(var target in targets){
     var entity=target.Value;if(!EntityManager.Exists(entity)||!ps.TryGetPrefab<PrefabBase>(entity,out var prefab)||prefab==null||prefab.name!=target.Key){stale.Add(target.Key);continue;}
     bool lane=prefab is NetLaneGeometryPrefab;
@@ -57,6 +68,7 @@ namespace RoadStyleIntoKorea {
     if(lane)lanes++;else decals++;
    }
    foreach(var name in stale)targets.Remove(name);
+   if(stale.Count>0)scanned=false;
    Report($"netlanes={lanes}/70 decals={decals}/60 loaded={targets.Count}/130 groups={lanesReady}/{decalsReady}");
   }}
   bool Bind(PrefabBase prefab,Entity entity,UIGroupPrefab group,Entity groupEntity,int priority,bool decal,HashSet<Entity> members,HashSet<Entity> unlocks){

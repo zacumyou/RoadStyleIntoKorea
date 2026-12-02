@@ -177,10 +177,11 @@ namespace RoadStyleIntoKorea
             var bars=new HashSet<Entity>();
             if(records.TryGetValue(road,out var main))foreach(var e in main.Paint)bars.Add(e);
             if(approachStopRecords.TryGetValue(road,out var stops))foreach(var e in stops.Paint)bars.Add(e);
-            var center=new Geometry.Arc(CurveOf(road));
             foreach(var e in bars){
                 if(!Live(e)||!EntityManager.HasComponent<Curve>(e)||assets.Name(Prefab(e)).IndexOf("Stop Line",System.StringComparison.OrdinalIgnoreCase)<0)continue;
-                var bar=CurveOf(e);float t=center.Nearest(Geometry.Position(bar,.5f));var forward=Geometry.Tangent(center.Curve,t)*(t<.5f?-1:1);
+                // AlignStopLines emits every bar from the driver's right to left.
+                // A set-back stop on a short edge can lie past the edge midpoint.
+                var bar=CurveOf(e);var forward=-Geometry.Left(bar.d-bar.a);
                 var clipped=new List<Bezier4x3>();foreach(var piece in pieces)clipped.AddRange(StopCenterPolicy.BeforeBar(piece,bar,forward));pieces=clipped;
             }
             return pieces;

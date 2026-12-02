@@ -1,0 +1,8 @@
+.action {
+  display:flex; align-items:center; justify-content:center;
+  padding:5rem 9rem; border:0; border-radius:5rem;
+  background-color:#303943; color:#edf3f7;
+}
+.action:hover {background-color:#414f5d}
+.action:global(.focused),.action:focus-visible {outline:2rem solid #80beff}
+.action:disabled {opacity:.42}

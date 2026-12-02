@@ -51,7 +51,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!IsRoad(owner)&&!SafeNode(owner))yield break;
   var lanes=Lanes(owner);
   foreach(var lane in lanes)if(IsCrosswalk(lane)){
-   TrackCross(record,()=>ReplaceCrosswalks(owner,record,new List<Entity>{lane}));yield return 0;
+   ReplaceTrackedCrosswalk(owner,record,lane);yield return 0;
   }
   using(var steps=ProtectCrosswalkStopSteps(owner,record,lanes,syncTraffic).GetEnumerator()){
    bool more=true;while(more){TrackCross(record,()=>more=steps.MoveNext());if(more)yield return 0;}

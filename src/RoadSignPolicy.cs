@@ -10,6 +10,7 @@ namespace RoadStyleIntoKorea {
   internal static int TextValueCount=>Text.Length*3;
   internal static int NextText(int value)=>TextValue((TextIndex(value)+1)%Text.Length,TextGroup(value));
   internal static int Kmh(float prefabSpeed)=>float.IsNaN(prefabSpeed)||float.IsInfinity(prefabSpeed)||prefabSpeed<=0?0:(int)Math.Round(prefabSpeed/2f);
+  internal static int LaneKmh(float speed)=>float.IsNaN(speed)||float.IsInfinity(speed)||speed<=0||speed>400f/1.8f?0:(int)Math.Round(speed*1.8f);
   internal static int LaneSize(int group,float width)=>group==1?3:group==2?4:width>=3.5f?4:3;
   internal static string Asset(int kind,int symbol,float width,int kmh){
    if(symbol<0||kind==6&&symbol>=TextValueCount)return "";

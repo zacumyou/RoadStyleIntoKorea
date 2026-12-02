@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
@@ -7,7 +7,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  readonly List<(Entity Owner,float3 Point)> manualFillPoints=new List<(Entity,float3)>();
  internal void SetFillManual(bool value){if(FillInputLocked||FillEditing)return;manualFillPoints.Clear();FillManualMode=value;LineFillHint=value?"RSIK.Fill.ManualHelp":"RSIK.Fill.Help";}
  void ManualFillTool(Entity target,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer buffer,bool apply,bool remove){
-  if(remove){if(manualFillPoints.Count>0)manualFillPoints.RemoveAt(manualFillPoints.Count-1);return;}
+  if(remove){if(manualFillPoints.Count>0){manualFillPoints.RemoveAt(manualFillPoints.Count-1);PlayStyleSound(StyleSound.Cancel);}return;}
   LineFillHint="RSIK.Fill.ManualHelp";
   var color=new Color(.1f,.85f,1,.9f);
   for(int i=0;i<manualFillPoints.Count;i++){
@@ -21,7 +21,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!close){
    if(manualFillPoints.Count>=64){LineFillHint="RSIK.Fill.ManualInvalid";return;}
    if(manualFillPoints.Count>0&&math.distance(hit,manualFillPoints[manualFillPoints.Count-1].Point)<.25f)return;
-   manualFillPoints.Add((target,hit));return;
+   manualFillPoints.Add((target,hit));PlayStyleSound(StyleSound.Point);return;
   }
   var region=new FillRegion{Origin=manualFillPoints[0].Point};
   for(int i=0;i<manualFillPoints.Count;i++){
@@ -33,6 +33,6 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!PolygonFillGeometry.Valid(region.Boundary)){LineFillHint="RSIK.Fill.ManualInvalid";return;}
   region.ChevronTip=PolygonFillGeometry.HasChevronTip(region.Boundary);
   fillCommandPending=true;
-  localStyleCommands.Enqueue(()=>{fillCommandPending=false;if(!FillManualMode||FillEditing||manualFillPoints.Count==0||!FillRegionCurrent(region))return;manualFillPoints.Clear();fillEdit=region;LineFillHint="RSIK.Fill.Editing";QueueFillPreview();});
+  localStyleCommands.Enqueue(()=>{fillCommandPending=false;if(!FillManualMode||FillEditing||manualFillPoints.Count==0||!FillRegionCurrent(region))return;manualFillPoints.Clear();LineFillDecal=0;fillEdit=region;LineFillHint="RSIK.Fill.Editing";QueueFillPreview();});
  }
 }}

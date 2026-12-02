@@ -25,11 +25,12 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(nets==null||objects==null)return;
   Colossal.Collections.NativeQuadTree<Entity,QuadTreeBoundsXZ> laneTree=default,objectTree=default;
   bool laneRead=false,objectRead=false,laneWrite=false,objectWrite=false,synchronized=false;
+  int queued=paintRegistration.Count,inspected=0,repairs=0,spatialEdits=0;
   for(int i=0;i<32&&paintRegistration.Count>0;i++){
    var e=paintRegistration.Dequeue();paintRegistrationPending.Remove(e);
-   if(!Live(e)||!EntityManager.HasComponent<GeneratedPaint>(e)||EntityManager.HasComponent<Game.Tools.Temp>(e))continue;
+   if(!Live(e)||!EntityManager.HasComponent<GeneratedPaint>(e))continue;
    if(removedPaint.Contains(e)||suppressedWarnings.Contains(e)||hiddenOwners.Contains(e))continue;
-   if(EntityManager.HasComponent<Owner>(e)&&EntityManager.HasComponent<Game.Tools.Hidden>(EntityManager.GetComponentData<Owner>(e).m_Owner)&&!previewVisibleOwners.Contains(EntityManager.GetComponentData<Owner>(e).m_Owner))continue;
+   if(EntityManager.HasComponent<Owner>(e)){var owner=EntityManager.GetComponentData<Owner>(e).m_Owner;if(EntityManager.HasComponent<Game.Tools.Hidden>(owner)&&!previewVisibleOwners.Contains(owner))continue;}
    var prefab=Prefab(e);bool lane=EntityManager.HasComponent<Lane>(e);
    Bounds3 bounds;int lod;BoundsMask mask=BoundsMask.Debug|BoundsMask.NotOverridden;
    if(lane&&EntityManager.HasComponent<NetLaneGeometryData>(prefab)){
@@ -48,28 +49,36 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(lane&&!laneRead){laneTree=nets.GetLaneSearchTree(true,out var jobs);using(TestTrace.Measure("Registration.WaitLaneTree"))jobs.Complete();laneRead=true;TestTrace.Count("registration.laneRead");}
    if(!lane&&!objectRead){objectTree=objects.GetStaticSearchTree(true,out var jobs);using(TestTrace.Measure("Registration.WaitObjectTree"))jobs.Complete();objectRead=true;TestTrace.Count("registration.objectRead");}
    var tree=lane?laneTree:objectTree;
-   bool found=tree.TryGet(e,out var previous);
+   inspected++;bool found=tree.TryGet(e,out var previous);
    bool overridden=EntityManager.HasComponent<Overridden>(e),hidden=EntityManager.HasComponent<Game.Tools.Hidden>(e);
-   bool missingRender=!EntityManager.HasComponent<CullingInfo>(e)||!EntityManager.HasBuffer<MeshBatch>(e);
+   bool hasCulling=EntityManager.HasComponent<CullingInfo>(e),hasBatch=EntityManager.HasBuffer<MeshBatch>(e);
    var bits=BoundsMask.AllLayers|BoundsMask.NotOverridden;
    bool mismatch=!found||(previous.m_Mask&bits)!=(mask&bits)||!previous.m_Bounds.Equals(bounds)||previous.m_MinLod!=lod;
-   var culling=EntityManager.HasComponent<CullingInfo>(e)?EntityManager.GetComponentData<CullingInfo>(e):default;
-   bool staleCulling=!EntityManager.HasComponent<Updated>(e)&&(culling.m_Mask&BoundsMask.AllLayers)!=(mask&BoundsMask.AllLayers);
-   if(!mismatch&&!overridden&&!hidden&&!missingRender&&!staleCulling)continue;
-   if(!synchronized){using(TestTrace.Measure("Sync.PaintRegistration"))EntityManager.CompleteAllTrackedJobs();synchronized=true;}
-   if(lane&&!laneWrite){laneTree=nets.GetLaneSearchTree(false,out var jobs);jobs.Complete();laneWrite=true;}
-   if(!lane&&!objectWrite){objectTree=objects.GetStaticSearchTree(false,out var jobs);jobs.Complete();objectWrite=true;}
-   tree=lane?laneTree:objectTree;
+   bool updated=EntityManager.HasComponent<Updated>(e);
+   var check=new PaintRegistrationCheck(found,mismatch,overridden||hidden,hasCulling,hasBatch,updated);
+   bool staleCulling=check.CheckCulling&&(EntityManager.GetComponentData<CullingInfo>(e).m_Mask&BoundsMask.AllLayers)!=(mask&BoundsMask.AllLayers);
+   if(!check.RepairRequired&&!staleCulling)continue;
+   repairs++;if(!synchronized){using(TestTrace.Measure("Sync.PaintRegistration"))EntityManager.CompleteAllTrackedJobs();synchronized=true;}
+   if(check.Tree!=PaintTreeEdit.None){
+    if(lane&&!laneWrite){laneTree=nets.GetLaneSearchTree(false,out var jobs);using(TestTrace.Measure("Registration.WaitLaneWriter"))jobs.Complete();laneWrite=true;}
+    if(!lane&&!objectWrite){objectTree=objects.GetStaticSearchTree(false,out var jobs);using(TestTrace.Measure("Registration.WaitObjectWriter"))jobs.Complete();objectWrite=true;}
+    tree=lane?laneTree:objectTree;
+   }
    // Mod-owned paint is an explicit overlay, not a removable roadside prop.
    // Intentional removals and deleted roads were excluded above.
    if(overridden)EntityManager.RemoveComponent<Overridden>(e);
    if(hidden)EntityManager.RemoveComponent<Game.Tools.Hidden>(e);
-   if(!EntityManager.HasComponent<CullingInfo>(e))EntityManager.AddComponent<CullingInfo>(e);
-   if(!EntityManager.HasBuffer<MeshBatch>(e))EntityManager.AddBuffer<MeshBatch>(e);
-   if(mismatch){var entry=new QuadTreeBoundsXZ(bounds,mask,lod);if(found)tree.Update(e,entry);else tree.Add(e,entry);}
-   if(!EntityManager.HasComponent<Updated>(e))EntityManager.AddComponent<Updated>(e);
+   if(!hasCulling)EntityManager.AddComponent<CullingInfo>(e);
+   if(!hasBatch)EntityManager.AddBuffer<MeshBatch>(e);
+   if(check.Tree!=PaintTreeEdit.None){
+    spatialEdits++;
+    var entry=new QuadTreeBoundsXZ(bounds,mask,lod);
+    if(check.Tree==PaintTreeEdit.Add)tree.Add(e,entry);else tree.Update(e,entry);
+   }
+   if(!updated)EntityManager.AddComponent<Updated>(e);
    DirtyBatch(e);
   }
+  CountRegistration(queued,inspected,repairs,spatialEdits);
   // Synchronous writes are finished; publish that state to native readers.
   if(laneWrite)nets.AddLaneSearchTreeWriter(default);if(objectWrite)objects.AddStaticSearchTreeWriter(default);
  }}

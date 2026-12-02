@@ -4,7 +4,7 @@ namespace RoadStyleIntoKorea {
  // Exterior empty/shoulder strips follow the actual connected driving lane,
  // not the composition sync knot for a different shoulder width.
  internal sealed class PavingNodeWarp {
-  internal float Inner,Outer,MaxShift; internal float[] Targets;
+  internal float Inner,Outer,MaxShift,PreventedExpansion; internal float[] Targets;
   static float Cross(float2 a,float2 b)=>a.x*b.y-a.y*b.x;
   internal static PavingNodeWarp Create(Bezier4x3 left,Bezier4x3 right,NodeSurfaceSync sync,float inner,float outer,Bezier4x3 boundary){
    var result=new PavingNodeWarp{Inner=inner,Outer=outer,Targets=new float[33]};
@@ -23,6 +23,11 @@ namespace RoadStyleIntoKorea {
      float score=math.abs(x-old);if(score<best){target=x;best=score;}
     }
     if(!math.isfinite(target))return null;
+    // Intersect the connected-lane boundary with the native shoulder footprint.
+    // A turn lane must never stretch paving into the carriageway.
+    float constrained=outer>inner?math.max(old,target):math.min(old,target);
+    result.PreventedExpansion=math.max(result.PreventedExpansion,math.abs(constrained-target)*math.length(axis));
+    target=constrained;
     float outside=sync.Map(outer,t,left,right);
     if((outside-target)*(outer-inner)<=0||math.abs(outside-target)*math.length(axis)<.1f)return null;
     float shift=math.abs(target-old)*math.length(axis);
@@ -33,9 +38,23 @@ namespace RoadStyleIntoKorea {
   }
   internal float Map(float x,float t,Bezier4x3 left,Bezier4x3 right,NodeSurfaceSync sync){
    float a=sync.Map(Inner,t,left,right),b=sync.Map(Outer,t,left,right);
+   return Prepare(t,a,b).Map(x);
+  }
+  internal Row Prepare(float t,float a,float b){
    float s=math.saturate(t)*32;int i=math.min(31,(int)s);
    float target=math.lerp(Targets[i],Targets[i+1],s-i);
-   return math.lerp(target,b,math.saturate((x-a)/(b-a)));
+   // Sync is nonlinear between samples: enforce the same bound at every vertex.
+   target=Outer>Inner?math.max(a,target):math.min(a,target);
+   return new Row(a,b,target);
+  }
+  internal readonly struct Row {
+   readonly float a,b,target;
+   internal Row(float a,float b,float target){this.a=a;this.b=b;this.target=target;}
+   internal float Map(float x){
+    if(math.abs(b-a)<.000001f)return x;
+    float mapped=math.lerp(target,b,math.saturate((x-a)/(b-a)));
+    return math.clamp(mapped,math.min(x,b),math.max(x,b));
+   }
   }
  }
 }

@@ -24,7 +24,7 @@ namespace RoadStyleIntoKorea
         internal static int Kind(string name)
         {
             if(string.IsNullOrEmpty(name))return 0;
-            if(name.IndexOf("Median",StringComparison.OrdinalIgnoreCase)>=0)return 0;
+            if(name.IndexOf("Median",StringComparison.OrdinalIgnoreCase)>=0)return 3;
             if(name.IndexOf("Sidewalk",StringComparison.OrdinalIgnoreCase)>=0&&name.IndexOf("ToSidewalk",StringComparison.OrdinalIgnoreCase)<0)return 1;
             if(Mixed(name))return 0;
             if(name.StartsWith("RB Empty Piece",StringComparison.OrdinalIgnoreCase)||name.StartsWith("RB Tiled Empty Piece",StringComparison.OrdinalIgnoreCase)||name.StartsWith("Highway Shoulder ",StringComparison.OrdinalIgnoreCase)||name.StartsWith("Road Shoulder Piece",StringComparison.OrdinalIgnoreCase)||name.StartsWith("Alley Shoulder ",StringComparison.OrdinalIgnoreCase)||name.StartsWith("Alley Shoulder Piece",StringComparison.OrdinalIgnoreCase))return 2;

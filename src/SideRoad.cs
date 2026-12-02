@@ -15,7 +15,7 @@ namespace RoadStyleIntoKorea
 {
     public partial class StyleSystem
     {
-        internal int SideRoadWidth=6; internal void AdjustSideRoadWidth(int delta,bool cycle=false){SideRoadWidth=cycle?(SideRoadWidth>=12?3:SideRoadWidth+1):math.clamp(SideRoadWidth+delta,3,12);InvalidateToolPreview();}
+        internal int SideRoadWidth=6; internal void AdjustSideRoadWidth(int delta,bool cycle=false){int previous=SideRoadWidth;SideRoadWidth=cycle?(SideRoadWidth>=12?3:SideRoadWidth+1):math.clamp(SideRoadWidth+delta,3,12);if(!cycle&&previous!=SideRoadWidth)PlayStyleSound(StyleSound.Select);InvalidateToolPreview();}
         readonly Dictionary<Entity,Material> sideRoadMaterials=new Dictionary<Entity,Material>();
         readonly Dictionary<Material,SideRoadUV> sideRoadUVs=new Dictionary<Material,SideRoadUV>();
         readonly Dictionary<Entity,List<SideRoadOpening>> sideRoadWork=new Dictionary<Entity,List<SideRoadOpening>>();
@@ -76,12 +76,12 @@ namespace RoadStyleIntoKorea
             });targetedActive=true;
             return true;
         }
-        List<float2> SideRoadIntervals(Entity road,Bezier4x3 curve,int side)
+        List<float2> SideRoadIntervals(Entity road,Bezier4x3 curve,int side,Geometry.Arc paintArc=null,List<SideRoadOpening> prepared=null)
         {
             var result=new List<float2>();
             if(!EntityManager.HasBuffer<SideRoadChoice>(road))return result;
-            var openings=SideRoadOpenings(road,false);if(openings.Count==0)return result;
-            var paintArc=new Geometry.Arc(curve);
+            var openings=prepared??SideRoadOpenings(road,false);if(openings.Count==0)return result;
+            if(paintArc==null)paintArc=new Geometry.Arc(curve);
             foreach(var opening in openings){
                 if(opening.Side!=side)continue;
                 var roadArc=opening.Road;float t=roadArc.T(opening.Distance);
@@ -265,7 +265,7 @@ namespace RoadStyleIntoKorea
                 using(TestTrace.Measure("SideRoad.ApronWallBuild")){opening.Skirt(vertices,uv,out wallVertices,out wallIndices,out wallUV);}
                 for(int i=0;i<uv.Count;i++)uv[i]=mapping.Map(uv[i]);
                 for(int i=0;i<wallUV.Count;i++)wallUV[i]=mapping.Map(wallUV[i]);
-                float lift=.018f;
+                float lift=opening.FlushApron?.002f:.018f;
                 if(TestTrace.Active){
                     float minY=float.MaxValue,maxY=float.MinValue;foreach(var vertex in vertices){minY=math.min(minY,vertex.y);maxY=math.max(maxY,vertex.y);}
                     TestTrace.Event("SIDE_ROAD_APRON",$"road={road} cut={opening.CutSurface} vertices={vertices.Count} triangles={indices.Count/3} minY={minY} maxY={maxY} lift={lift} material={material.name} shader={material.shader.name} queue={material.renderQueue} decals={(material.HasProperty("_SupportDecals")?material.GetFloat("_SupportDecals"):-1)}");

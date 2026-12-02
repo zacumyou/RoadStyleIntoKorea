@@ -23,7 +23,7 @@ namespace RoadStyleIntoKorea {
    }catch(Exception error){ReleaseCityLoading("setup-error");TestTrace.Event("LOAD_PIPELINE","fallback="+error.Message);}
   }
   protected override void OnGameLoaded(Context context){
-   base.OnGameLoaded(context);cityLoad.Loaded(UnityEngine.Time.realtimeSinceStartup);
+   base.OnGameLoaded(context);ResetFillGroupIndex();cityLoad.Loaded(UnityEngine.Time.realtimeSinceStartup);
    if(cityLoad.Held)TestTrace.Event("LOAD_PIPELINE","deserialized awaiting=native-road-registration");
   }
   void TryBeginCityRestore(){

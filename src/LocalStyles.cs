@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Game.Net;
 using Unity.Entities;
@@ -33,7 +33,7 @@ namespace RoadStyleIntoKorea {
     }
     localStyleCommands.Enqueue(()=>{
      if(!StyleRoad(owner))return;PrepareToolTarget(owner);var ends=EntityManager.GetComponentData<Edge>(owner);
-     if(remove){EntityManager.RemoveComponent<CurbChoice>(owner);EntityManager.RemoveComponent<GutterChoice>(owner);EntityManager.RemoveComponent<RemovedPaintChoice>(owner);EnqueueCurb(owner);EntityManager.RemoveComponent<ManualDecalChoice>(owner);DirtyRelatedFills(owner);EntityManager.RemoveComponent<DrawnLineChoice>(owner);manualDirty.Add(owner);EntityManager.RemoveComponent<CenterChoice>(owner);EntityManager.RemoveComponent<CenterPathChoice>(owner);EntityManager.RemoveComponent<EdgeChoice>(owner);EntityManager.RemoveComponent<UTurnChoice>(owner);}
+     if(remove){EntityManager.RemoveComponent<CurbChoice>(owner);EntityManager.RemoveComponent<GutterChoice>(owner);EntityManager.RemoveComponent<RemovedPaintChoice>(owner);EnqueueCurb(owner);EntityManager.RemoveComponent<ManualDecalChoice>(owner);RemoveDrawnChoices(owner);manualDirty.Add(owner);EntityManager.RemoveComponent<CenterChoice>(owner);EntityManager.RemoveComponent<CenterPathChoice>(owner);EntityManager.RemoveComponent<EdgeChoice>(owner);EntityManager.RemoveComponent<UTurnChoice>(owner);}
      else {
       int center=defaults?(int)S.DefaultCenter:(int)(CenterDivided(owner)?EdgeStyle.YellowSolid:EdgeStyle.YellowDouble);
       int edge=defaults?(int)(S.EdgeLines?S.DefaultEdge:EdgeStyle.Original):(int)S.Brush;if(!defaults&&edge<2)edge=(int)EdgeStyle.YellowSolid;
@@ -68,7 +68,7 @@ namespace RoadStyleIntoKorea {
     }
     localStyleCommands.Enqueue(()=>{if(!StyleRoad(owner))return;ChooseApproach(owner,remove,defaults||suppressRoadSigns);if(remove)EntityManager.RemoveComponent<ApproachChoice>(owner);});
    }
-   foreach(var node in nodesHere){if(segment&&!remove)continue;var owner=node;localStyleCommands.Enqueue(()=>{if(remove){EntityManager.RemoveComponent<RemovedPaintChoice>(owner);EntityManager.RemoveComponent<ManualDecalChoice>(owner);DirtyRelatedFills(owner);EntityManager.RemoveComponent<DrawnLineChoice>(owner);manualDirty.Add(owner);}if(SafeNode(owner)&&(remove||IsGuideJunction(owner)))guideCommands.Enqueue(new GuideCommand{Node=owner,Kind=remove?3:1});});}
+   foreach(var node in nodesHere){if(segment&&!remove)continue;var owner=node;localStyleCommands.Enqueue(()=>{if(remove){EntityManager.RemoveComponent<RemovedPaintChoice>(owner);EntityManager.RemoveComponent<ManualDecalChoice>(owner);RemoveDrawnChoices(owner);manualDirty.Add(owner);}if(SafeNode(owner)&&(remove||IsGuideJunction(owner)))guideCommands.Enqueue(new GuideCommand{Node=owner,Kind=remove?3:1});});}
    if(!remove&&!defaults&&S.TLIKCompatibility)foreach(var node in nodesHere){var owner=node;localStyleCommands.Enqueue(()=>{if(S.TLIKCompatibility&&!StyleBlocked(owner))TrafficLightCompatibility.Apply(World,owner);});}
    targetedActive=true;Status=remove?"선택 범위 모두 복원 대기 / Restore local styles queued":"선택 범위 모두 추가 대기 / Apply local styles queued";
    return true;
@@ -79,10 +79,10 @@ namespace RoadStyleIntoKorea {
    // Remove selections together before scheduling any dependent reconstruction.
    EntityManager.RemoveComponent<CurbChoice>(owner);EntityManager.RemoveComponent<GutterChoice>(owner);
    EntityManager.RemoveComponent<RemovedPaintChoice>(owner);EntityManager.RemoveComponent<ManualDecalChoice>(owner);
-   DirtyRelatedFills(owner);EntityManager.RemoveComponent<DrawnLineChoice>(owner);EntityManager.RemoveComponent<CenterChoice>(owner);EntityManager.RemoveComponent<CenterPathChoice>(owner);
+   RemoveDrawnChoices(owner);EntityManager.RemoveComponent<CenterChoice>(owner);EntityManager.RemoveComponent<CenterPathChoice>(owner);
    EntityManager.RemoveComponent<EdgeChoice>(owner);EntityManager.RemoveComponent<UTurnChoice>(owner);
    int sideRoads=EntityManager.HasBuffer<SideRoadChoice>(owner)?EntityManager.GetBuffer<SideRoadChoice>(owner,true).Length:0;
-   EntityManager.RemoveComponent<SideRoadChoice>(owner);sideRoadWork.Remove(owner);
+   EntityManager.RemoveComponent<SideRoadChoice>(owner);EntityManager.RemoveComponent<NodeSideRoadChoice>(owner);nodeSideRoadRevision++;ReleaseNodeSideRoadCuts(owner);sideRoadWork.Remove(owner);
    EntityManager.RemoveComponent<PavingChoice>(owner);
    foreach(bool start in new[]{true,false}){
     if(!segment&&(start?ends.m_Start:ends.m_End)!=target)continue;

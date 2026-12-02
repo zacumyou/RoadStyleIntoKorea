@@ -9,7 +9,7 @@ using Unity.Mathematics;
 using UnityEngine;
 namespace RoadStyleIntoKorea {
  public partial class StyleSystem {
-  sealed class GuideCandidate {internal Bezier4x3 Source,Paint;internal CarLaneFlags Flags;internal int SourceLanes;internal Geometry.Arc Arc;}
+  sealed class GuideCandidate {internal Bezier4x3 Source,Paint;internal CarLaneFlags Flags;internal int SourceLanes;internal bool Automatic;internal Geometry.Arc Arc;}
   struct GuideCommand {internal Entity Node;internal GuideChoice Choice;internal int Kind;internal bool Crosswalks;}
   readonly WorkQueue<GuideCommand> guideCommands=new WorkQueue<GuideCommand>();
   readonly HashSet<Entity> guideDirty=new HashSet<Entity>();
@@ -40,10 +40,11 @@ namespace RoadStyleIntoKorea {
     if(!EntityManager.HasComponent<CarLane>(lane)||EntityManager.HasComponent<MasterLane>(lane))continue;
     var flags=EntityManager.GetComponentData<CarLane>(lane).m_Flags;if(!RoadSupportPolicy.Drive(flags))continue;
     var c=CurveOf(lane);if(math.distance(c.a,c.d)<1||math.abs(c.a.y-c.d.y)>12)continue;
+    if(result.Exists(x=>GuidePolicy.Pair(x.Source.a,x.Source.d,c.a,c.d)))continue;
     float offset=math.min(math.max(.5f,S.GuideLeftOffset),math.max(.5f,Width(lane)*.5f));
     var candidate=new GuideCandidate{Source=c,Paint=Geometry.Offset(c,offset),Flags=flags,SourceLanes=GuideSourceLaneCount(node,lane)};
     candidate.Arc=new Geometry.Arc(candidate.Paint);
-    if(!result.Exists(x=>GuidePolicy.Pair(x.Source.a,x.Source.d,c.a,c.d)))result.Add(candidate);
+    result.Add(candidate);
    }
    return result;
   }
@@ -116,23 +117,31 @@ namespace RoadStyleIntoKorea {
    foreach(var endpoint in endpoints)ChooseCrosswalk(endpoint.Key,default,false,forcedStart:endpoint.Value);
   }
   bool HasGuide(Entity node,float3 start,float3 end){if(!EntityManager.HasBuffer<GuideChoice>(node))return false;foreach(var c in EntityManager.GetBuffer<GuideChoice>(node,true))if(GuidePolicy.Pair(c.Start,c.End,start,end))return true;return false;}
-  void ReleaseGuides(Entity node){if(!guideRecords.TryGetValue(node,out var record))return;foreach(var e in record.Paint)if(Live(e)&&!EntityManager.HasComponent<Deleted>(e))RetirePaint(e);foreach(var e in record.Hidden)RestoreHidden(e,record);guideRecords.Remove(node);}
+  void ReleaseGuides(Entity node){if(!guideRecords.TryGetValue(node,out var record))return;foreach(var e in record.Paint)RetirePaint(e);foreach(var e in record.Hidden)RestoreHidden(e,record);guideRecords.Remove(node);}
   void ClearGuides(){guideCommands.Clear();guideDirty.Clear();foreach(var node in new List<Entity>(guideRecords.Keys))ReleaseGuides(node);EndGuideEdit();}
-  void RestoreGuideSelections(){using(var query=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<GuideChoice>(),ComponentType.ReadOnly<Node>()))using(var nodes=query.ToEntityArray(Allocator.Temp))foreach(var node in nodes)if(EntityManager.GetBuffer<GuideChoice>(node,true).Length>0){guideDirty.Add(node);targetedActive=true;}}
   void TickGuides(){using(TestTrace.Measure("GuideEditor.TickGuides")){{
    if(guideCommands.Count==0&&guideDirty.Count==0)return;EntityManager.CompleteAllTrackedJobs();
    if(guideCommands.Count>0){var command=guideCommands.Dequeue();var node=command.Node;userCommandScope=true;try{MarkUserWork(node);}finally{userCommandScope=false;}
     if(SafeNode(node)&&CachedAssetsReady()){
-     var origin=EntityManager.GetComponentData<Node>(node).m_Position;var candidates=GuideCandidates(node);
+     var origin=EntityManager.GetComponentData<Node>(node).m_Position;var candidates=command.Kind<2?GuideCandidates(node):null;
      if(!EntityManager.HasBuffer<GuideChoice>(node))EntityManager.AddBuffer<GuideChoice>(node);
      var choices=EntityManager.GetBuffer<GuideChoice>(node);
      if(command.Kind==3)choices.Clear();
      else if(command.Kind==2){for(int i=choices.Length-1;i>=0;i--)if(GuidePolicy.Pair(choices[i].Start,choices[i].End,command.Choice.Start,command.Choice.End))choices.RemoveAt(i);}
-     else foreach(var candidate in candidates){
-      var c=candidate.Source;bool add=command.Kind==0?GuidePolicy.Pair(c.a-origin,c.d-origin,command.Choice.Start,command.Choice.End):AutomaticGuideAllowed(candidate);
-      if(add&&command.Kind==1)foreach(var other in candidates)if(other!=candidate&&AutomaticGuideAllowed(other)&&MarkingPolicy.GuidePrecedes(c,other.Source,candidates.IndexOf(other)<candidates.IndexOf(candidate))){add=false;break;}
-      bool duplicate=false;foreach(var choice in choices)duplicate|=GuidePolicy.Pair(choice.Start,choice.End,c.a-origin,c.d-origin);
-      if(add&&!duplicate)choices.Add(new GuideChoice{Start=c.a-origin,End=c.d-origin});
+     else {
+      bool automatic=command.Kind==1;
+      if(automatic)foreach(var candidate in candidates)candidate.Automatic=AutomaticGuideAllowed(candidate);
+      for(int i=0;i<candidates.Count;i++){
+       var c=candidates[i].Source;
+       bool eligible=automatic?candidates[i].Automatic:GuidePolicy.Pair(c.a-origin,c.d-origin,command.Choice.Start,command.Choice.End);
+       if(!eligible)continue;
+       bool skip=false;
+       if(automatic)for(int j=0;j<candidates.Count;j++)
+        if(j!=i&&candidates[j].Automatic&&MarkingPolicy.GuidePrecedes(c,candidates[j].Source,j<i)){skip=true;break;}
+       if(skip)continue;
+       foreach(var choice in choices)if(GuidePolicy.Pair(choice.Start,choice.End,c.a-origin,c.d-origin)){skip=true;break;}
+       if(!skip)choices.Add(new GuideChoice{Start=c.a-origin,End=c.d-origin});
+      }
      }
      if(command.Kind==1){bool cleanup=false;foreach(var choice in choices)cleanup|=choice.CleanupOnly;if(!cleanup)choices.Add(new GuideChoice{CleanupOnly=true});TestTrace.Event("AUTO_GUIDE",$"node={node} candidates={candidates.Count} selections={choices.Length} cleanup=true");}
      if(command.Crosswalks&&command.Kind==1)ApplyGuideCrosswalks(node);
@@ -142,7 +151,6 @@ namespace RoadStyleIntoKorea {
    if(defaultsReplacing&&!defaultsFinalizing){foreach(var node in new List<Entity>(guideDirty))if(DeferDefaultNode(node,32))guideDirty.Remove(node);}
    if(progressiveLoad&&guideCommands.Count==0){foreach(var node in new List<Entity>(guideDirty))if(GuideDependenciesPending(node)){guideDirty.Remove(node);DeferLoad(node,32);}}
    if(guideDirty.Count==0)return;Entity work=ReadyOwner(guideDirty,node=>!GuideDependenciesPending(node)&&RecordRegistered(guideRecords,node));if(work==Entity.Null)return;
-   if(guideRecords.TryGetValue(work,out var previous))foreach(var e in previous.Paint)if(Live(e)&&EntityManager.HasComponent<Created>(e))return;
    guideDirty.Remove(work);ConsumeDeferredLoad(work,32);TraceUserWorkStart(work);ObserveOwnerShape(work);ReleaseGuides(work);if(StyleBlocked(work)||!SafeNode(work)||!EntityManager.HasBuffer<GuideChoice>(work))return;
    var selected=new List<GuideChoice>();foreach(var c in EntityManager.GetBuffer<GuideChoice>(work,true))selected.Add(c);
    if(selected.Count==0)return;
@@ -151,9 +159,28 @@ namespace RoadStyleIntoKorea {
     if(selected.Count>0)CleanGuideInterior(work,record);
     foreach(var choice in selected){if(choice.CleanupOnly)continue;var candidate=available.Find(x=>GuidePolicy.Pair(x.Source.a-position,x.Source.d-position,choice.Start,choice.End));if(candidate==null)continue;
     int removalFirst=record.Paint.Count;
+    var batch=progressiveLoad&&currentReuse==null?new List<Curve>():null;
+    var prefab=assets.Get(AssetCatalog.White);bool checkedPrefab=false;
     foreach(var interior in EdgeApproachPolicy.Clip(candidate.Paint,limits))
-    foreach(var clear in ClearPaint(interior,crossings,S.PaintClearance)){var arc=new Geometry.Arc(clear);float dash=math.clamp(S.GuideDash,.1f,5),gap=math.clamp(S.GuideGap,.5f,5);for(float from=.25f;from<arc.Length-.25f;from+=dash+gap)PaintLane(work,record,assets.Get(AssetCatalog.White),arc.Slice(from,math.min(from+dash,arc.Length-.25f)));}
-    GroupPaintRemoval(record,removalFirst,candidate.Paint);
+    foreach(var clear in ClearPaint(interior,crossings,S.PaintClearance)){
+     var arc=new Geometry.Arc(clear);
+     float dash=math.clamp(S.GuideDash,.1f,5),gap=math.clamp(S.GuideGap,.5f,5);
+     for(float from=.25f;from<arc.Length-.25f;from+=dash+gap){
+      var curve=arc.Slice(from,math.min(from+dash,arc.Length-.25f));
+      if(batch==null){PaintLane(work,record,prefab,curve);continue;}
+      if(!checkedPrefab){ValidatePaintLane(prefab);checkedPrefab=true;}
+      float length=new Geometry.Arc(curve).Length;
+      if(!(length<.025f))batch.Add(new Curve{m_Bezier=curve,m_Length=length});
+     }
+    }
+    if(batch==null)GroupPaintRemoval(record,removalFirst,candidate.Paint);
+    else if(batch.Count==1)PaintLane(work,record,prefab,batch[0].m_Bezier);
+    else if(batch.Count>1){
+     using(TestTrace.Measure("Paint.CreateGuideLaneBatch")){
+      CreateGuideLaneBatch(work,record,prefab,candidate.Paint,batch);
+      for(int i=removalFirst;i<record.Paint.Count;i++)ApplyPaintRemoval(work,record.Paint[i]);
+     }
+    }
    }if(EntityManager.HasBuffer<ConnectedEdge>(work))foreach(var edge in EntityManager.GetBuffer<ConnectedEdge>(work,true))if(EntityManager.HasBuffer<ManualDecalChoice>(edge.m_Edge)){
     // Cleanup-only work affects divider/stop replacements, not independent
     // arrows, speed signs or manually drawn curves. Avoid rebuilding those.

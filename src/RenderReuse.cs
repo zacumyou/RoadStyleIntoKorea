@@ -45,8 +45,14 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   entity=Entity.Null;var reuse=currentReuse;
   if(reuse==null||reuse.Owner!=owner||!reuse.Paint.TryGetValue((prefab,lane),out var list))return false;
   while(list.Count>0){var e=list.Dequeue();reuse.Held.Remove(e);reuse.Eligible.Remove(e);
-   if(!Live(e)||EntityManager.HasComponent<Created>(e))continue;
+   // The old record already handed this entity to the pool. If it changed
+   // between work slices, retirement still owns the native buffer detach.
+   if(!Live(e)||EntityManager.HasComponent<Created>(e)){RetirePaint(e);continue;}
    if(EntityManager.HasComponent<PaintRemovalGroup>(e))EntityManager.RemoveComponent<PaintRemovalGroup>(e);
+
+#if RSIK_DIAGNOSTICS
+   TraceCrossingEntity("reused",owner,e,prefab);
+#endif
    entity=e;return true;
   }return false;
  }

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Colossal.Mathematics;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -33,12 +33,22 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    cuts.Sort();for(int i=1;i<cuts.Count;i++){
     float a=cuts[i-1],b=cuts[i];if(b-a<.0001f)continue;float x=Geometry.Position(local,(a+b)*.5f).x;
     if(x<-.0001f||x>1.0001f)continue;var part=Geometry.Cut(local,a,b);
-    result.Add(new DrawnLineChoice{Style=item.Style,Group=item.Group,FillGroup=item.FillGroup,FillMode=item.FillMode,FillSpacing=item.FillSpacing,FillMirror=item.FillMirror,GuardSurface=item.GuardSurface,Local=part,Width=item.Width,Phase=item.Phase+(RedPavingPolicy.IsRed(item.Style)?new Geometry.Arc(item.Local).Distance(a):0)});
+    result.Add(new DrawnLineChoice{Style=item.Style,Group=item.Group,FillGroup=item.FillGroup,FillMode=item.FillMode,FillSpacing=item.FillSpacing,FillMirror=item.FillMirror,FillAngle=item.FillAngle,FillDecal=item.FillDecal,GuardSurface=item.GuardSurface,Local=part,Width=item.Width,Phase=item.Phase+(RedPavingPolicy.IsRed(item.Style)?new Geometry.Arc(item.Local).Distance(a):0)});
    }
   }
   if(result.Count==0&&!replace)return false;
   var target=EntityManager.HasBuffer<DrawnLineChoice>(road)?EntityManager.GetBuffer<DrawnLineChoice>(road):EntityManager.AddBuffer<DrawnLineChoice>(road);
-  if(replace)target.Clear();else if(target.Length>0)return false;
-  foreach(var choice in result)target.Add(choice);manualDirty.Add(road);return true;
+  if(!replace&&target.Length>0)return false;
+  HashSet<long> changedGroups=null;
+  if(replace){
+   foreach(var choice in target)if(choice.FillGroup!=0){if(changedGroups==null)changedGroups=new HashSet<long>();changedGroups.Add(choice.FillGroup);}
+   target.Clear();
+  }
+  foreach(var choice in result){
+   target.Add(choice);
+   if(choice.FillGroup!=0){if(changedGroups==null)changedGroups=new HashSet<long>();changedGroups.Add(choice.FillGroup);}
+  }
+  RefreshFillOwner(road);if(changedGroups!=null)DirtyFillGroups(changedGroups);
+  manualDirty.Add(road);return true;
  }
 }}

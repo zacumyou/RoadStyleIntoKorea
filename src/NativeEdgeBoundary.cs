@@ -10,7 +10,7 @@ namespace RoadStyleIntoKorea
         {
             var boundary=first?ribbon.Left:ribbon.Right;
             var midpoint=Geometry.Position(boundary,.5f);
-            float sign=math.dot(Geometry.Position(ribbon.Center.Curve,.5f)-midpoint,Geometry.Left(Geometry.Tangent(boundary,.5f)))>=0?1:-1;
+            float sign=math.dot(ribbon.CenterMidpoint-midpoint,Geometry.Left(Geometry.Tangent(boundary,.5f)))>=0?1:-1;
             return Geometry.Offset(boundary,sign*(EdgePaintHalfWidth(style)+.12f+math.clamp(S.EdgeLaneGap,0,1)));
         }
         List<Bezier4x3> NativeEdgeCandidates(List<RoadRibbon> ribbons,Geometry.Arc center,bool left,EdgeStyle style)
@@ -18,7 +18,7 @@ namespace RoadStyleIntoKorea
             var result=new List<Bezier4x3>();
             foreach(var ribbon in ribbons)
             {
-                var midpoint=Geometry.Position(ribbon.Center.Curve,.5f);float t=center.Nearest(midpoint);
+                var midpoint=ribbon.CenterMidpoint;float t=center.Nearest(midpoint);
                 var normal=Geometry.Left(Geometry.Tangent(center.Curve,t));
                 bool firstIsLeft=math.dot(Geometry.Position(ribbon.Left,.5f)-Geometry.Position(ribbon.Right,.5f),normal)>0;
                 bool first=left==firstIsLeft;

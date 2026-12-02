@@ -32,13 +32,13 @@ namespace RoadStyleIntoKorea {
    foreach(var surface in surfaces)if(surface.TryHeight(point,out _))return true;
    return false;
   }
-  bool DetailJoinFits(Bezier4x3 curve,int kind,List<SidewalkFootprint> surfaces){
+  bool DetailJoinFits(Entity node,Bezier4x3 curve,int kind,List<SidewalkFootprint> surfaces){
    var arc=new Geometry.Arc(curve);int count=math.clamp((int)math.ceil(arc.Length/.25f),2,256);
    float half=SidewalkDetailWidth(kind)*.5f+.02f;
    for(int i=0;i<=count;i++){
     float t=arc.T(arc.Length*i/count);var point=Geometry.Position(curve,t);var across=Geometry.Left(Geometry.Tangent(curve,t));
     int columns=math.max(2,(int)math.ceil(half*2/.2f));
-    for(int j=0;j<=columns;j++)if(!DetailCovered(surfaces,point+across*math.lerp(-half,half,(float)j/columns)))return false;
+    for(int j=0;j<=columns;j++){var sample=point+across*math.lerp(-half,half,(float)j/columns);if(!DetailCovered(surfaces,sample)&&!InsideNodeOpening(node,sample))return false;}
    }
    return true;
   }
@@ -68,11 +68,11 @@ namespace RoadStyleIntoKorea {
     foreach(float ratio in new[]{1f/3f,.5f,.2f,.7f}){
      float handle=pair.Distance*ratio;
      curve=new Bezier4x3(a.Point,a.Point+a.Tangent*handle,b.Point+b.Tangent*handle,b.Point);
-     if(DetailJoinFits(curve,a.Kind,surfaces)){fits=true;break;}
+     if(DetailJoinFits(node,curve,a.Kind,surfaces)){fits=true;break;}
     }
     if(!fits){continue;}
     var prefab=assets.Get(SidewalkDetailAsset(a.Kind));if(!Live(prefab))continue;
-    PaintLane(node,record,prefab,curve);if(overlay)PaintSidewalkDetailSurface(node,record,a.Kind,curve,surfaces);
+    foreach(var part in nodeSideRoadCuts.ContainsKey(node)?Geometry.ClearSlices(curve,p=>!InsideNodeOpening(node,p)):new[]{curve}){PaintLane(node,record,prefab,part);if(overlay)PaintSidewalkDetailSurface(node,record,a.Kind,part,surfaces);}
     used.Add(a);used.Add(b);   }
   }}}
  }

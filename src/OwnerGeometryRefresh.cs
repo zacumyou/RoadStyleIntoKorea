@@ -60,7 +60,14 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(EntityManager.HasComponent<Curve>(owner)){s.RoadCurve=CurveOf(owner);s.Curves.Add(s.RoadCurve);}
   if(EntityManager.HasComponent<Node>(owner))s.Position=EntityManager.GetComponentData<Node>(owner).m_Position;
   if(EntityManager.HasComponent<Edge>(owner)){var e=EntityManager.GetComponentData<Edge>(owner);s.Connections.Add(e.m_Start);s.Connections.Add(e.m_End);}
-  if(EntityManager.HasBuffer<ConnectedEdge>(owner))foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(owner,true))s.Connections.Add(e.m_Edge);
+  if(EntityManager.HasBuffer<ConnectedEdge>(owner))foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(owner,true)){
+   var edge=e.m_Edge;
+   if(EntityManager.HasComponent<Game.Tools.EditorContainer>(edge)&&!IsRoad(edge)){
+    var asset=EntityManager.GetComponentData<Game.Tools.EditorContainer>(edge).m_Prefab;
+    if(World.GetExistingSystemManaged<PrefabSystem>().TryGetPrefab<NetLaneGeometryPrefab>(asset,out var lane)&&lane!=null&&lane.m_PathfindPrefab==null)continue;
+   }
+   s.Connections.Add(edge);
+  }
   if(EntityManager.HasComponent<EdgeGeometry>(owner)){var g=EntityManager.GetComponentData<EdgeGeometry>(owner);AddShape(s,g.m_Start);AddShape(s,g.m_End);s.StartEdges.Add(g.m_Start.m_Left);s.StartEdges.Add(g.m_Start.m_Right);s.EndEdges.Add(g.m_End.m_Left);s.EndEdges.Add(g.m_End.m_Right);}
   if(EntityManager.HasComponent<StartNodeGeometry>(owner)){var g=EntityManager.GetComponentData<StartNodeGeometry>(owner).m_Geometry;AddShape(s,g);s.StartSurface.Add(g);}
   if(EntityManager.HasComponent<EndNodeGeometry>(owner)){var g=EntityManager.GetComponentData<EndNodeGeometry>(owner).m_Geometry;AddShape(s,g);s.EndSurface.Add(g);}

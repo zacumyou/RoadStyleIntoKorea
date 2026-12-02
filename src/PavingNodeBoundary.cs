@@ -18,7 +18,7 @@ namespace RoadStyleIntoKorea {
     float origin=right?data.m_MiddleOffset:-data.m_Width*.5f,width=right?data.m_Width*.5f-origin:data.m_MiddleOffset-origin;
     var node=start?ends.m_Start:ends.m_End;if(!EntityManager.HasBuffer<ConnectedEdge>(node))continue;
     var warp=CornerPavingWarp(node,edge,region,start,right,data,right?shape.m_Right:shape.m_Left,origin,width,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft);
-    captureText.AppendLine($"PAVING_BOUNDARY node={node} section={region.Section} start={start} right={right} mode={(warp==null?"native-fallback":"connected-drive-boundary")} inner={warp?.Inner} outer={warp?.Outer} maxShift={warp?.MaxShift}");
+    captureText.AppendLine($"PAVING_BOUNDARY node={node} section={region.Section} start={start} right={right} mode={(warp==null?"native-fallback":"connected-drive-boundary")} inner={warp?.Inner} outer={warp?.Outer} maxShift={warp?.MaxShift} preventedExpansion={warp?.PreventedExpansion}");
     if(warp!=null)captureText.AppendLine("PAVING_BOUNDARY_TARGETS "+string.Join(",",warp.Targets));
    }
   }

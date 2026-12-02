@@ -1,13 +1,13 @@
 using System.Collections.Generic;using Colossal.Mathematics;using Game.Net;using Unity.Entities;using Unity.Mathematics;
 namespace RoadStyleIntoKorea { public partial class StyleSystem {
 void JoinCenterEnds(Entity node,Record record,bool inspect=false){using(TestTrace.Measure("Analysis.JoinCenterEnds")){
-if(!SafeNode(node))return;var roads=new HashSet<Entity>();foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(IsRoad(e.m_Edge))roads.Add(e.m_Edge);if(roads.Count==2){JoinCenterSeam(node,record,new List<Entity>(roads),inspect);return;}if(roads.Count!=1)return;foreach(var road in roads)JoinDeadEnd(node,record,road,true,inspect);
+if(!SafeNode(node))return;var roads=new HashSet<Entity>();foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(IsRoad(e.m_Edge))roads.Add(e.m_Edge);if(roads.Count==2){JoinCenterSeam(node,record,new List<Entity>(roads),inspect);return;}if(roads.Count!=2)PaintApproachCenters(node,record,roads,inspect);if(roads.Count!=1)return;foreach(var road in roads)JoinDeadEnd(node,record,road,true,inspect);
 }}
 void JoinDeadEnd(Entity node,Record record,Entity road,bool central,bool inspect){
 if(central&&(!CenterDivided(road)||!EntityManager.HasComponent<CenterChoice>(road)))return;
 var centerChoice=EntityManager.HasComponent<CenterChoice>(road)?EntityManager.GetComponentData<CenterChoice>(road):default;
 var edgeChoice=EntityManager.HasComponent<EdgeChoice>(road)?EntityManager.GetComponentData<EdgeChoice>(road):default;
-var roadArc=new Geometry.Arc(CurveOf(road));var ribbons=EdgeRoadRibbons(node);var sidewalks=EdgeSidewalks(node);
+var roadArc=new Geometry.Arc(CurveOf(road));var ribbons=EdgeRoadRibbons(node);
 foreach(var lane in Lanes(node)){
 if(!EntityManager.HasComponent<CarLane>(lane)||EntityManager.HasComponent<MasterLane>(lane))continue;
 var flags=EntityManager.GetComponentData<CarLane>(lane).m_Flags;
@@ -23,7 +23,7 @@ System.Func<float3,bool> fits=p=>{foreach(var ribbon in ribbons)if(ribbon.Contai
 var sections=TurnBoundaryPolicy.Offset(source,offset,central?null:fits);
 if(!central)JoinDeadEndEdgeGap(node,record,road,style,left,side==0?sections[0]:Geometry.Reverse(sections[7]),inspect);
 for(int i=side*4;i<(side+1)*4;i++){
-foreach(var safe in RoadOnlyEdge(node,style,sections[i],ribbons,sidewalks,half))foreach(var clear in BoundaryPaint(node,safe,S.PaintClearance)){
+foreach(var safe in RoadOnlyEdge(node,style,sections[i],ribbons,paintHalf:half))foreach(var clear in BoundaryPaint(node,safe,S.PaintClearance)){
 if(inspect){continue;}
 int before=record.Paint.Count;if(central)PaintLane(node,record,assets.Get(CenterLinePolicy.Asset((int)style)),clear);else PaintDrivewayEdgeCore(node,record,style,clear,Driveways(node));if(!central)for(int j=before;j<record.Paint.Count;j++)record.EdgeJoins.Add(record.Paint[j]);
 }

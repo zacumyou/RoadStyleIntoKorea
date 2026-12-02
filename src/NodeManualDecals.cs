@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Game.Net;
 using Game.Prefabs;
 using Unity.Entities;
@@ -28,7 +28,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void BuildNodeManual(Entity node){
   if(!EntityManager.HasBuffer<ManualDecalChoice>(node))return;
   if(!manualRecords.TryGetValue(node,out var record))manualRecords[node]=record=new Record();
-  foreach(var choice in ChoiceBuffer<ManualDecalChoice>(node)){if(!choice.NodePlacement||choice.Kind<2||choice.Kind>6)continue;var prefab=assets.Get(ManualAsset(node,choice));if(prefab==Entity.Null)continue;ManualPose(node,choice,out var p,out var f);PaintObject(node,record,prefab,new Game.Objects.Transform(p,quaternion.LookRotationSafe(f,new float3(0,1,0))));}
+  foreach(var choice in ChoiceBuffer<ManualDecalChoice>(node)){if(!choice.NodePlacement||choice.Kind<1||choice.Kind>6)continue;var prefab=assets.Get(ManualAsset(node,choice));if(prefab==Entity.Null)continue;ManualPose(node,choice,out var p,out var f);if(choice.Kind==1){PaintLane(node,record,prefab,ManualPlacementPolicy.StopLine(p,f,choice.Width));continue;}PaintObject(node,record,prefab,new Game.Objects.Transform(p,quaternion.LookRotationSafe(f,new float3(0,1,0))));}
  }
  internal string RoadSignIcons(){
   var result=new string[RoadSignPolicy.TextValueCount];var ps=World.GetExistingSystemManaged<PrefabSystem>();if(ps==null)return "{}";

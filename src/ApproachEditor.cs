@@ -32,13 +32,13 @@ namespace RoadStyleIntoKorea {
   }
   void ReleaseApproachStops(Entity road){
    if(!approachStopRecords.TryGetValue(road,out var record))return;
-   foreach(var e in record.Paint)if(Live(e)&&!EntityManager.HasComponent<Deleted>(e))RetirePaint(e);
+   foreach(var e in record.Paint)RetirePaint(e);
    foreach(var e in record.Hidden)RestoreHidden(e,record);
    approachStopRecords.Remove(road);
   }
   void ReleaseApproach(Entity road){ReleaseApproachStops(road);
    if(!approachRecords.TryGetValue(road,out var record))return;
-   foreach(var e in record.Paint)if(Live(e)&&!EntityManager.HasComponent<Deleted>(e))RetirePaint(e);
+   foreach(var e in record.Paint)RetirePaint(e);
    foreach(var e in record.Hidden)RestoreHidden(e,record);
    approachRecords.Remove(road);
   }
@@ -49,8 +49,8 @@ namespace RoadStyleIntoKorea {
     Entity road=ReadyOwner(approachPending,Ready),stopRoad=ReadyOwner(approachStopsPending,Ready);
     if(stopRoad!=Entity.Null&&(road==Entity.Null||userWork.Contains(stopRoad)&&!userWork.Contains(road)))road=stopRoad;
     if(road==Entity.Null)return false;bool stopOnly=!approachPending.Contains(road);
-    if(approachRecords.TryGetValue(road,out var old))foreach(var e in old.Paint)if(Live(e)&&EntityManager.HasComponent<Created>(e))return false;
-    if(approachStopRecords.TryGetValue(road,out var stopRecord))foreach(var e in stopRecord.Paint)if(Live(e)&&EntityManager.HasComponent<Created>(e))return false;
+    approachRecords.TryGetValue(road,out var old);
+    approachStopRecords.TryGetValue(road,out var stopRecord);
     bool visualOnly=approachVisualOnly.Remove(road)&&stopOnly;approachPending.Remove(road);approachStopsPending.Remove(road);approachOwner=road;ConsumeDeferredLoad(road,16);TraceUserWorkStart(road);
     // Independent pool: a suspended main owner iterator must not consume these markings.
     approachReuse=CreateRenderReuse(road,stopOnly?null:old,stopRecord);

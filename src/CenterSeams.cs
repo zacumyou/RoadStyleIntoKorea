@@ -19,6 +19,32 @@ var arc=new Geometry.Arc(path.Curve);float d=math.distancesq(point,Geometry.Posi
 return code;
 }
 float CenterSeamDistance(Entity road,float3 point){float best=float.MaxValue;foreach(var path in CenterPaths(road,Lanes(road),EdgeStyle.YellowDouble)){best=math.min(best,math.min(math.distancesq(point,path.Curve.a),math.distancesq(point,path.Curve.d)));}return best;}
+void PaintApproachCenters(Entity node,Record record,HashSet<Entity> roads,bool inspect){
+ var anchors=new List<CenterEndpoint>();
+ foreach(var road in roads)anchors.AddRange(CenterEndpoints(road,node));
+ foreach(var lane in Lanes(node)){
+  if(!EntityManager.HasComponent<Game.Net.SecondaryLane>(lane)||EntityManager.HasComponent<CarLane>(lane)||!UTurnPolicy.CenterLine(assets.Name(Prefab(lane))))continue;
+  var curve=CurveOf(lane);
+  var a=ApproachCenterCode(anchors,curve.a,Geometry.Tangent(curve,0));
+  var b=ApproachCenterCode(anchors,curve.d,-Geometry.Tangent(curve,1));
+  if(a==0&&b==0)continue;
+  var first=(EdgeStyle)(MarkingPolicy.InheritCenter(a,b)-1);
+  var second=(EdgeStyle)(MarkingPolicy.InheritCenter(b,a)-1);
+  if((first!=EdgeStyle.None&&assets.Get(CenterLinePolicy.Asset((int)first))==Entity.Null)||(second!=EdgeStyle.None&&assets.Get(CenterLinePolicy.Asset((int)second))==Entity.Null))continue;
+  int before=inspect?0:record.Paint.Count;
+  PaintCenterChain(node,record,new List<Bezier4x3>{curve},first,second,inspect);
+  if(!inspect&&(record.Paint.Count>before||(first==EdgeStyle.None&&second==EdgeStyle.None)))Hide(lane,record);
+ }
+}
+static int ApproachCenterCode(List<CenterEndpoint> anchors,float3 point,float3 direction){
+ float best=16f;int code=0;
+ foreach(var anchor in anchors){
+  float distance=math.distancesq(point,anchor.Point);
+  if(distance>=best||math.dot(anchor.Into,direction)<.7f)continue;
+  best=distance;code=anchor.Code;
+ }
+ return code;
+}
 void JoinCenterSeam(Entity node,Record record,List<Entity> roads,bool inspect){
 var native=new List<Entity>();foreach(var lane in Lanes(node))if(EntityManager.HasComponent<Game.Net.SecondaryLane>(lane)&&!EntityManager.HasComponent<CarLane>(lane)&&UTurnPolicy.CenterLine(assets.Name(Prefab(lane))))native.Add(lane);
 TraceCenterSeam(inspect,$"context node={node} roads={roads[0]},{roads[1]} nativeCount={native.Count}");
@@ -34,40 +60,29 @@ List<Bezier4x3> sections=null;
 var styles=new[]{(EdgeStyle)(a-1),(EdgeStyle)(b-1)};bool valid=true;foreach(var style in styles)if(style!=EdgeStyle.None){var asset=assets.Get(CenterLinePolicy.Asset((int)style));if(asset==Entity.Null||!EntityManager.HasComponent<Game.Prefabs.NetLaneGeometryData>(asset))valid=false;}if(!valid)continue;
 {
  var from=ClosestCenterEndpoint(endpoints[first],curve.a);var to=ClosestCenterEndpoint(endpoints[1-first],curve.d);
- if(from==null||to==null){TraceCenterSeam(inspect,$"missing-anchor node={node} lane={lane}");continue;}
+ if(from==null||to==null){sections=new List<Bezier4x3>{source};} else {
  TraceCenterSeam(inspect,$"selected node={node} lane={lane} firstRoad={roads[first]} secondRoad={roads[1-first]} from={from.Point} into={from.Into} to={to.Point} away={-to.Into} source={SeamCurveText(source)}");
  if(math.distance(from.Point,to.Point)<.05f){if(!inspect)Hide(lane,record);continue;}
  if(EdgeJoinPolicy.NativeOffset(source,from.Point,from.Into,to.Point,-to.Into,out var core,out _))
   sections=EdgeJoinPolicy.NativeParts(core,from.Point,from.Into,to.Point,-to.Into);
  else if(EdgeJoinPolicy.TryCurve(from.Point,from.Into,to.Point,-to.Into,out var adjusted))sections=new List<Bezier4x3>{adjusted};
  else continue;
-}
+}}
 TraceCenterSections(node,lane,sections,inspect);
 PaintCenterChain(node,record,sections,styles[0],styles[1],inspect);
 painted.Add(source);if(!inspect)Hide(lane,record);
 }
 }
 void PaintCenterChain(Entity node,Record record,List<Bezier4x3> sections,EdgeStyle first,EdgeStyle second,bool inspect){
- // End connectors cross the node/edge boundary; validate against both surfaces.
- var ribbons=new List<RoadRibbon>(EdgeRoadRibbons(node));
- if(EntityManager.HasBuffer<ConnectedEdge>(node))foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true))
-  if(IsRoad(link.m_Edge))ribbons.AddRange(EdgeRoadRibbons(link.m_Edge));
- var sidewalks=EdgeSidewalks(node);
- float total=0;foreach(var section in sections)total+=new Geometry.Arc(section).Length;
- float distance=0;
- foreach(var section in sections){
-  var arc=new Geometry.Arc(section);float split=total*.5f-distance;
-  var pieces=new List<Bezier4x3>();var styles=new List<EdgeStyle>();
-  if(first==second||split>=arc.Length){pieces.Add(section);styles.Add(first);}
-  else if(split<=0){pieces.Add(section);styles.Add(second);}
-  else {pieces.Add(arc.Slice(0,split));styles.Add(first);pieces.Add(arc.Slice(split,arc.Length));styles.Add(second);}
-  for(int i=0;i<pieces.Count;i++){
-   var style=styles[i];if(style==EdgeStyle.None||style==EdgeStyle.Original)continue;
-   var prefab=assets.Get(CenterLinePolicy.Asset((int)style));if(prefab==Entity.Null)continue;
-   foreach(var safe in RoadOnlyEdge(node,style,pieces[i],ribbons,sidewalks,paintHalf:CenterLinePolicy.HalfWidth((int)style),unionSurface:true))
-    foreach(var clear in ClearPaint(safe,NearbyCrossings(node),S.PaintClearance))if(!inspect)PaintLane(node,record,prefab,clear);
-  }
-  distance+=arc.Length;
+ if((first==EdgeStyle.None||first==EdgeStyle.Original)&&(second==EdgeStyle.None||second==EdgeStyle.Original))return;
+ List<RoadRibbon> ribbons=null;
+ foreach(var part in CenterChainGeometry.Parts(sections,first==second)){
+  var style=part.Second?second:first;
+  if(style==EdgeStyle.None||style==EdgeStyle.Original)continue;
+  var prefab=assets.Get(CenterLinePolicy.Asset((int)style));if(prefab==Entity.Null)continue;
+  if(ribbons==null)ribbons=ConnectedRibbons(node,true);
+  foreach(var safe in RoadOnlyEdge(node,style,part.Curve,ribbons,paintHalf:CenterLinePolicy.HalfWidth((int)style),unionSurface:true))
+   foreach(var clear in ClearPaint(safe,NearbyCrossings(node),S.PaintClearance))if(!inspect)PaintLane(node,record,prefab,clear);
  }
 }
 sealed class CenterEndpoint {internal float3 Point,Into;internal int Code;}

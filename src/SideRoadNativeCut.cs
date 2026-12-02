@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Colossal.IO.AssetDatabase;
 using Colossal.Mathematics;
@@ -15,6 +15,7 @@ namespace RoadStyleIntoKorea {
  public partial class StyleSystem {
   sealed class NativeSideRoadCut {
    internal Entity Original,Composition,Mesh;
+   internal bool Retired;
    internal readonly List<Entity> Owned=new List<Entity>();
    internal List<SideRoadCutGeometry.Cell> Cells;
   }
@@ -70,11 +71,11 @@ namespace RoadStyleIntoKorea {
    if(sideRoadCutSources.Count<32)sideRoadCutSources[piece]=source;return source;
   }
   sealed class PreparedCutPiece {internal NetCompositionPiece Part;internal List<SideRoadCutGeometry.Vertex> Vertices;internal List<MeshMaterial> Materials;}
-  IEnumerable<int> BuildCutPieceSteps(NetCompositionPiece part,float width,EdgeGeometry shape,List<SideRoadCutGeometry.Cell> cells,PreparedCutPiece prepared){
+  IEnumerable<int> BuildCutPieceSteps(NetCompositionPiece part,float width,EdgeGeometry shape,List<SideRoadCutGeometry.Cell> cells,PreparedCutPiece prepared,Func<float3,float3> nodeDeform=null){
    CutSource source;using(TestTrace.Measure("SideRoadNativeCut.SourceRead"))source=ReadCutSource(part.m_Piece);
    var sign=new float2((part.m_SectionFlags&NetSectionFlags.Invert)!=0?1:-1,(part.m_SectionFlags&NetSectionFlags.FlipMesh)!=0?1:-1);var offset=part.m_Offset;
    if((part.m_SectionFlags&NetSectionFlags.HalfLength)!=0){sign.y*=2;offset.z+=part.m_Size.z*.5f;}
-   Func<float3,float3> deform=p=>PavingMeshGeometry.Deform(p,offset,sign,part.m_Size.z,width,shape.m_Start.m_Left,shape.m_Start.m_Right,shape.m_End.m_Left,shape.m_End.m_Right,false);
+   Func<float3,float3> deform=nodeDeform??(p=>PavingMeshGeometry.Deform(p,offset,sign,part.m_Size.z,width,shape.m_Start.m_Left,shape.m_Start.m_Right,shape.m_End.m_Left,shape.m_End.m_Right,false));
    var vertices=new SideRoadCutGeometry.Vertex[source.P.Length];
    for(int i=0;i<vertices.Length;i++){vertices[i]=new SideRoadCutGeometry.Vertex{Local=source.P[i],World=deform(source.P[i]),Normal=source.N[i],Tangent=source.T[i],UV=source.UV[i]};if((i+1)%256==0)yield return 0;}
    var result=new List<SideRoadCutGeometry.Vertex>();var materials=new List<MeshMaterial>();
@@ -102,14 +103,17 @@ namespace RoadStyleIntoKorea {
    return entity;
   }
   IEnumerable<int> PrepareNativeSideRoadCutSteps(Entity road,List<SideRoadOpening> preparedOpenings){
-   using(var steps=BuildNativeSideRoadCutSteps(road,preparedOpenings).GetEnumerator())while(true){
-    bool more;try{using(RuntimeCostTrace.Measure("SideRoadCutStep"))using(TestTrace.Measure("SideRoadNativeCut.Step"))more=steps.MoveNext();}
-    catch(Exception error){TestTrace.Event("ERROR","SideRoadNativeCut.cs "+error);yield break;}
-    if(!more)yield break;TestTrace.Count("sideRoad.cutSteps");yield return steps.Current;
-   }
+   // .379 and .380 crashed at the same native Burst instruction even while
+   // retired aliases were retained. Do not inject cloned native compositions.
+   // The caller already supports the standalone apron path with empty openings.
+   ReleaseNativeSideRoadCut(road);
+   preparedOpenings.Clear();
+   TestTrace.Count("sideRoad.nativeCutBypassed");
+   yield break;
   }
   IEnumerable<int> BuildNativeSideRoadCutSteps(Entity road,List<SideRoadOpening> preparedOpenings){
    if(!IsRoad(road)||!EntityManager.HasComponent<EdgeGeometry>(road))yield break;
+   if(retiredSideRoadCuts.Count>=32){TestTrace.Event("CUT_RETIRE_BACKPRESSURE",$"road={road} pending={retiredSideRoadCuts.Count} fallback=apron");yield break;}
    ReleaseNativeSideRoadCut(road);sideRoadWork.Remove(road);
    var openings=SideRoadOpenings(road,false);if(openings.Count==0)yield break;
    var cp=EntityManager.GetComponentData<Composition>(road);var cut=new NativeSideRoadCut{Original=cp.m_Edge,Cells=SideRoadCutGeometry.Cells(openings)};
@@ -154,7 +158,7 @@ namespace RoadStyleIntoKorea {
     cp.m_Edge=clone;EntityManager.SetComponentData(road,cp);DirtyBatch(road);nativeSideRoadCuts.Add(road,cut);
     foreach(var opening in openings)opening.CutSurface=true;
     PrepareSideRoadHeights(road,openings);
-    TestTrace.Event("SIDE_ROAD_CUT_RESULT",$"road={road} result=committed pieces={replaced} openings={openings.Count}");
+    TestTrace.Event("SIDE_ROAD_CUT_RESULT",$"road={road} result=committed pieces={replaced} openings={openings.Count} composition={cut.Composition} mesh={cut.Mesh} original={cut.Original} owned={cut.Owned.Count}");
     preparedOpenings.AddRange(openings);committed=true;TestTrace.Count("sideRoad.cutCommitted");EnqueueCurb(road);sideRoadEdgesAfterPaving.Add(road);
     }
    }finally{if(!committed){
@@ -162,6 +166,25 @@ namespace RoadStyleIntoKorea {
     TestTrace.Event("SIDE_ROAD_CUT_RESULT",$"road={road} result=discarded original={cut.Original} openings={openings.Count} cutSurface=False");
     nativeSideRoadCuts.Remove(road);foreach(var opening in openings)opening.CutSurface=false;RetireNativeSideRoadCut(cut);TestTrace.Count("sideRoad.cutDiscarded");
    }}
+  }
+  Entity CommitNodeCutMesh(Entity original,NativeSideRoadCut cut,List<NetCompositionPiece> renderParts){
+    var data=EntityManager.GetComponentData<NetCompositionData>(original);
+    var mesh=EntityManager.CreateEntity();cut.Mesh=mesh;cut.Owned.Add(mesh);
+    var md=new NetCompositionMeshData{m_Flags=data.m_Flags,m_Width=data.m_Width,m_MiddleOffset=data.m_MiddleOffset,m_HeightRange=data.m_HeightRange,m_Hash=int.MinValue+mesh.Index};
+    var unique=new HashSet<int>();var mats=new List<MeshMaterial>();
+    foreach(var part in renderParts){
+     var pd=EntityManager.GetComponentData<MeshData>(part.m_Piece);md.m_DefaultLayers|=pd.m_DefaultLayers;md.m_State|=pd.m_State;md.m_IndexFactor+=(float)pd.m_IndexCount/math.max(1,MathUtils.Size(pd.m_Bounds.z));md.m_LodBias+=pd.m_LodBias;md.m_ShadowBias+=pd.m_ShadowBias;
+     foreach(var m in EntityManager.GetBuffer<MeshMaterial>(part.m_Piece,true))if(unique.Add(m.m_MaterialIndex))mats.Add(new MeshMaterial{m_MaterialIndex=m.m_MaterialIndex});
+    }
+    ValidateCutMaterials(renderParts);
+    md.m_LodBias/=renderParts.Count;md.m_ShadowBias/=renderParts.Count;
+    EntityManager.AddComponentData(mesh,md);EntityManager.AddBuffer<NetCompositionPiece>(mesh);EntityManager.AddBuffer<MeshMaterial>(mesh);EntityManager.AddBuffer<BatchGroup>(mesh);EntityManager.AddComponent<Created>(mesh);EntityManager.AddComponent<Updated>(mesh);
+    var pieces=EntityManager.GetBuffer<NetCompositionPiece>(mesh);foreach(var p in renderParts)pieces.Add(p);var mm=EntityManager.GetBuffer<MeshMaterial>(mesh);foreach(var m in mats)mm.Add(m);
+    var clone=EntityManager.Instantiate(original);cut.Composition=clone;cut.Owned.Add(clone);
+    EntityManager.RemoveComponent<Created>(clone);EntityManager.RemoveComponent<Updated>(clone);EntityManager.RemoveComponent<PrefabData>(clone);
+    EntityManager.RemoveComponent<LoadedIndex>(clone);
+    EntityManager.SetComponentData(clone,new NetCompositionMeshRef{m_Mesh=mesh,m_Rotate=false});
+    return clone;
   }
   void ValidateCutMaterials(List<NetCompositionPiece> parts){
    var prefabs=World.GetExistingSystemManaged<PrefabSystem>();
@@ -171,27 +194,37 @@ namespace RoadStyleIntoKorea {
     for(int i=0;i<materials.Length;i++)if(prefab.GetSurfaceAsset(i)==null)throw new InvalidOperationException("Native cut piece has no surface at material slot "+i);
    }
   }
-  void RetireNativeSideRoadCut(NativeSideRoadCut cut){foreach(var e in cut.Owned)if(EntityManager.Exists(e)){EntityManager.RemoveComponent<PrefabData>(e);if(!EntityManager.HasComponent<Temp>(e))EntityManager.AddComponent<Temp>(e);if(!EntityManager.HasComponent<Deleted>(e))EntityManager.AddComponent<Deleted>(e);}}
+  void RetireNativeSideRoadCut(NativeSideRoadCut cut){
+   if(cut.Retired||cut.Owned.Count==0)return;cut.Retired=true;retiredSideRoadCuts.Add(cut);
+   TestTrace.Event("CUT_RETIRE_QUEUED",$"composition={cut.Composition} mesh={cut.Mesh} entities={cut.Owned.Count} pending={retiredSideRoadCuts.Count}");
+  }
   void ReleaseNativeSideRoadCut(Entity road){
+   ReleaseNodeSideRoadCuts(road);
    if(!nativeSideRoadCuts.TryGetValue(road,out var cut))return;
    if(EntityManager.HasComponent<Composition>(road)){var cp=EntityManager.GetComponentData<Composition>(road);if(cp.m_Edge==cut.Composition){cp.m_Edge=cut.Original;EntityManager.SetComponentData(road,cp);DirtyBatch(road);}}
    nativeSideRoadCuts.Remove(road);sideRoadWork.Remove(road);RetireNativeSideRoadCut(cut);
   }
   void SuspendNativeSideRoadCuts(){using(TestTrace.Measure("SideRoadNativeCut.SuspendNativeSideRoadCuts")){
    savedCutPrefabData.Clear();
+   SuspendNodeSideRoadCuts();
    foreach(var pair in nativeSideRoadCuts){
     if(EntityManager.HasComponent<Composition>(pair.Key)){var cp=EntityManager.GetComponentData<Composition>(pair.Key);if(cp.m_Edge==pair.Value.Composition){cp.m_Edge=pair.Value.Original;EntityManager.SetComponentData(pair.Key,cp);}}
-    foreach(var e in pair.Value.Owned)if(EntityManager.Exists(e)){
+    SuspendCutEntities(pair.Value);
+   }
+   foreach(var cut in retiredSideRoadCuts)SuspendCutEntities(cut);
+  }}
+  void SuspendCutEntities(NativeSideRoadCut cut){
+    foreach(var e in cut.Owned)if(EntityManager.Exists(e)){
      // Temp alone does not exclude an enabled PrefabData from the game's
      // BeginPrefabSerializationSystem. These render aliases are not prefabs.
      if(EntityManager.HasComponent<PrefabData>(e)){savedCutPrefabData[e]=EntityManager.GetComponentData<PrefabData>(e);EntityManager.RemoveComponent<PrefabData>(e);}
      if(!EntityManager.HasComponent<Temp>(e)){EntityManager.AddComponent<Temp>(e);saveTemps.Add(e);}
     }
-   }
-  }}
+  }
   void ResumeNativeSideRoadCuts(){using(TestTrace.Measure("SideRoadNativeCut.ResumeNativeSideRoadCuts")){
    foreach(var pair in savedCutPrefabData)if(EntityManager.Exists(pair.Key)&&!EntityManager.HasComponent<Deleted>(pair.Key))EntityManager.AddComponentData(pair.Key,pair.Value);
    savedCutPrefabData.Clear();
+   ResumeNodeSideRoadCuts();
    foreach(var pair in nativeSideRoadCuts)if(EntityManager.HasComponent<Composition>(pair.Key)){
     var cp=EntityManager.GetComponentData<Composition>(pair.Key);if(cp.m_Edge==pair.Value.Original){cp.m_Edge=pair.Value.Composition;EntityManager.SetComponentData(pair.Key,cp);DirtyBatch(pair.Key);}
    }

@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 namespace RoadStyleIntoKorea {
  internal static class StatusText {
-  internal static bool Korean=>(Game.SceneFlow.GameManager.instance?.localizationManager?.activeLocaleId??"").StartsWith("ko",StringComparison.OrdinalIgnoreCase);
+  internal static bool Korean=>BundledLocale.Resolve(Mod.Options?.Language,Game.SceneFlow.GameManager.instance?.localizationManager?.activeLocaleId)=="ko-KR";
   static readonly Dictionary<string,string> Keys=new Dictionary<string,string>{
 ["진단 기록 중입니다 / Capture already running"]="RSIK.Status.CaptureAlreadyRunning",
 ["도로 진단 기록 시작 / Capture started: "]="RSIK.Status.CaptureStarted",

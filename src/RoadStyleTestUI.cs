@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using Colossal.UI.Binding;
@@ -10,7 +10,12 @@ namespace RoadStyleIntoKorea {
   string testDom="{}";readonly List<object> inputTimes=new List<object>();
   TriggerBinding<T> Tracked<T>(string group,string name,Action<T> handler)=>new TriggerBinding<T>(group,name,v=>TraceInput(name,()=>handler(v)));
   TriggerBinding<T,U> Tracked<T,U>(string group,string name,Action<T,U> handler)=>new TriggerBinding<T,U>(group,name,(v,w)=>TraceInput(name,()=>handler(v,w)));
-  void TraceInput(string name,Action handler){if(World.GetExistingSystemManaged<StyleSystem>()?.FillInputLocked==true)return;var watch=Stopwatch.StartNew();try{handler();}finally{if(inputTimes.Count>=128)inputTimes.RemoveAt(0);inputTimes.Add(new{name,handlerMs=watch.Elapsed.TotalMilliseconds,utc=DateTime.UtcNow});}}
+  void TraceInput(string name,Action handler){
+   var system=World.GetExistingSystemManaged<StyleSystem>();
+   if(system?.FillInputLocked==true)return;
+   MeasureHandler(name,()=>{if(system==null)handler();else system.RunMenuAction(handler);});
+  }
+  void MeasureHandler(string name,Action handler){var watch=Stopwatch.StartNew();try{handler();}finally{if(inputTimes.Count>=128)inputTimes.RemoveAt(0);inputTimes.Add(new{name,handlerMs=watch.Elapsed.TotalMilliseconds,utc=DateTime.UtcNow});}}
   public string TestUI(JObject a){
    string op=(string)a["op"]??"state";
    if(op=="state")return JsonConvert.SerializeObject(new{opened,selected=selected.value,dom=JToken.Parse(testDom),handlers=inputTimes});

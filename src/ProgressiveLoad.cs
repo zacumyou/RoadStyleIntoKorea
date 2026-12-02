@@ -6,18 +6,23 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  readonly Dictionary<Entity,int> deferredLoad=new Dictionary<Entity,int>();
  readonly RotationQueue<Entity> loadCandidates=new RotationQueue<Entity>();
  readonly HashSet<Entity> loadCandidateSet=new HashSet<Entity>();
+ readonly List<(Entity Owner,float Distance,bool Visible)> admissionCandidates=new List<(Entity,float,bool)>(64);
  int loadScanFrame=-1,loadScanWaves;
  bool progressiveLoad,loadBatchActive,admittingLoad;float loadReadyAt,lastUserEdit=-100;
  float loadStartedAt;bool visibleLoadReported;
- void CancelProgressiveLoad(){deferredLoad.Clear();loadCandidates.Clear();loadCandidateSet.Clear();loadScanFrame=-1;progressiveLoad=loadBatchActive=false;ResetLoadProgress();}
+ void CancelProgressiveLoad(){Mod.CurveResults?.FinishRestoreReads();deferredLoad.Clear();loadCandidates.Clear();loadCandidateSet.Clear();loadScanFrame=-1;progressiveLoad=loadBatchActive=false;ResetLoadProgress();}
  internal void PrioritizeUserEdit(){lastUserEdit=UnityEngine.Time.realtimeSinceStartup;loadBatchActive=false;}
- void DeferLoad(Entity owner,int flags){if(owner==Entity.Null)return;deferredLoad.TryGetValue(owner,out int old);deferredLoad[owner]=old|flags;if(loadCandidateSet.Add(owner))loadCandidates.Enqueue(owner);}
+ void DeferLoad(Entity owner,int flags){if(owner==Entity.Null)return;if(deferredLoad.TryGetValue(owner,out int old)){
+   if((old&flags)!=flags)deferredLoad[owner]=old|flags;
+   return;
+  }
+  deferredLoad.Add(owner,flags);if(loadCandidateSet.Add(owner))loadCandidates.Enqueue(owner);}
  // A normal refresh can fulfill saved load work before camera admission reaches it.
  // Consume only the category actually starting; later live invalidations stay queued.
  void ConsumeDeferredLoad(Entity owner,int flags){
   if(!deferredLoad.TryGetValue(owner,out int mask))return;
   int removed=mask&flags;if(removed==0)return;
-  mask&=~flags;if(mask==0)deferredLoad.Remove(owner);else deferredLoad[owner]=mask;
+  mask&=~flags;if(mask==0)RemoveDeferredOwner(owner);else deferredLoad[owner]=mask;
   TestTrace.Event("LOAD_FULFILLED",$"owner={owner} flags={removed} remaining={mask}");
  }
  void StageLoadWork(){
@@ -34,7 +39,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   queue.Clear();pending.Clear();centerOnlyPending.Clear();edgeOnlyPending.Clear();crossOnlyPending.Clear();pavingOnlyPending.Clear();approachPending.Clear();guideDirty.Clear();
   progressiveLoad=deferredLoad.Count>0;loadBatchActive=false;
   loadStartedAt=UnityEngine.Time.realtimeSinceStartup;visibleLoadReported=false;loadReadyAt=loadStartedAt;
-  StartLoadProgress();if(progressiveLoad)targetedActive=true;
+  StartLoadProgress();if(progressiveLoad)targetedActive=true;else Mod.CurveResults?.FinishRestoreReads();
  }
  void QueueDerivedGuide(Entity node,Entity source=default){
   if(!Live(node)||!EntityManager.HasBuffer<GuideChoice>(node)||!DerivedEndpointAllowed(node,source))return;
@@ -89,24 +94,27 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(loadScanWaves>=4){TestTrace.Count("load.admissionWaveLimit");return false;}
   loadScanWaves++;
   float3 focus=cityLoading?float3.zero:camera.activeCameraController.pivot;
-  var candidates=new List<(Entity Owner,float Distance,bool Visible)>();
-  int scanned=math.min(64,loadCandidates.Count);
-  for(int i=0;i<scanned;i++){
+  bool loading=LoadingThroughput;
+  int limit=LoadBudgetPolicy.RestoreAdmissionCount(queue.Count+approachPending.Count+manualDirty.Count+curbDirty.Count,loading);
+  var candidates=admissionCandidates; candidates.Clear();
+  int window=math.min(64,loadCandidates.Count),scanned=0;
+  while(scanned<window&&(!loading||candidates.Count<limit)){
+   scanned++;
    var owner=loadCandidates.Dequeue();
    if(!deferredLoad.TryGetValue(owner,out int flags)){loadCandidateSet.Remove(owner);continue;}
-   if(!Live(owner)){deferredLoad.Remove(owner);loadCandidateSet.Remove(owner);continue;}
+   if(!Live(owner)){RemoveDeferredOwner(owner);loadCandidateSet.Remove(owner);continue;}
    loadCandidates.Enqueue(owner);
    if(pending.Contains(owner)||approachPending.Contains(owner)||approachStopsPending.Contains(owner)||manualDirty.Contains(owner)||curbDirty.Contains(owner)||(approachWork!=null&&approachOwner==owner))continue;
-   if((LoadBudgetPolicy.First(flags)&7)!=0&&LoadNodeBoundaryPending(owner))continue;
-   if(LoadBudgetPolicy.First(flags)==32&&GuideDependenciesPending(owner))continue;
-   if(LoadBudgetPolicy.First(flags)==64&&ManualLoadDependenciesPending(owner))continue;
-   if(LoadBudgetPolicy.First(flags)==8&&PavingNodeDependenciesPending(owner))continue;
+   int first=LoadBudgetPolicy.First(flags);
+   if((first&7)!=0&&LoadNodeBoundaryPending(owner))continue;
+   if(first==32&&GuideDependenciesPending(owner))continue;
+   if(first==64&&ManualLoadDependenciesPending(owner))continue;
+   if(first==8&&PavingNodeDependenciesPending(owner))continue;
    float distance=cityLoading?0:LoadDistance(owner,focus);candidates.Add((owner,distance,cityLoading||LoadEligible(owner)));
   }
   TestTrace.Count("load.candidatesScanned",scanned);TestTrace.Count("load.candidatesReady",candidates.Count);
   if(candidates.Count==0){if(scanned>=loadCandidates.Count&&!HasStyleLoadWork()&&!visibleLoadReported){visibleLoadReported=true;}if(scanned>=loadCandidates.Count)loadReadyAt=now+.1f;return false;}
-  candidates.Sort((a,b)=>a.Visible==b.Visible?a.Distance.CompareTo(b.Distance):(a.Visible?-1:1));
-  int limit=LoadBudgetPolicy.RestoreAdmissionCount(queue.Count+approachPending.Count+manualDirty.Count+curbDirty.Count,LoadingThroughput);
+  if(!loading)candidates.Sort((a,b)=>a.Visible==b.Visible?a.Distance.CompareTo(b.Distance):(a.Visible?-1:1));
   bool admitted=false;
   for(int i=0;i<math.min(limit,candidates.Count);i++){
   var selected=candidates[i].Owner;float best=candidates[i].Distance;
@@ -115,7 +123,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   int mask=deferredLoad[selected],part=LoadBudgetPolicy.First(mask);
   if(part==32&&GuideDependenciesPending(selected))continue;
   mask&=~part;
-  if(mask==0)deferredLoad.Remove(selected);else deferredLoad[selected]=mask;
+  if(mask==0)RemoveDeferredOwner(selected);else deferredLoad[selected]=mask;
   visibleLoadReported=false;loadBatchActive=true;
   admittingLoad=true;
   try{

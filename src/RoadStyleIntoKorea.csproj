@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Configurations>Debug;Release</Configurations>
-    <Version>0.1.376</Version>
+    <Version>0.1.469</Version>
     <AssemblyName>RoadStyleIntoKorea</AssemblyName>
     <RootNamespace>RoadStyleIntoKorea</RootNamespace>
     <AssemblyTitle>ROAD STYLE INTO KOREA</AssemblyTitle>
@@ -21,6 +21,10 @@
     <LocalModsPath>$(MSBuildProjectDirectory)\..\local</LocalModsPath>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\lang\*.json" Exclude="..\lang\en-US.json;..\lang\ko-KR.json">
+      <LogicalName>RoadStyleIntoKorea.Languages.%(Filename).json</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
     <Reference Include="Newtonsoft.Json;cohtml.Net"><Private>false</Private></Reference>
     <Reference Include="Unity.Burst"><Private>false</Private></Reference>
     <Reference Include="System.Runtime.Serialization"><Private>false</Private></Reference>

@@ -28,16 +28,22 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(trace.Session==TestTrace.LastPath)TestTrace.Sample("Latency.UserFirstStart",System.Diagnostics.Stopwatch.GetTimestamp()-trace.Start);
   userWorkTrace[owner]=(trace.Start,true,trace.Session);
  }
- bool OwnerWorkPending(Entity e)=>(drawnWork!=null&&drawnWorkOwner==e)||deferredLoad.ContainsKey(e)||pending.Contains(e)||ownerWork.ContainsKey(e)||manualDirty.Contains(e)||curbDirty.Contains(e)||guideDirty.Contains(e)||approachPending.Contains(e)||approachStopsPending.Contains(e)||(approachWork!=null&&approachOwner==e)||nativePavingWaiting.Contains(e)||nativeCrossingWaiting.Exists(x=>x.Edge==e)||nativeCrossingRequests.Exists(x=>x.Edge==e)||flowPlans.ContainsKey(e)||AwaitingTopology(e);
+ static bool CrossingRequestPending(List<NativeCrossingRequest> requests,Entity owner){
+  for(int i=0;i<requests.Count;i++)if(requests[i].Edge==owner)return true;
+  return false;
+ }
+ bool OwnerWorkPending(Entity e)=>(drawnWork!=null&&drawnWorkOwner==e)||deferredLoad.ContainsKey(e)||pending.Contains(e)||ownerWork.ContainsKey(e)||manualDirty.Contains(e)||curbDirty.Contains(e)||guideDirty.Contains(e)||approachPending.Contains(e)||approachStopsPending.Contains(e)||(approachWork!=null&&approachOwner==e)||nativePavingWaiting.Contains(e)||CrossingRequestPending(nativeCrossingWaiting,e)||CrossingRequestPending(nativeCrossingRequests,e)||flowPlans.ContainsKey(e)||AwaitingTopology(e);
  Entity ReadyOwner(HashSet<Entity> candidates,Func<Entity,bool> ready){
   foreach(var e in userWork)if(candidates.Contains(e)&&ready(e))return e;
   foreach(var e in candidates)if(ready(e))return e;
   return Entity.Null;
  }
  bool RecordRegistered(Dictionary<Entity,Record> map,Entity owner){
-  if(map.TryGetValue(owner,out var r))foreach(var e in r.Paint)
-   if(Live(e)&&EntityManager.HasComponent<Game.Common.Created>(e)){TestTrace.Count("schedule.registrationBlockedProbe");return false;}
-  return true;
+  if(!map.TryGetValue(owner,out var r))return true;
+  bool blocked=PaintReadiness.Pending(EntityManager,r.Paint,ref r.RegistrationHint,true,out int probes);
+  CountReadiness(probes,blocked);
+  if(blocked)TestTrace.Count("schedule.registrationBlockedProbe");
+  return !blocked;
  }
  bool TickAuxiliary(){
   // Rotate categories; a continuous curb backlog must not starve decals/stops.

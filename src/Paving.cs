@@ -9,13 +9,6 @@ using Unity.Entities;
 using Unity.Mathematics;
 namespace RoadStyleIntoKorea
 {
-    [InternalBufferCapacity(0)]
-    public struct PavingChoice:IBufferElementData,ISerializable
-    {
-        public int Section,Kind,Style;public float Min,Max;
-        public void Serialize<T>(T w) where T:IWriter {w.Write(1);w.Write(Section);w.Write(Kind);w.Write(Style);w.Write(Min);w.Write(Max);}
-        public void Deserialize<T>(T r) where T:IReader {r.Read(out int v);r.Read(out Section);r.Read(out Kind);r.Read(out Style);r.Read(out Min);r.Read(out Max);if(v!=1||Style<0||Style>PavingPolicy.StyleCount)Style=0;}
-    }
     public partial class StyleSystem
     {
         internal sealed class PavingRegion
@@ -32,7 +25,7 @@ namespace RoadStyleIntoKorea
         List<PavingRegion> hoverPavingRegions=new List<PavingRegion>();
         readonly HashSet<Entity> pavingOnlyPending=new HashSet<Entity>();
         internal string PavingHint="";
-        internal void CyclePavingBrush(){S.PavingBrush=(PavingStyle)PavingPolicy.NextStyle((int)S.PavingBrush);}
+        internal void CyclePavingBrush(){S.PavingSurfaceId="";S.PavingBrush=(PavingStyle)PavingPolicy.NextStyle((int)S.PavingBrush);}
         string PieceName(Entity piece)
         {
             var name=assets.Name(piece);if(name.Length>0)return name;
@@ -64,9 +57,9 @@ namespace RoadStyleIntoKorea
             }
             foreach(var p in EntityManager.GetBuffer<NetCompositionPiece>(cp,true))
             {
-                if((p.m_SectionFlags&(NetSectionFlags.Median|NetSectionFlags.Hidden|NetSectionFlags.HiddenSurface|NetSectionFlags.Underground|NetSectionFlags.Overhead))!=0||
+                if((p.m_SectionFlags&(NetSectionFlags.Hidden|NetSectionFlags.HiddenSurface|NetSectionFlags.Underground|NetSectionFlags.Overhead))!=0||
                    (p.m_PieceFlags&(NetPieceFlags.Side|NetPieceFlags.Bottom))!=0)continue;
-                int kind=PavingPolicy.Kind(PieceName(p.m_Piece));if(kind==0||p.m_Size.x<.5f)continue;
+                int kind=(p.m_SectionFlags&NetSectionFlags.Median)!=0?3:PavingPolicy.Kind(PieceName(p.m_Piece));if(kind==0||p.m_Size.x<.5f)continue;
                 float min=p.m_Offset.x-p.m_Size.x*.5f,max=p.m_Offset.x+p.m_Size.x*.5f;
                 if(kind==1){if(p.m_Offset.x>=0)min+=.6f;else max-=.6f;}
                 var spans=new List<float2>{new float2(min,max)};
@@ -129,15 +122,17 @@ namespace RoadStyleIntoKorea
                    (math.abs(next.Min-group[i].Max)<.05f||math.abs(next.Max-group[i].Min)<.05f))group.Add(next);
             return group;
         }
-        int PavingSelection(Entity edge,PavingRegion region,List<PavingChoice> choices)
+        int PavingSelection(Entity edge,PavingRegion region,List<PavingChoice> choices)=>SelectedPaving(edge,region,choices).Style;
+        PavingChoice SelectedPaving(Entity edge,PavingRegion region,List<PavingChoice> choices)
         {
-            foreach(var c in choices)if(Matches(c,region))return c.Style;
+            foreach(var c in choices)if(Matches(c,region))return c;
             // Existing saves selected the inner RB empty piece only. The adjacent
             // shoulder is part of the same physical surface, not another road.
-            foreach(var part in PavingGroup(edge,region))foreach(var c in choices)if(Matches(c,part))return c.Style;
-            return 0;
+            foreach(var part in PavingGroup(edge,region))foreach(var c in choices)if(Matches(c,part))return c;
+            return default;
         }
         bool AutomaticPavingRegion(Entity edge,PavingRegion region){
+            if(region.Kind==3)return false;
             if(region.Kind!=2)return true;
             if(!EntityManager.HasComponent<Composition>(edge))return false;
             var cp=EntityManager.GetComponentData<Composition>(edge).m_Edge;
@@ -151,10 +146,12 @@ namespace RoadStyleIntoKorea
             }
             return min<max&&(region.Max<=min+.05f||region.Min>=max-.05f);
         }
-        internal void ChoosePaving(Entity edge,PavingRegion region,bool reset)
+        internal void ChoosePaving(Entity edge,PavingRegion region,bool reset,bool brush=false)
         {
             if(region==null||S==null||!S.Enabled||!S.Paving||!IsRoad(edge))return;
-            if(!reset)
+            var selection=new PavingChoice{Style=(int)S.PavingBrush,WorldLocked=brush&&S.PavingWorldLocked};
+            if(brush&&!reset&&BrushSurface.Length>0)selection.Surface=PavingChoice.SurfaceKey(BrushSurface);
+            if(!reset&&!math.any(selection.Surface!=0))
             {
                 if(assets.Named.Count==0)assets.Refresh(EntityManager,World.GetExistingSystemManaged<PrefabSystem>());
                 foreach(float w in PavingPolicy.Widths)
@@ -167,7 +164,7 @@ namespace RoadStyleIntoKorea
             {
                 // Resolve once before changing choices or scheduling three owners.
                 // A material failure leaves the previous selection and visuals intact.
-                try{PavingMaterial((int)S.PavingBrush);}
+                try{if(!ResolveFinish(selection,out int materialStyle,out _,out _)){Status="Surface unavailable: "+BrushSurface;return;}PavingMaterial(materialStyle);}
                 catch(Exception error){Status="보도 재질 준비 실패 / Paving material unavailable: "+error.Message;return;}
                 if(PavingPolicy.Mixed(PieceName(region.Piece.m_Piece))&&NativePavingTemplate(region.Piece.m_Piece)==null)
                 {Status="원본 보도 메시를 읽지 못했습니다 / Native sidewalk mesh unavailable";return;}
@@ -175,13 +172,14 @@ namespace RoadStyleIntoKorea
             if(!EntityManager.HasBuffer<PavingChoice>(edge)){if(reset)return;EntityManager.AddBuffer<PavingChoice>(edge);}
             var group=PavingGroup(edge,region);
             var choices=EntityManager.GetBuffer<PavingChoice>(edge);
+            bool changed=false;
             foreach(var part in group)
             {
                 int index=-1;for(int i=0;i<choices.Length;i++)if(Matches(choices[i],part)){index=i;break;}
                 if(reset){if(index>=0){ToolResetHandled=true;choices.RemoveAt(index);}}
-                else {var c=new PavingChoice{Section=part.Section,Kind=part.Kind,Style=(int)S.PavingBrush,Min=part.Min,Max=part.Max};if(index>=0)choices[index]=c;else choices.Add(c);}
+                else {var c=selection;c.Section=part.Section;c.Kind=part.Kind;c.Min=part.Min;c.Max=part.Max;if(index>=0){var old=choices[index];if(old.Style==c.Style&&old.WorldLocked==c.WorldLocked&&old.Surface.Equals(c.Surface)&&old.Min==c.Min&&old.Max==c.Max)continue;choices[index]=c;}else choices.Add(c);changed=true;}
             }
-            if(reset&&!ToolResetHandled)return;
+            if(reset?!ToolResetHandled:brush&&!changed)return;
             if((EntityManager.HasBuffer<CurbChoice>(edge)||EntityManager.HasBuffer<GutterChoice>(edge)))EnqueueCurb(edge);
             EnqueuePaving(edge);
             var ends=EntityManager.GetComponentData<Edge>(edge);EnqueuePaving(ends.m_Start);EnqueuePaving(ends.m_End);
@@ -210,13 +208,14 @@ namespace RoadStyleIntoKorea
                 while(r.PavingBatches.Count>0){var batch=r.PavingBatches[0];r.PavingBatches.RemoveAt(0);foreach(var upload in FlushPavingBatchSteps(r,batch))yield return upload;}
             }finally{r.BatchPaving=false;r.StagePavingUploads=false;r.PavingBatches.Clear();r.PavingUploads.Clear();}
             QueueWalkHeight(edge);QueueDetailJoins(edge);
+            if(SafeNode(edge)&&EntityManager.HasBuffer<ConnectedEdge>(edge))foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(edge,true))if(EntityManager.HasBuffer<NodeSideRoadChoice>(link.m_Edge)){EnqueueEdgeOnly(edge);break;}
             if(EntityManager.HasBuffer<ManualDecalChoice>(edge))foreach(var choice in EntityManager.GetBuffer<ManualDecalChoice>(edge,true))if(choice.Kind==9||choice.Kind==10){manualDirty.Add(edge);break;}
         }
         void ApplyPavingGeometry(Entity edge,Record r){foreach(var step in PavingGeometrySteps(edge,r)){} }
         IEnumerable<int> PavingGeometrySteps(Entity edge,Record r)
         {
             if(preservePavingForWork)yield break;
-            if(EntityManager.HasComponent<Node>(edge)){foreach(var step in CornerPavingSteps(edge,r))yield return step;yield break;}
+            if(EntityManager.HasComponent<Node>(edge)){foreach(var step in NodeSideRoadSteps(edge,r))yield return step;foreach(var step in CornerPavingSteps(edge,r))yield return step;yield break;}
             if(!EntityManager.HasComponent<EdgeGeometry>(edge))yield break;
             // 0.1.329: cloned NetPiecePrefab variants can fail in BatchMeshSystem
             // after registration. Preserve native compositions and use the existing
@@ -230,11 +229,13 @@ namespace RoadStyleIntoKorea
             if(!S.Paving||!EntityManager.HasBuffer<PavingChoice>(edge)){foreach(var step in PaintSideRoadApronSteps(edge,r,preparedOpenings))yield return step;yield break;}
             var choices=new List<PavingChoice>();foreach(var c in EntityManager.GetBuffer<PavingChoice>(edge,true))choices.Add(c);
             var shape=EntityManager.GetComponentData<EdgeGeometry>(edge);
+            var entrances=SideRoadOpenings(edge,false);
+            var cells=entrances.Count>0?SideRoadCutGeometry.Cells(entrances):null;
             foreach(var region in PavingRegions(edge))
             {
-                int style=PavingSelection(edge,region,choices);
-                if(style<1||style>PavingPolicy.StyleCount)continue;
-                foreach(var step in PaintNativePavingSteps(edge,r,style,region,shape))yield return step;
+                var choice=SelectedPaving(edge,region,choices);
+                if(!ResolveFinish(choice,out int style,out float scale,out string identity,edge))continue;
+                foreach(var step in PaintNativePavingSteps(edge,r,style,region,shape,cells,choice.WorldLocked,scale,identity))yield return step;
             }
             foreach(var step in PaintSideRoadApronSteps(edge,r,preparedOpenings))yield return step;
         }
@@ -242,11 +243,13 @@ namespace RoadStyleIntoKorea
         {
             if(!S.Paving||!EntityManager.HasBuffer<ConnectedEdge>(node))yield break;
             // Copy buffers before PaintLane performs structural changes.
-            var edges=new List<Entity>();foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(node,true))edges.Add(c.m_Edge);
+            var edges=new List<Entity>();foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(IsRoad(c.m_Edge))edges.Add(c.m_Edge);
+            if(RoundaboutNode(node)){foreach(var step in RoundaboutPavingSteps(node,record,edges))yield return step;yield break;}
             foreach(var edge in edges)
             {
                 if(nativePavingBindings.ContainsKey(edge))continue;
-                if(!IsRoad(edge)||!EntityManager.HasBuffer<PavingChoice>(edge)||!EntityManager.HasComponent<Composition>(edge))continue;
+                var preview=record.HoverPreview;
+                if(!IsRoad(edge)||(preview==null?!EntityManager.HasBuffer<PavingChoice>(edge):edge!=preview.Edge)||!EntityManager.HasComponent<Composition>(edge))continue;
                 var ends=EntityManager.GetComponentData<Edge>(edge);bool start=ends.m_Start==node;
                 if(start&&!EntityManager.HasComponent<StartNodeGeometry>(edge)||!start&&!EntityManager.HasComponent<EndNodeGeometry>(edge))continue;
                 var cp=EntityManager.GetComponentData<Composition>(edge);
@@ -255,11 +258,13 @@ namespace RoadStyleIntoKorea
                 var data=EntityManager.GetComponentData<NetCompositionData>(composition);
                 var shape=start?EntityManager.GetComponentData<StartNodeGeometry>(edge).m_Geometry:EntityManager.GetComponentData<EndNodeGeometry>(edge).m_Geometry;
                 if(shape.m_MiddleRadius>0||data.m_Width<1)continue; // roundabout annuli need separate ownership rules
-                var choices=new List<PavingChoice>();foreach(var c in EntityManager.GetBuffer<PavingChoice>(edge,true))choices.Add(c);
+                var choices=new List<PavingChoice>();if(preview==null)foreach(var c in EntityManager.GetBuffer<PavingChoice>(edge,true))choices.Add(c);
                 foreach(var region in PavingRegions(edge))
                 {
-                    int style=PavingSelection(edge,region,choices);
-                    if(style<1||style>PavingPolicy.StyleCount)continue;
+                    // Interior islands do not follow the outside sidewalk corner warp.
+                    if(region.Kind==3||preview!=null&&!preview.Contains(region))continue;
+                    var choice=preview!=null?new PavingChoice{Style=1}:SelectedPaving(edge,region,choices);
+                    if(!ResolveFinish(choice,out int style,out float scale,out string identity,node))continue;
                     // Start-node local cross-sections face into the junction, opposite
                     // to the edge. Preserve the distance from the outside road edge.
                     float min=start?-region.PaintMax:region.PaintMin,max=start?-region.PaintMin:region.PaintMax;
@@ -290,7 +295,7 @@ namespace RoadStyleIntoKorea
                     float da=math.distance((a.a+b.a)*.5f,endPoint),dd=math.distance((a.d+b.d)*.5f,endPoint);
                     if(start?da<dd:dd<da){a=Geometry.Reverse(a);b=Geometry.Reverse(b);}
                     float phase=start?float.NaN:region.FirstArc.Length+region.SecondArc.Length;
-                    foreach(var step in PaintNativeCornerSteps(node,record,style,region.Kind,composition,segment,origin,width,min,max,right,start,a,b,phase,curbAtA,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft,raise,PavingPolicy.Bay(PieceName(region.Piece.m_Piece)),CornerPavingWarp(node,edge,region,start,right,data,segment,origin,width,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft)))yield return step;
+                    foreach(var step in PaintNativeCornerSteps(node,record,style,choice.WorldLocked,scale,identity,region.PaintMin+region.PaintMax<0,region.Kind,composition,segment,origin,width,min,max,right,start,a,b,phase,curbAtA,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft,raise,PavingPolicy.Bay(PieceName(region.Piece.m_Piece)),CornerPavingWarp(node,edge,region,start,right,data,segment,origin,width,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft)))yield return step;
                 }
             }
         }

@@ -6,7 +6,19 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
  internal int SpeedBrush,TextBrush;internal bool SignSearchFocused;internal string SignHover="";
  internal void CycleRoadSign(int kind){if(kind==5)SpeedBrush=SpeedBrush/13*13+(SpeedBrush%13+1)%13;else TextBrush=RoadSignPolicy.NextText(TextBrush);}
  internal void SelectRoadSign(int kind,int value){if(kind==5)SpeedBrush=math.clamp(value,0,38);else if(kind==6)TextBrush=math.clamp(value,0,RoadSignPolicy.TextValueCount-1);}
- int RoadKmh(Entity road){var ps=World.GetExistingSystemManaged<PrefabSystem>();return ps!=null&&ps.TryGetPrefab<RoadPrefab>(Prefab(road),out var p)&&p!=null?RoadSignPolicy.Kmh(p.m_SpeedLimit):0;}
+ int RoadKmh(Entity road){
+  // Actual segment lane policy, not temporary curve/traffic-limited m_SpeedLimit.
+  // RoadRailSpeeds writes CustomSpeed(km/h)/1.8 into m_DefaultSpeedLimit.
+  int speed=0;bool mixed=false;
+  if(EntityManager.HasBuffer<Game.Net.SubLane>(road))foreach(var item in EntityManager.GetBuffer<Game.Net.SubLane>(road,true)){
+   var lane=item.m_SubLane;if(!Live(lane)||EntityManager.HasComponent<Game.Tools.Temp>(lane)||EntityManager.HasComponent<Game.Net.MasterLane>(lane)||EntityManager.HasComponent<Game.Net.SecondaryLane>(lane)||!EntityManager.HasComponent<Game.Net.CarLane>(lane))continue;
+   if(!EntityManager.HasComponent<Game.Common.Owner>(lane)||EntityManager.GetComponentData<Game.Common.Owner>(lane).m_Owner!=road)continue;
+   int candidate=RoadSignPolicy.LaneKmh(EntityManager.GetComponentData<Game.Net.CarLane>(lane).m_DefaultSpeedLimit);if(candidate<=0)continue;
+   if(speed!=0&&speed!=candidate){mixed=true;break;}speed=candidate;
+  }
+  if(speed>0&&!mixed)return speed;
+  var ps=World.GetExistingSystemManaged<PrefabSystem>();return ps!=null&&ps.TryGetPrefab<RoadPrefab>(Prefab(road),out var p)&&p!=null?RoadSignPolicy.Kmh(p.m_SpeedLimit):0;
+ }
  string RoadSignAsset(Entity road,ManualDecalChoice c)=>RoadSignPolicy.Asset(c.Kind,c.Symbol,c.Width,c.Kind==5?RoadKmh(road):0);
  bool RoadSignReady(string name){var e=assets.Get(name);return e!=Entity.Null&&EntityManager.HasComponent<ObjectData>(e);}
  bool SignSpace(Entity road,Record record,Drive drive,float at,float half){

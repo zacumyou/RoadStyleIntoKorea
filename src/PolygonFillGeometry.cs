@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Unity.Mathematics;
 using RoadStyleIntoKorea.ThirdParty;
@@ -7,6 +7,8 @@ namespace RoadStyleIntoKorea {
  internal static partial class PolygonFillGeometry {
   const double Scale=1000;
   internal const float Width=.15f,Spacing=1.5f;
+  internal static float NormalizeAngle(float angle)=>math.isfinite(angle)?((math.round(angle/15)*15)%360+360)%360:0;
+  internal static float2 HatchDirection(bool mirror,float angle){float radians=math.radians((mirror?-45:45)+NormalizeAngle(angle));return new float2(math.cos(radians),math.sin(radians));}
   internal static float Cross(float2 a,float2 b)=>a.x*b.y-a.y*b.x;
   internal static float Area(List<float2> p){float a=0;for(int i=0;i<p.Count;i++)a+=Cross(p[i],p[(i+1)%p.Count]);return a*.5f;}
   internal static bool Contains(List<float2> p,float2 q){bool inside=false;for(int i=0,j=p.Count-1;i<p.Count;j=i++)if((p[i].y>q.y)!=(p[j].y>q.y)&&q.x<(p[j].x-p[i].x)*(q.y-p[i].y)/(p[j].y-p[i].y)+p[i].x)inside=!inside;return inside;}
@@ -37,7 +39,7 @@ namespace RoadStyleIntoKorea {
   }  static List<IntPoint> Path(List<float2> p){var r=new List<IntPoint>();foreach(var v in p)r.Add(new IntPoint((long)Math.Round(v.x*Scale),(long)Math.Round(v.y*Scale)));if(!Clipper.Orientation(r))r.Reverse();return Clipper.CleanPolygon(r,2);}
   static List<float2> Points(List<IntPoint> p){var r=new List<float2>();foreach(var v in p)r.Add(new float2((float)(v.X/Scale),(float)(v.Y/Scale)));return r;}
   // The hatching band is intersected with the ORIGINAL boundary: zero padding.
-  internal static List<List<float2>> Build(List<float2> boundary,int mode,float spacing=Spacing,bool mirror=false){
+  internal static List<List<float2>> Build(List<float2> boundary,int mode,float spacing=Spacing,bool mirror=false,float angle=0){
    var output=new List<List<float2>>();if(!Valid(boundary)||mode<1||mode>3)return output;
    spacing=math.isfinite(spacing)&&spacing>=.5f?math.clamp(spacing,.5f,6):Spacing;
    var path=Path(boundary);
@@ -53,7 +55,7 @@ namespace RoadStyleIntoKorea {
      }}
     }
    }else{
-    var direction=math.normalize(new float2(1,mirror?-1:1));var normal=new float2(-direction.y,direction.x);float lo=float.MaxValue,hi=float.MinValue,alongLo=lo,alongHi=hi;
+    var direction=HatchDirection(mirror,angle);var normal=new float2(-direction.y,direction.x);float lo=float.MaxValue,hi=float.MinValue,alongLo=lo,alongHi=hi;
     foreach(var p in boundary){float d=math.dot(p,normal),u=math.dot(p,direction);lo=math.min(lo,d);hi=math.max(hi,d);alongLo=math.min(alongLo,u);alongHi=math.max(alongHi,u);}
     for(float d=(float)Math.Floor(lo/spacing)*spacing;d<=hi;d+=spacing){
      var stripe=Path(new List<float2>{direction*(alongLo-1)+normal*(d-Width/2),direction*(alongHi+1)+normal*(d-Width/2),direction*(alongHi+1)+normal*(d+Width/2),direction*(alongLo-1)+normal*(d+Width/2)});

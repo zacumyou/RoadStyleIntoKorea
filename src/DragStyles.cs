@@ -79,7 +79,7 @@ namespace RoadStyleIntoKorea {
       }
       foreach(var node in nodes){
        if(!Live(node))continue;
-       EntityManager.RemoveComponent<RemovedPaintChoice>(node);EntityManager.RemoveComponent<ManualDecalChoice>(node);DirtyRelatedFills(node);EntityManager.RemoveComponent<DrawnLineChoice>(node);manualDirty.Add(node);
+       EntityManager.RemoveComponent<RemovedPaintChoice>(node);EntityManager.RemoveComponent<ManualDecalChoice>(node);RemoveDrawnChoices(node);manualDirty.Add(node);
        if(SafeNode(node))guideCommands.Enqueue(new GuideCommand{Node=node,Kind=3});
       }
      }

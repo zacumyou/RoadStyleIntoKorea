@@ -23,7 +23,7 @@ namespace RoadStyleIntoKorea {
    using(var stream=new MemoryStream())using(var writer=new BinaryWriter(stream,Encoding.UTF8)){
     writer.Write("RSIK-render-batch-310-v1");writer.Write(history);writer.Write(lift);writer.Write(hard);writer.Write(Fragments.Count);
     foreach(var fragment in Fragments){if(fragment.Key==null)return null;writer.Write(fragment.Key);writer.Write(fragment.Count);}
-    writer.Flush();return PavingResultCache.Hash(stream.ToArray());
+    writer.Flush();return PavingResultCache.Hash(stream);
    }
   }
   internal void Resolve(out List<float3> p,out List<int> f,out List<float2> uv){

@@ -5,16 +5,17 @@ namespace RoadStyleIntoKorea {
 public partial class RoadMenuUI:Game.UI.UISystemBase {
  bool preferenceSavePending;float preferenceSaveAt;
  void QueuePreferenceSave(){preferenceSavePending=true;preferenceSaveAt=UnityEngine.Time.realtimeSinceStartup+.75f;}
- internal void FlushPreferenceSave(){if(!preferenceSavePending)return;preferenceSavePending=false;try{TraceInput("preferencesFlush",()=>Mod.Options?.ApplyAndSave());}catch(System.Exception e){TestTrace.Event("ERROR","Preference save "+e);}}
+ internal void FlushPreferenceSave(){if(!preferenceSavePending)return;preferenceSavePending=false;try{MeasureHandler("preferencesFlush",()=>Mod.Options?.ApplyAndSave());}catch(System.Exception e){TestTrace.Event("ERROR","Preference save "+e);}}
  protected override void OnDestroy(){FlushPreferenceSave();base.OnDestroy();}
  ValueBinding<bool> loadVisible,loadFinishing,loadComplete;ValueBinding<int> loadDone,loadTotal;
  ValueBinding<string> recentTools,recentTextSigns;
- ValueBinding<bool> fillManual,fillEditing,fillBusy,fillValid;ValueBinding<float> fillSpacing;ValueBinding<bool> fillMirror;ValueBinding<int> lineFill;ValueBinding<bool> open;ValueBinding<string> selected;ValueBinding<int> brush,brushNext;
+ ValueBinding<string> fillContext;
+ ValueBinding<bool> fillManual,fillEditing,fillBusy,fillValid;ValueBinding<float> fillSpacing,fillAngle;ValueBinding<bool> fillMirror;ValueBinding<int> lineFill;ValueBinding<bool> open;ValueBinding<string> selected;ValueBinding<int> brush,brushNext;
  ValueBinding<string> signIcons;float nextSignIcons;ValueBinding<string> presetState;string lastPresetState="";
  bool opened;ValueBinding<string> signHover,menuQuery,menuPlacement;
  ValueBinding<bool> guideReady;ValueBinding<int> guideStep;
  public override GameMode gameMode=>GameMode.Game;
- protected override void OnCreate(){base.OnCreate();
+ protected override void OnCreate(){base.OnCreate();InitializeParallelBindings();InitializePavingBindings();
   AddBinding(new TriggerBinding<string>("RoadStyleIntoKorea","testDom",v=>{if(v!=null&&v.Length<65536)testDom=v;}));
   AddBinding(loadVisible=new ValueBinding<bool>("RoadStyleIntoKorea","loadVisible",false));
   AddBinding(loadFinishing=new ValueBinding<bool>("RoadStyleIntoKorea","loadFinishing",false));
@@ -53,6 +54,8 @@ public partial class RoadMenuUI:Game.UI.UISystemBase {
   AddBinding(selected=new ValueBinding<string>("RoadStyleIntoKorea","selected",""));
   AddBinding(brush=new ValueBinding<int>("RoadStyleIntoKorea","brush",2));
   AddBinding(brushNext=new ValueBinding<int>("RoadStyleIntoKorea","brushNext",3));
+  AddBinding(fillContext=new ValueBinding<string>("RoadStyleIntoKorea","fillContext",""));
+  AddBinding(Tracked<string>("RoadStyleIntoKorea","fillContextCommand",v=>World.GetExistingSystemManaged<StyleSystem>()?.FillContextCommand(v)));
   AddBinding(fillManual=new ValueBinding<bool>("RoadStyleIntoKorea","fillManual",false));
   AddBinding(Tracked<bool>("RoadStyleIntoKorea","fillManual",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillManual(v)));
   AddBinding(fillEditing=new ValueBinding<bool>("RoadStyleIntoKorea","fillEditing",false));
@@ -60,6 +63,8 @@ public partial class RoadMenuUI:Game.UI.UISystemBase {
   AddBinding(fillBusy=new ValueBinding<bool>("RoadStyleIntoKorea","fillBusy",false));
   AddBinding(Tracked<string>("RoadStyleIntoKorea","fillEdit",v=>World.GetExistingSystemManaged<StyleSystem>()?.FillEditCommand(v)));
   AddBinding(fillSpacing=new ValueBinding<float>("RoadStyleIntoKorea","fillSpacing",1.5f));
+  AddBinding(fillAngle=new ValueBinding<float>("RoadStyleIntoKorea","fillAngle",0));
+  AddBinding(Tracked<float>("RoadStyleIntoKorea","fillAngle",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillAngle(v)));
   AddBinding(fillMirror=new ValueBinding<bool>("RoadStyleIntoKorea","fillMirror",false));
   AddBinding(Tracked<float>("RoadStyleIntoKorea","fillSpacing",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillSpacing(v)));
   AddBinding(Tracked<bool>("RoadStyleIntoKorea","fillMirror",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillMirror(v)));
@@ -84,19 +89,24 @@ public partial class RoadMenuUI:Game.UI.UISystemBase {
    return;
   }
   if(command=="menu"){opened=!opened;if(!opened){var system=World.GetExistingSystemManaged<StyleSystem>();if(system!=null){system.MenuSearchFocused=false;system.ClearPresetSample();}}if(!opened&&tools.activeTool is EdgeStyleTool)tools.activeTool=World.GetOrCreateSystemManaged<DefaultToolSystem>();return;}
+  if(command=="TactileDraw"||command=="CyclePathDraw"){
+   var s=World.GetExistingSystemManaged<StyleSystem>();var menus=World.GetExistingSystemManaged<EdgeMenuSystem>();
+   if(s!=null&&menus!=null&&menus.Tools.TryGetValue("DrawLine",out var drawPrefab)){s.EndLineEdit();s.LineBrush=command=="TactileDraw"?17:18;tools.ActivatePrefabTool(drawPrefab);}return;
+  }
   var menu=World.GetExistingSystemManaged<EdgeMenuSystem>();
   if(menu!=null&&menu.Tools.TryGetValue(command,out var prefab)){
    if(tools.activeTool is EdgeStyleTool active&&active.GetPrefab()==prefab)tools.activeTool=World.GetOrCreateSystemManaged<DefaultToolSystem>();
-   else tools.ActivatePrefabTool(prefab);
+   else {if(command=="Paving")World.GetExistingSystemManaged<StyleSystem>()?.RefreshPavingSurfaces();if(command=="ParallelLane")World.GetExistingSystemManaged<StyleSystem>()?.RefreshParallelAssets();tools.ActivatePrefabTool(prefab);}
   }
  }
  }
- protected override void OnUpdate(){if(preferenceSavePending&&UnityEngine.Time.realtimeSinceStartup>=preferenceSaveAt)FlushPreferenceSave();using(TestTrace.Measure("RoadMenuUI.OnUpdate")){base.OnUpdate();open.Update(opened);recentTools.Update(Mod.Options?.RecentTools??"");recentTextSigns.Update(Mod.Options?.RecentTextSigns??"");menuPlacement.Update(Mod.Options?.MenuPlacement??"");
+ protected override void OnUpdate(){if(preferenceSavePending&&UnityEngine.Time.realtimeSinceStartup>=preferenceSaveAt)FlushPreferenceSave();using(RuntimeCostTrace.Measure("RoadMenuUI"))using(TestTrace.Measure("RoadMenuUI.OnUpdate")){base.OnUpdate();open.Update(opened);recentTools.Update(Mod.Options?.RecentTools??"");recentTextSigns.Update(Mod.Options?.RecentTextSigns??"");menuPlacement.Update(Mod.Options?.MenuPlacement??"");
   var tool=World.GetExistingSystemManaged<ToolSystem>()?.activeTool as EdgeStyleTool;
   selected.Update(tool?.GetPrefab()?.name??"");
   var system=World.GetExistingSystemManaged<StyleSystem>();
-  fillManual.Update(system?.FillManualMode==true);fillEditing.Update(system?.FillEditing==true);fillBusy.Update(system?.FillInputLocked==true);fillValid.Update(system?.FillPreviewValid==true);
-  lineFill.Update(system?.LineFillMode??0);fillSpacing.Update(system?.LineFillSpacing??1.5f);fillMirror.Update(system?.LineFillMirror??false);
+  fillContext.Update(system?.FillContextState??"");
+  UpdateParallelBindings(system,tool);UpdatePavingBindings(system,tool);fillManual.Update(system?.FillManualMode==true);fillEditing.Update(system?.FillEditing==true);fillBusy.Update(system?.FillInputLocked==true);fillValid.Update(system?.FillPreviewValid==true);
+  lineFill.Update(system?.LineFillMode??0);fillSpacing.Update(system?.LineFillSpacing??1.5f);fillMirror.Update(system?.LineFillMirror??false);fillAngle.Update(system?.LineFillAngle??0);
   loadVisible.Update(system?.LoadProgressVisible==true);loadFinishing.Update(system?.LoadProgressFinishing==true);loadComplete.Update(system?.LoadProgressComplete==true);
   loadDone.Update(system?.LoadProgressDone??0);loadTotal.Update(system?.LoadProgressTotal??0);
   if(opened&&system!=null){var state=system.PresetStateJson();if(state!=lastPresetState){lastPresetState=state;presetState.Update(state);}}guideReady.Update(tool?.IsGuideMode==true&&system?.GuideReady==true);guideStep.Update(system?.GuideStep??0);

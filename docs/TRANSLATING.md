@@ -1,28 +1,53 @@
-# I18NEveryWhere translation support (0.1.214)
+# Built-in translations and I18NEveryWhere (0.1.469)
 
-RSIK uses the game localization dictionary. I18NEveryWhere is optional: Korean and English remain built in, and English is the fallback for other languages. No I18NEveryWhere assembly reference or required-mod dependency was added.
+RSIK registers its own dictionaries with the game localization manager. No translation mod or network connection is required at runtime. RSIK follows the game language by default. In the mod options, open Apply and choose Mod language to select any bundled language independently.
 
-## Contributing a translation
+| Language | Locale |
+| --- | --- |
+| English | en-US |
+| Korean | ko-KR |
+| Simplified Chinese | zh-HANS |
+| Traditional Chinese | zh-HANT |
+| Japanese | ja-JP |
+| Spanish | es-ES |
+| Brazilian Portuguese | pt-BR |
+| Polish | pl-PL |
+| Italian | it-IT |
+| French | fr-FR |
+| Russian | ru-RU |
+| German | de-DE |
+| Standard Arabic | ar-SA |
+| Egyptian Arabic | arz-EG |
+| Bengali | bn-BD |
+| Hausa | ha-NG |
+| Hindi | hi-IN |
+| Indonesian | id-ID |
+| Marathi | mr-IN |
+| Nigerian Pidgin | pcm-NG |
+| Swahili | sw-KE |
+| Telugu | te-IN |
+| Urdu | ur-PK |
+| Vietnamese | vi-VN |
 
-1. Copy `lang/en-US.json` as `<localeId>.json` (for example `de-DE.json`). Translate values only. Keep keys, numbers/units where appropriate, and whitespace in status fragments. `RSIK.Menu.Language` is an internal fallback marker: retain `en` for a new language; it does not prevent translated keys from being used.
-2. For a local test, place the file in `Mods/RoadStyleIntoKorea/lang/` next to the supplied `en-US.json` and `ko-KR.json`. Select the same game locale and reload translations using I18NEveryWhere or restart the game. Missing entries fall back to English.
-3. For a separate community translation mod, follow I18NEveryWhere's language-pack format. Its centralized files live under `Localization/<localeId>/*.json`. Do not edit the subscribed RSIK cache: an update can replace it.
-4. To replace an existing native Korean/English entry, enable I18NEveryWhere's **Overwrite** setting. Its default hook preserves entries native to the active language when this is off. This differs from missing entries inherited from the fallback language.
+All 24 dictionaries contain 650 keys: settings, tool labels, brush choices, fill controls, road-sign labels, tooltips and status messages. Road markings themselves retain Korean glyphs; this changes UI text, not meshes or textures. Asset-pack translations belong to the separate asset pack.
 
-The catalog includes settings, tool names, brush choices, hints, text-marking labels, search controls and status fragments. Searches accept translated tool/sign labels as well as existing Korean/English names. The road markings themselves intentionally retain Korean glyphs; these JSON files change UI text, not meshes/textures. Asset-pack 163071 localization remains in that separate asset pack.
+## Community overrides
 
-## Maintaining the source
+The existing keys and flat `lang/<localeId>.json` files remain available to I18NEveryWhere. It remains optional. Native entries may require that mod's Overwrite option to replace them; merely editing the exported JSON does not change RSIK's embedded dictionaries. Prefer a separate community language pack so RSIK updates do not replace personal translations. The upstream override contract was previously reviewed on 2026-10-13; it was not retested live in this update.
 
-- Edit `localization/ui.json` for UI/status values and retain existing keys. `tools/generate-localization.cjs` generates the C# native source and UI fallback catalog.
-- Existing settings/tool strings remain in `src/Settings.cs` and `src/ToolText.cs`.
-- `build.ps1` runs the generator, builds using the official SDK, then runs `tools/LocaleExport`. The exporter invokes the compiled `Locale.ReadEntries` and the installed game's actual ModSetting key methods, so exported IDs and values match native entries rather than guessed key patterns. It creates a Settings object for key generation only and does not load the mod or game systems.
-- The build verifies matching Korean/English keys and UI references, and includes `lang` recursively. The installer preserves and copies subdirectories.
-- UI override tests exercise a third-language tool label, search/category and brush instructions. These are component tests, not a live game/I18NEveryWhere test.
+## Maintaining translations
 
-## Contract checked 2026-10-13
+- English/Korean UI source: `localization/ui.json`; native settings/tool source: `src/Settings.cs` and `src/ToolText.cs`.
+- Run `tools/generate-localization.cjs` after changing UI source. It generates the C# dictionary and UI fallback catalog.
+- Additional language sources: `lang/<localeId>.json`. These are embedded into the DLL at build time. Missing future entries fall back to current English.
+- `localization/reviewed-overrides.json` records terminology corrections. The checked-in language files are the build input; review helpers do not run during normal builds or gameplay.
+- `tools/LocaleExport` invokes the compiled providers and actual game setting-key methods without loading the game. It exports all 24 native dictionaries. `tools/verify-localization.cjs` checks key parity, UI references, numeric values, shortcuts and whitespace in concatenated status fragments.
+- Keep keys, control shortcuts, units, brand names and numeric values intact. Preserve leading/trailing whitespace. `RSIK.Menu.Language` is `ko` / `en` for the original languages and the locale ID for additional languages.
 
-- https://github.com/baka-gourd/I18NEveryWhere
-- https://raw.githubusercontent.com/baka-gourd/I18NEveryWhere/main/I18NEverywhere/Mod.cs
-- https://raw.githubusercontent.com/baka-gourd/I18NEveryWhere/main/I18NEverywhere/HookLocalizationDictionary.cs
+## Translation provenance and limits
 
-The current implementation discovers per-mod `lang/<localeId>.json` flat string dictionaries. Embedded files have lower priority than centralized translations and language packs. No custom handshake/API is necessary. Future upstream changes may require another check.
+The ten languages added in 0.1.384 used machine-translated drafts of public UI strings, followed by terminology corrections for the main tools, categories, road-sign labels and fill instructions. Chinese script variants were normalized locally. Native-speaker review of every sentence and in-game layout/language switching have not been performed.
+
+`tools/draft-translations.py` is an explicit maintenance-only network helper; `tools/finalize-translations.py` applies reviewed terms and Chinese normalization. Neither is a runtime dependency. Draft caches and native-export checks are in `docs/i18n-0.1.384` and are not required in the distributed package.
+
+In 0.1.469, ten additional languages used machine-assisted drafts with terminology edits. Egyptian Arabic and Nigerian Pidgin were drafted separately. All 24 compiled dictionaries were checked against the distributed files. Browser comparison covers the fill menu in Egyptian Arabic and Nigerian Pidgin with the base game UI set to English. Native-speaker review and in-game switching remain unverified.

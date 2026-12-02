@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Colossal.IO.AssetDatabase;
 using Colossal.Mathematics;
@@ -13,7 +13,7 @@ namespace RoadStyleIntoKorea
 {
     public partial class StyleSystem
     {
-        sealed class PavingTemplate { internal string ResultHash;internal float3[] Vertices;internal int[] Indices,AllIndices;internal List<int2> Rims; }
+        sealed class PavingTemplate { internal string ResultHash,MaskInputHash;internal float3[] Vertices;internal int[] Indices,AllIndices;internal List<int2> Rims; }
         readonly Dictionary<Entity,PavingTemplate> pavingTemplates=new Dictionary<Entity,PavingTemplate>();
         PavingTemplate NativePavingTemplate(Entity piece)
         {
@@ -78,7 +78,7 @@ namespace RoadStyleIntoKorea
             var selected=new List<int>();for(int i=0;i+2<indices.Count;i+=3)if(allowed.Contains(indices[i])&&allowed.Contains(indices[i+1])&&allowed.Contains(indices[i+2])){selected.Add(indices[i]);selected.Add(indices[i+1]);selected.Add(indices[i+2]);}
             cached=new PavingTemplate{Vertices=vp,Indices=selected.ToArray(),AllIndices=allIndices.ToArray(),Rims=rims};pavingTemplates[piece]=cached;return cached;
         }
-        IEnumerable<int> PaintNativePavingSteps(Entity edge,Record record,int style,PavingRegion region,EdgeGeometry shape)
+        IEnumerable<int> PaintNativePavingSteps(Entity edge,Record record,int style,PavingRegion region,EdgeGeometry shape,List<SideRoadCutGeometry.Cell> cells,bool world,float scale,string identity)
         {
             if(region.PaintMax-region.PaintMin<.05f)yield break;
             var p=region.Piece;var template=NativePavingTemplate(p.m_Piece);if(template==null)yield break;
@@ -95,13 +95,12 @@ namespace RoadStyleIntoKorea
             if((p.m_SectionFlags&NetSectionFlags.HalfLength)!=0){sign.y*=2;offset.z+=p.m_Size.z*.5f;}
             bool ramped=region.Kind==2&&CurbSelected(edge,region);
             var ramps=ramped?CurbRamps(edge):null;
-            nativeSideRoadCuts.TryGetValue(edge,out var cut);
             float mid=.5f+(clipMin+clipMax)*.5f/region.RoadWidth;
             var uvA=Between(shape.m_Start.m_Left,shape.m_Start.m_Right,mid,0);
             var uvB=Between(shape.m_End.m_Left,shape.m_End.m_Right,mid,0);
             float lift=ramped?0:.012f;
-            string key=PavingMeshKey(template,style,false,offset,sign,p.m_Size.z,region.RoadWidth,clipMin,clipMax,
-                shape.m_Start.m_Left,shape.m_Start.m_Right,shape.m_End.m_Left,shape.m_End.m_Right,uvA,uvB,clipMax-clipMin,0,default,null,ramps,cut?.Cells,lift);
+            string key=record.HoverPreview!=null?null:PavingMeshKey(template,style,false,offset,sign,p.m_Size.z,region.RoadWidth,clipMin,clipMax,
+                shape.m_Start.m_Left,shape.m_Start.m_Right,shape.m_End.m_Left,shape.m_End.m_Right,uvA,uvB,clipMax-clipMin,0,default,null,ramps,cells,lift,PatternKey(identity,scale,world,region.PaintMin+region.PaintMax<0));
             if(QueueCachedPaving(record,style,key,lift))yield break;
             if(!ReadPavingResult(key,out var vertices,out var indices,out var uv)){
                 using(TestTrace.Measure("Paving.BuildRoad"))PavingMeshGeometry.Build(template.Vertices,template.Indices,offset,sign,p.m_Size.z,region.RoadWidth,clipMin,clipMax,
@@ -110,22 +109,25 @@ namespace RoadStyleIntoKorea
                 yield return 0;
                 using(TestTrace.Measure("Paving.Subdivide"))PavingUVPolicy.Subdivide(ref vertices,ref indices,ref uv);
                 yield return 0;
-                foreach(var step in MapPavingUVSteps(vertices,uv,uvA,uvB,clipMax-clipMin))yield return step;
+                if(record.HoverPreview==null){foreach(var step in MapPavingUVSteps(vertices,uv,uvA,uvB,clipMax-clipMin))yield return step;
+                bool reversePattern=region.PaintMin+region.PaintMax<0;
+                PavingPattern.Map(vertices,uv,PavingPattern.CurbAnchor(uvA.a,Geometry.Tangent(uvA,0),clipMax-clipMin,reversePattern),PavingPattern.CurbAnchor(uvB.d,Geometry.Tangent(uvB,1),clipMax-clipMin,reversePattern),new Geometry.Arc(uvA).Length+new Geometry.Arc(uvB).Length,0,clipMax-clipMin,reversePattern,scale,world);}
                 yield return 0;
                 if(ramped)ramps.Paving(ref vertices,ref indices,ref uv);
-                if(cut!=null)SideRoadCutGeometry.ClipSurface(cut.Cells,ref vertices,ref indices,ref uv);
+                if(cells!=null)SideRoadCutGeometry.ClipSurface(cells,ref vertices,ref indices,ref uv);
                 // Commit only a fully computed fragment. No partially yielded job is persisted.
                 StorePavingResult(key,vertices,indices,uv);
             }
-            CreatePavingMesh(record,PavingMaterial(style),vertices,indices,uv,lift,false,key);
+            CreatePavingMesh(record,record.HoverPreview!=null?null:PavingMaterial(style),vertices,indices,uv,lift,false,key);
 yield break;
         }
-        IEnumerable<int> PaintNativeCornerSteps(Entity owner,Record record,int style,int kind,Entity composition,Segment segment,float origin,float width,
+        IEnumerable<int> PaintNativeCornerSteps(Entity owner,Record record,int style,bool world,float scale,string identity,bool reversed,int kind,Entity composition,Segment segment,float origin,float width,
             float min,float max,bool right,bool start,Bezier4x3 orientedA,Bezier4x3 orientedB,float phase,bool curbAtA,float4 syncTarget,float raise=0,bool bayTransition=false,PavingNodeWarp warp=null)
         {
             if(!EntityManager.HasBuffer<NetCompositionPiece>(composition))yield break;
             float clipMin=kind==1&&right?min+.6f:min,clipMax=kind==1&&!right?max-.6f:max,center=origin+width*.5f;
             
+            var nodeCuts=NodeSideRoadCells(owner);
             var data=EntityManager.GetComponentData<NetCompositionData>(composition);
             var sync=new NodeSurfaceSync{Enabled=true,Source=right?data.m_SyncVertexOffsetsRight:data.m_SyncVertexOffsetsLeft,Target=syncTarget};
             var pieces=new List<NetCompositionPiece>();foreach(var piece in EntityManager.GetBuffer<NetCompositionPiece>(composition,true))pieces.Add(piece);
@@ -155,23 +157,25 @@ yield break;
                 var uvPath=reverse?Geometry.Reverse(path.Curve):path.Curve;
                 var ramps=raise>0?CurbRamps(owner):null;
                 float lift=raise>0?0:.012f;
-                string key=PavingMeshKey(template,style,true,offset,sign,p.m_Size.z,width,pieceMin-center,pieceMax-center,
-                    segment.m_Left,segment.m_Right,segment.m_Left,segment.m_Right,uvPath,default,pieceMax-pieceMin,initial,sync,warp,ramps,null,lift);
+                string key=record.HoverPreview!=null?null:PavingMeshKey(template,style,true,offset,sign,p.m_Size.z,width,pieceMin-center,pieceMax-center,
+                    segment.m_Left,segment.m_Right,segment.m_Left,segment.m_Right,uvPath,default,pieceMax-pieceMin,initial,sync,warp,ramps,nodeCuts,lift,PatternKey(identity,scale,world,reversed));
                 if(QueueCachedPaving(record,style,key,lift))continue;
                 if(!ReadPavingResult(key,out var vertices,out var indices,out var uv)){
                     int cacheHits=PavingMeshGeometry.SourceCacheHits,cacheMisses=PavingMeshGeometry.SourceCacheMisses;
                     using(TestTrace.Measure("Paving.BuildCorner"))PavingMeshGeometry.Build(template.Vertices,template.Indices,offset,sign,p.m_Size.z,width,pieceMin-center,pieceMax-center,
-                        segment.m_Left,segment.m_Right,segment.m_Left,segment.m_Right,out vertices,out indices,out uv,true,sync,warp:warp);
+                        segment.m_Left,segment.m_Right,segment.m_Left,segment.m_Right,out vertices,out indices,out uv,true,sync,warp:warp,forSubdivision:true);
                     TestTrace.Count("paving.sourceClipHit",PavingMeshGeometry.SourceCacheHits-cacheHits);TestTrace.Count("paving.sourceClipMiss",PavingMeshGeometry.SourceCacheMisses-cacheMisses);
                     if(indices.Count==0)continue;
                     yield return 0;
-                    using(TestTrace.Measure("Paving.Subdivide"))PavingUVPolicy.Subdivide(ref vertices,ref indices,ref uv);
-                    foreach(var step in MapPavingUVSteps(vertices,uv,uvPath,default,pieceMax-pieceMin,true,initial))yield return step;
+                    using(TestTrace.Measure("Paving.Subdivide"))NodeSubdivisionPlan.SubdivideOwned(ref vertices,ref indices,ref uv);
+                    if(record.HoverPreview==null){foreach(var step in MapPavingUVSteps(vertices,uv,uvPath,default,pieceMax-pieceMin,true,initial))yield return step;
+                    PavingPattern.Map(vertices,uv,PavingPattern.CurbAnchor(uvPath.a,Geometry.Tangent(uvPath,0),pieceMax-pieceMin,reversed),PavingPattern.CurbAnchor(uvPath.d,Geometry.Tangent(uvPath,1),pieceMax-pieceMin,reversed),path.Length,initial,pieceMax-pieceMin,reversed,scale,world);}
                     yield return 0;
                     if(raise>0)ramps.Paving(ref vertices,ref indices,ref uv);
+                    if(nodeCuts!=null)SideRoadCutGeometry.ClipSurface(nodeCuts,ref vertices,ref indices,ref uv);
                     StorePavingResult(key,vertices,indices,uv);
                 }
-                CreatePavingMesh(record,PavingMaterial(style),vertices,indices,uv,lift,false,key);
+                CreatePavingMesh(record,record.HoverPreview!=null?null:PavingMaterial(style),vertices,indices,uv,lift,false,key);
             }
             // Preserve the native curb; do not overlay a second synthetic lane.
         }

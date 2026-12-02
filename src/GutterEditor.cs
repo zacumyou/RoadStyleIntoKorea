@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Colossal.Serialization.Entities;
 using Game.Net;
@@ -32,7 +32,8 @@ namespace RoadStyleIntoKorea {
    CurbLimits(region,out float min,out float max);bool right=min+max>=0;
    float height=CurbHeight(region)-(region.Kind==1?NativeCurbGeometry.Rise:0);
    float band=GutterCurbBand(edge,region);
-   foreach(var s in new[]{shape.m_Start,shape.m_End})result.AddRange(GutterClearance.Fit(GutterPolicy.Curve(Between(s.m_Left,s.m_Right,.5f+min/region.RoadWidth,height),Between(s.m_Left,s.m_Right,.5f+max/region.RoadWidth,height),right,band),EdgeSidewalks(edge),region.Kind==1));
+   var mask=EdgeSidewalks(edge);
+   foreach(var s in new[]{shape.m_Start,shape.m_End})result.AddRange(GutterClearance.EdgeFit(GutterPolicy.Curve(Between(s.m_Left,s.m_Right,.5f+min/region.RoadWidth,height),Between(s.m_Left,s.m_Right,.5f+max/region.RoadWidth,height),right,band),mask,region.Kind==1));
    return result;
   }
   internal bool GutterTool(Entity edge,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer draw,bool apply,bool reset){
@@ -79,12 +80,15 @@ namespace RoadStyleIntoKorea {
   void BuildEdgeGutters(Entity edge,Record record){using(TestTrace.Measure("GutterEditor.BuildEdgeGutters")){
    if(!HasGutterSelection(edge)||!EntityManager.HasComponent<EdgeGeometry>(edge))return;
    Geometry.Arc sideRoadArc=EntityManager.HasBuffer<SideRoadChoice>(edge)&&EntityManager.GetBuffer<SideRoadChoice>(edge,true).Length>0?new Geometry.Arc(CurveOf(edge)):null;
+   List<SideRoadOpening> openings=null;
    foreach(var region in PavingRegions(edge)){
     GutterLimits(region,out float min,out float max);if(math.abs(region.Min-min)>.01f)continue;
     int style=GutterSelected(edge,region);if(style==0)continue;
+    int side=sideRoadArc==null?0:SideRoadRegionSide(sideRoadArc,region);
+    if(sideRoadArc!=null&&openings==null)openings=SideRoadOpenings(edge,false);
     foreach(var curve in GutterEdgeCurves(edge,region)){
      var arc=new Geometry.Arc(curve);float start=0;
-     foreach(var gap in SideRoadIntervals(edge,curve,sideRoadArc==null?0:SideRoadRegionSide(sideRoadArc,region))){
+     foreach(var gap in SideRoadIntervals(edge,curve,side,arc,openings)){
       float before=math.max(start,gap.x-.4f);
       if(before-start>.05f)PaintGutter(edge,record,style,arc.Slice(start,before));
       if(gap.x>start)PaintSideRoadGutterCap(edge,record,style,arc.Slice(before,math.min(arc.Length,gap.x+.3f)));

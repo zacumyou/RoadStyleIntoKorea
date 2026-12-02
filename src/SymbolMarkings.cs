@@ -11,7 +11,7 @@ namespace RoadStyleIntoKorea {
    if(value<10)ManualArrowBrush=value;
    var tools=World.GetOrCreateSystemManaged<ToolSystem>();
    if(!(tools.activeTool is EdgeStyleTool tool)||tool.GetPrefab()!=prefab)tools.ActivatePrefabTool(prefab);
-   InvalidateToolPreview();
+   InvalidateToolPreview();PlayStyleSound(StyleSound.Select);
   }
  }
 }

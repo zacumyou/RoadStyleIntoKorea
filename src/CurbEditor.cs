@@ -38,24 +38,27 @@ namespace RoadStyleIntoKorea {
    if(curbDirty.Count==0)return false;Entity owner=ReadyOwner(curbDirty,e=>!StagedDependencyPending(e)&&RecordRegistered(curbRecords,e));if(owner==Entity.Null)return false;
    if(DeferDefaultNode(owner,128)){curbDirty.Remove(owner);return true;}
    if(Live(owner)&&!CachedAssetsReady())return false;
-   if(curbRecords.TryGetValue(owner,out var old))foreach(var e in old.Paint)if(Live(e)&&EntityManager.HasComponent<Created>(e))return false;
    EntityManager.CompleteAllTrackedJobs();curbDirty.Remove(owner);ConsumeDeferredLoad(owner,128);TraceUserWorkStart(owner);ReleaseCurb(owner);if(!Live(owner)||StyleBlocked(owner))return true;
    var r=new Record();curbRecords[owner]=r;
-   try{if(IsRoad(owner)){BuildEdgeCurbs(owner,r);BuildEdgeGutters(owner,r);}else if(SafeNode(owner)){BuildCornerCurbs(owner,r);BuildCornerGutters(owner,r);}}catch(System.Exception traceError){TestTrace.Event("ERROR", "CurbEditor.cs "+traceError);failed++;ReleaseCurb(owner);}
+   try{if(IsRoad(owner)){BuildEdgeCurbs(owner,r);BuildEdgeGutters(owner,r);}else if(EntityManager.HasComponent<Node>(owner)&&EntityManager.HasBuffer<ConnectedEdge>(owner)){BuildCornerCurbs(owner,r);if(SafeNode(owner))BuildCornerGutters(owner,r);}}catch(System.Exception traceError){TestTrace.Event("ERROR", "CurbEditor.cs "+traceError);failed++;ReleaseCurb(owner);}
    ObserveOwnerShape(owner);return true;
   }}}
   bool CurbRepresentative(PavingRegion r){CurbLimits(r,out float min,out _);return math.abs(r.PaintMin-min)<.01f;}
   void BuildEdgeCurbs(Entity edge,Record r){using(TestTrace.Measure("CurbEditor.BuildEdgeCurbs")){
    if(!EntityManager.HasBuffer<CurbChoice>(edge)||EntityManager.GetBuffer<CurbChoice>(edge,true).Length==0||!EntityManager.HasComponent<EdgeGeometry>(edge))return;var shape=EntityManager.GetComponentData<EdgeGeometry>(edge);
-   var sharedRamps=CurbRamps(edge);
+   CurbRampPolicy sharedRamps=null;
    Geometry.Arc sideRoadArc=EntityManager.HasBuffer<SideRoadChoice>(edge)&&EntityManager.GetBuffer<SideRoadChoice>(edge,true).Length>0?new Geometry.Arc(CurveOf(edge)):null;
+   List<SideRoadOpening> openings=null;
    foreach(var region in PavingRegions(edge))if(region.Kind==2&&CurbRepresentative(region)&&CurbSelected(edge,region)){
     CurbLimits(region,out float min,out float max);bool fromA=min+max>=0;if(region.Kind==1){if(fromA)min-=.6f;else max+=.6f;}
+    if(sharedRamps==null)sharedRamps=CurbRamps(edge);
+    int side=sideRoadArc==null?0:SideRoadRegionSide(sideRoadArc,region);
+    if(sideRoadArc!=null&&openings==null)openings=SideRoadOpenings(edge,false);
     foreach(var s in new[]{shape.m_Start,shape.m_End}){
      var a=Between(s.m_Left,s.m_Right,.5f+min/region.RoadWidth,CurbHeight(region));
      var b=Between(s.m_Left,s.m_Right,.5f+max/region.RoadWidth,CurbHeight(region));
      var border=fromA?a:b;var arc=new Geometry.Arc(border);float start=0;
-     var gaps=SideRoadIntervals(edge,border,sideRoadArc==null?0:SideRoadRegionSide(sideRoadArc,region));
+     var gaps=SideRoadIntervals(edge,border,side,arc,openings);
      foreach(var gap in gaps){if(gap.x-start>.05f){float lo=arc.T(start),hi=arc.T(gap.x);PaintCurbLane(edge,r,Geometry.Cut(a,lo,hi),Geometry.Cut(b,lo,hi),fromA,0,sharedRamps);}start=gap.y;}
      if(arc.Length-start>.05f){float lo=arc.T(start);PaintCurbLane(edge,r,Geometry.Cut(a,lo,1),Geometry.Cut(b,lo,1),fromA,0,sharedRamps);}
     }
@@ -70,13 +73,15 @@ namespace RoadStyleIntoKorea {
     var cp=EntityManager.GetComponentData<Composition>(edge);var composition=start?cp.m_StartNode:cp.m_EndNode;if(!EntityManager.HasComponent<NetCompositionData>(composition))continue;
     var data=EntityManager.GetComponentData<NetCompositionData>(composition);var shape=start?EntityManager.GetComponentData<StartNodeGeometry>(edge).m_Geometry:EntityManager.GetComponentData<EndNodeGeometry>(edge).m_Geometry;
     if(shape.m_MiddleRadius>0||data.m_Width<1)continue;
-    foreach(var region in PavingRegions(edge))if(region.Kind==2&&CurbRepresentative(region)&&CurbSelected(edge,region)){
-     CurbLimits(region,out float lo,out float hi);float min=start?-hi:lo,max=start?-lo:hi;bool right=min+max>=0;
+    foreach(var region in PavingRegions(edge))if(region.Kind==2&&CurbSelected(edge,region)){
+     CurbLimits(region,out float lo,out float hi);bool atMin=math.abs(region.PaintMin-lo)<.01f,atMax=math.abs(region.PaintMax-hi)<.01f;
+     if(!atMin&&!atMax)continue;
+     float min=start?-region.PaintMax:region.PaintMin,max=start?-region.PaintMin:region.PaintMax;bool right=min+max>=0;
      float shift=(data.m_Width-region.RoadWidth)*.5f*(right?1:-1);min+=shift;max+=shift;if(region.Kind==1){if(right)min-=.6f;else max+=.6f;}
      float split=data.m_MiddleOffset;var s=right?shape.m_Right:shape.m_Left;float origin=right?split:-data.m_Width*.5f;float width=right?data.m_Width*.5f-split:split+data.m_Width*.5f;
-     if(width<=0||min<origin-.01f||max>origin+width+.01f)continue;
-     min=math.max(min,origin);max=math.min(max,origin+width);
-     PaintNativeCornerCurbs(node,r,composition,s,origin,width,min,max,right,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft,CurbHeight(region),CornerPavingWarp(node,edge,region,start,right,data,s,origin,width,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft));
+     if(width<=0)continue;
+     min=math.max(min,origin);max=math.min(max,origin+width);if(max-min<.05f)continue;
+     PaintNativeCornerCurbs(node,r,composition,s,origin,width,min,max,right,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft,CurbHeight(region),start?atMax:atMin,start?atMin:atMax,CornerPavingWarp(node,edge,region,start,right,data,s,origin,width,right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft));
     }
    }
   }}

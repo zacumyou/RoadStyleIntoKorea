@@ -21,12 +21,8 @@ namespace RoadStyleIntoKorea {
    }
   }
   internal static void ValidateBytes(byte[] bytes){
-   using(var s=new MemoryStream(bytes,false))using(var r=new BinaryReader(s)){
-    if(r.ReadInt32()!=31001)throw new InvalidDataException("render version");int n=r.ReadInt32(),m=r.ReadInt32();
-    if(n<1||n>65536||m<3||m>393216||m%3!=0||12L+n*48L+m*4L!=bytes.Length)throw new InvalidDataException("render length");
-    for(int i=0;i<n*12;i++)if(!math.isfinite(r.ReadSingle()))throw new InvalidDataException("render finite");
-    for(int i=0;i<m;i++){int index=r.ReadInt32();if(index<0||index>=n)throw new InvalidDataException("render index");}
-   }
+   if(bytes.Length<12||PavingResultCache.ReadWord(bytes,0)!=31001)throw new InvalidDataException("render version");
+   PavingResultCache.ValidateMeshBytes(bytes,12,PavingResultCache.ReadWord(bytes,4),PavingResultCache.ReadWord(bytes,8),12);
   }
   internal static PavingRenderData Decode(byte[] bytes){
    using(var s=new MemoryStream(bytes,false))using(var r=new BinaryReader(s)){

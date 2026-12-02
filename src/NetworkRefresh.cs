@@ -29,7 +29,7 @@ namespace RoadStyleIntoKorea
         }
         void RefreshSecondaryPaint(Entity owner,Entity lane){
             // Native paint regeneration after our endpoint edits is not a road rebuild.
-            var name=assets.Name(Prefab(lane));if(!EntityManager.HasComponent<GeneratedPaint>(lane))QueueColorGuides(owner);
+            var name=assets.Name(Prefab(lane));if(!EntityManager.HasComponent<GeneratedPaint>(lane)&&ColorGuideObstacleName(name,out _))QueueColorGuides(owner);
             if(EntityManager.HasComponent<Node>(owner)){
                 bool center=name.IndexOf("Center Line",System.StringComparison.OrdinalIgnoreCase)>=0;
                 bool edge=name.IndexOf("Edge Line",System.StringComparison.OrdinalIgnoreCase)>=0;
@@ -135,7 +135,10 @@ namespace RoadStyleIntoKorea
                         TestTrace.Event("REFRESH_LANE",$"owner={owner} lane={e}");NoteTopology(owner);
                     }else TestTrace.Count("refresh.normalizedLaneSkipped");
                 }
-                else RefreshSecondaryPaint(owner,e);
+                else {
+                    if(known&&(previous.Owner!=owner||previous.Prefab!=Prefab(e))&&!EntityManager.HasComponent<GeneratedPaint>(e)&&ColorGuideObstacleName(assets.Name(previous.Prefab),out _))QueueColorGuides(previous.Owner);
+                    RefreshSecondaryPaint(owner,e);
+                }
             }
             TickDrivewayEdges();
             float now=UnityEngine.Time.realtimeSinceStartup;
@@ -176,6 +179,7 @@ namespace RoadStyleIntoKorea
                         EnqueueCrossOnly(owner);
                         if(EntityManager.HasComponent<Edge>(owner)){var ends=EntityManager.GetComponentData<Edge>(owner);if(affected.Contains(ends.m_Start))EnqueueCrossOnly(ends.m_Start);if(affected.Contains(ends.m_End))EnqueueCrossOnly(ends.m_End);}
                     }
+                    if(EntityManager.HasBuffer<NodeSideRoadChoice>(owner)&&EntityManager.HasComponent<Edge>(owner)){var nodeEnds=EntityManager.GetComponentData<Edge>(owner);EnqueuePaving(nodeEnds.m_Start);EnqueuePaving(nodeEnds.m_End);}
                     if(refreshPaving&&(EntityManager.HasBuffer<PavingChoice>(owner)||EntityManager.HasBuffer<SideRoadChoice>(owner)||(pavingActive&&EntityManager.HasComponent<Node>(owner))))EnqueuePaving(owner);
                 }
             }

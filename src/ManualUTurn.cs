@@ -44,10 +44,12 @@ public partial class StyleSystem {
   }
  }
  internal void AdjustUTurnLength(Entity edge,int delta){
+  int previous=S.UTurnZoneLength;
   S.UTurnZoneLength=(int)UTurnRoutePolicy.ClampLength(S.UTurnZoneLength+delta);
   if(ManualUTurnAllowed(edge)&&EntityManager.HasComponent<UTurnChoice>(edge)){
    var c=EntityManager.GetComponentData<UTurnChoice>(edge);c.Length=UTurnRoutePolicy.ClampLength(c.Length+delta);S.UTurnZoneLength=(int)c.Length;EntityManager.SetComponentData(edge,c);EnqueueCenterOnly(edge);
   }
+  if(previous!=S.UTurnZoneLength)PlayStyleSound(StyleSound.Point);
   InvalidateToolPreview();Status="유턴 점선 길이 / U-turn length: "+S.UTurnZoneLength+"m (4–24m)";
  }
  Entity uturnPreviewEdge;int uturnPreviewRevision=-1;

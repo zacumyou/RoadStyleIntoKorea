@@ -33,8 +33,10 @@ namespace RoadStyleIntoKorea
     {
         sealed class Record
         {
+            internal PavingHover HoverPreview;
             internal readonly List<FillVisual> Fills=new List<FillVisual>();
             internal readonly List<Entity> Paint=new List<Entity>();
+            internal int RegistrationHint=-1;
             internal readonly List<Entity> CrossPaint=new List<Entity>();
             internal readonly HashSet<Entity> CrossHidden=new HashSet<Entity>();
             internal bool FullMarkings;
@@ -74,7 +76,6 @@ namespace RoadStyleIntoKorea
         readonly AssetCatalog assets=new AssetCatalog();
         readonly List<Entity> saveTemps=new List<Entity>();
         EntityQuery roads,dirty,generated,revealed,deletedOwners;
-        EntityArchetype laneArchetype;
         bool ready,active,saving,applyRequested,restoreRequested,restoring;
         int total,completed,failed,unsupportedArrows;
         public string Status {get;private set;}="도시를 불러오세요 / Load a city";
@@ -86,17 +87,22 @@ namespace RoadStyleIntoKorea
             dirty=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<Edge>(),ComponentType.ReadOnly<Game.Net.Road>()},Any=new[]{ComponentType.ReadOnly<Created>(),ComponentType.ReadOnly<Updated>()},None=new[]{ComponentType.ReadOnly<Temp>()}});
             generated=GetEntityQuery(ComponentType.ReadOnly<GeneratedPaint>());CreatePaintRegistrationQuery();CreatePreviewVisibilityQueries();
             revealed=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<OriginalPaintHidden>()},None=new[]{ComponentType.ReadOnly<Hidden>(),ComponentType.ReadOnly<Deleted>(),ComponentType.ReadOnly<Temp>()}});
+            revealedRemovals=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<IndividuallyRemovedPaint>()},None=new[]{ComponentType.ReadOnly<Hidden>(),ComponentType.ReadOnly<Deleted>(),ComponentType.ReadOnly<Temp>()}});
             deletedOwners=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<Deleted>()},Any=new[]{ComponentType.ReadOnly<Edge>(),ComponentType.ReadOnly<Node>()},None=new[]{ComponentType.ReadOnly<Temp>()}});
-            laneArchetype=EntityManager.CreateArchetype(typeof(Lane),typeof(Game.Net.SecondaryLane),typeof(Curve),typeof(PrefabRef),typeof(Owner),typeof(LaneGeometry),typeof(CullingInfo),typeof(MeshBatch),typeof(Created),typeof(Updated),typeof(GeneratedPaint));
+            CreatePaintArchetypes();
         }
         protected override void OnGamePreload(Purpose purpose,GameMode mode)
         {
             // Entities from the previous world must not be interpreted in the new save.
-            bridgeCommands.Clear();bridgeResults.Clear();bridgeObserved.Clear();ResetPresetSession();Clear();ready=false;assets.Named.Clear();assets.Names.Clear();
+            bridgeCommands.Clear();bridgeResults.Clear();bridgeObserved.Clear();ResetPresetSession();Clear();ResetFillGroupIndex();ready=false;assets.Named.Clear();assets.Names.Clear();
             if(S!=null)S.Enabled=true;base.OnGamePreload(purpose,mode);BeginCityLoading(purpose,mode);
         }
         protected override void OnGameLoadingComplete(Purpose purpose,GameMode mode)
-        {TestTrace.Event("LOAD_COMPLETE",$"purpose={purpose} mode={mode}");base.OnGameLoadingComplete(purpose,mode);cityLoading=false;ready=mode==GameMode.Game;active=false;if(S!=null)S.Enabled=true;
+        {
+#if RSIK_DIAGNOSTICS
+            crossingWatches.Clear();crossingPaintOwners.Clear();
+#endif
+            TestTrace.Event("LOAD_COMPLETE",$"purpose={purpose} mode={mode}");base.OnGameLoadingComplete(purpose,mode);cityLoading=false;ready=mode==GameMode.Game;active=false;if(S!=null)S.Enabled=true;
          if(ready&&!cityLoad.Started)RestoreBeforeWorldReady();
          TestTrace.Event("LOAD_PIPELINE",$"world-visible earlyStarted={cityLoad.Started} pending={pending.Count} deferred={deferredLoad.Count} walk={walkDirty.Count}");}
         internal bool Live(Entity e)=>e!=Entity.Null&&EntityManager.Exists(e)&&!EntityManager.HasComponent<Deleted>(e)&&!EntityManager.HasComponent<Temp>(e);
@@ -114,8 +120,8 @@ namespace RoadStyleIntoKorea
             foreach(var v in b){var e=v.m_Edge;if(!Live(e)||!EntityManager.HasComponent<PrefabRef>(e))continue;var p=EntityManager.GetComponentData<PrefabRef>(e).m_Prefab;if(!EntityManager.HasComponent<RoadData>(p))continue;if(!IsRoad(e))return false;road=true;}
             return road;
         }
-        internal void RequestApply(int scope=0){if(!CannotReplaceAll){defaultsScope=math.clamp(scope,0,2);applyRequested=true;PlayStyleSound(StyleSound.Build);}}
-        internal void RequestRestore(){if(!restoreRequested)PlayStyleSound(StyleSound.Remove);restoreRequested=true;}
+        internal void RequestApply(int scope=0){if(!CannotReplaceAll){defaultsScope=math.clamp(scope,0,2);applyRequested=true;}}
+        internal void RequestRestore(){restoreRequested=true;}
         internal void Inspect()
         {
             if(!ready){Status="도시를 먼저 불러오세요 / Load a city first";return;}
@@ -150,7 +156,12 @@ namespace RoadStyleIntoKorea
         }
         float previousStyleWorkMs;
         protected override void OnUpdate(){using(HitchTrace.Update(pending.Count,topologyDirty.Count,loadRestorePending||progressiveLoad))using(RuntimeCostTrace.Measure("StyleUpdate"))using(TestTrace.Measure("StyleSystem.OnUpdate")){
-var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();}finally{TickLoadProgress();previousStyleWorkMs=(float)updateWatch.Elapsed.TotalMilliseconds;TestTrace.Tick(queue.Count,records.Count,loadRestorePending||progressiveLoad,UnityEngine.Time.unscaledDeltaTime);TestTrace.State("pending",pending.Count);TestTrace.State("deferredLoad",deferredLoad.Count);TestTrace.State("curbs",curbDirty.Count);TestTrace.State("manual",manualDirty.Count);TestTrace.State("guides",guideDirty.Count);TestTrace.State("approaches",approachPending.Count);TestTrace.State("topology",topologyDirty.Count);}
+            CheckLateSurfaces();
+
+#if RSIK_DIAGNOSTICS
+            PruneCrossingWatches();
+#endif
+            var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();}finally{TickLoadProgress();previousStyleWorkMs=(float)updateWatch.Elapsed.TotalMilliseconds;TestTrace.Tick(queue.Count,records.Count,loadRestorePending||progressiveLoad,UnityEngine.Time.unscaledDeltaTime);TestTrace.State("pending",pending.Count);TestTrace.State("deferredLoad",deferredLoad.Count);TestTrace.State("curbs",curbDirty.Count);TestTrace.State("manual",manualDirty.Count);TestTrace.State("guides",guideDirty.Count);TestTrace.State("approaches",approachPending.Count);TestTrace.State("topology",topologyDirty.Count);}
         }}
         void UpdateWithTrace()
         {using(TestTrace.Measure("StyleSystem.UpdateWithTrace")){
@@ -158,7 +169,7 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
             if(!ready||S==null||saving)return;
             TickFillEditor();
             FlushSideRoadEdgesAfterPaving();
-            ReleaseDeletedStyleOwners();if(!cityLoading)CollectNewRoadStyles();
+            ReleaseDeletedStyleOwners();if(!cityLoading&&!loadRestorePending)CollectNewRoadStyles();
             var frameWork=Stopwatch.StartNew();double bulkBudget=defaultsReplacing?DefaultFrameBudget():ApplyAllPolicy.FrameMilliseconds;
             BeginScheduledRestore();
             // Do not consume or replace an incomplete initial selection snapshot.
@@ -199,7 +210,7 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
                     if(!(TickAuxiliary()))break;
                 }
             CaptureNextOwner();
-            UpdateTransportAppearance();
+            UpdateDividerMeshes();UpdateTransportAppearance();
             if(S.Enabled&&!restoring&&!restoreRequested)RetryNativePaving(frameWork,progressiveLoad&&!localFrame&&UnityEngine.Time.realtimeSinceStartup-lastUserEdit>=.15f?restoreBudget:0);
             if(restoreRequested||(!restoring&&(active||records.Count>0||curbRecords.Count>0||manualRecords.Count>0||guideRecords.Count>0||approachRecords.Count>0||approachStopRecords.Count>0||nativePavingBindings.Count>0||queue.Count>0)&&!S.Enabled))
             {
@@ -369,21 +380,25 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
             bool added=hiddenOwners.Add(e,r);
             ProtectHidden(e);if(!EntityManager.HasComponent<Hidden>(e)){EntityManager.AddComponent<Hidden>(e);DirtyBatch(e);}if(!EntityManager.HasComponent<OriginalPaintHidden>(e))EntityManager.AddComponent<OriginalPaintHidden>(e);if(added)r.Hidden.Add(e);
         }
-        void PaintLane(Entity owner,Record r,Entity prefab,Bezier4x3 curve,Entity sourceCrosswalk=default)
+        void ValidatePaintLane(Entity prefab){if(prefab==Entity.Null||!EntityManager.HasComponent<NetLaneGeometryData>(prefab))throw new InvalidOperationException("Missing lane geometry");}
+        void PaintLane(Entity owner,Record r,Entity prefab,Bezier4x3 curve,Entity sourceCrosswalk=default,bool publishSpan=false)
         {using(TestTrace.Measure("Paint.CreateLane")){
-            if(prefab==Entity.Null||!EntityManager.Exists(prefab)||!EntityManager.HasComponent<NetLaneGeometryData>(prefab))throw new InvalidOperationException("Missing lane geometry");
-            List<Bounds1> crossingCuts=null;float3 curbStart=curve.a,curbEnd=curve.d;
+            ValidatePaintLane(prefab);
+            List<Bounds1> crossingCuts=null;NodeLane originalNode=default;float3 curbStart=curve.a,curbEnd=curve.d;
             if(sourceCrosswalk!=Entity.Null){
-                var node=EntityManager.HasComponent<NodeLane>(sourceCrosswalk)?EntityManager.GetComponentData<NodeLane>(sourceCrosswalk):default;
+                originalNode=EntityManager.HasComponent<NodeLane>(sourceCrosswalk)?EntityManager.GetComponentData<NodeLane>(sourceCrosswalk):default;
                 var cuts=new List<Bounds1>();if(EntityManager.HasBuffer<CutRange>(sourceCrosswalk))foreach(var cut in EntityManager.GetBuffer<CutRange>(sourceCrosswalk,true))cuts.Add(cut.m_CurveDelta);
-                cuts=MarkingPolicy.VisibleCrosswalkCuts(cuts,Width(sourceCrosswalk)+node.m_WidthOffset,EntityManager.GetComponentData<NetLaneData>(prefab).m_Width);
+                cuts=MarkingPolicy.VisibleCrosswalkCuts(cuts,Width(sourceCrosswalk)+originalNode.m_WidthOffset,EntityManager.GetComponentData<NetLaneData>(prefab).m_Width);
                 foreach(var cut in cuts){if(cut.min<=0)curbStart=Geometry.Position(curve,math.max(0,cut.max));if(cut.max>=1)curbEnd=Geometry.Position(curve,math.min(1,cut.min));}
                 bool fullWidth=FullRoadCrosswalk(sourceCrosswalk,ref curve,ref cuts);
+                // Same span as the empty-cut canonical query: cuts only affect the mapped exclusions.
+                // Publish before surface trimming, even if stripe fitting later rejects the lane.
+                if(publishSpan)crossingSpans[sourceCrosswalk]=curve;
                 if(fullWidth){curbStart=curve.a;curbEnd=curve.d;}
                 cuts=CrosswalkSurfaceCuts(sourceCrosswalk,curve,cuts,EntityManager.GetComponentData<NetLaneData>(prefab).m_Width);
                 if(!CrosswalkStripePolicy.Fit(curve,cuts,out curve,out crossingCuts,fullWidth))return;
             }
-            float length=new Geometry.Arc(curve).Length;if(length<0.025f)return;
+            float length=Geometry.Arc.MeasureLength(curve);if(length<0.025f)return;
             // Use the same native road receiver as driveway dotted markings.
             // The separate bundle surface can sit above the actual road and
             // receive area overlays even with HDRP decals disabled.
@@ -391,25 +406,22 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
             Entity e;
             if(sourceCrosswalk==Entity.Null&&TakeRenderPaint(owner,prefab,true,out e)){
                 var old=EntityManager.GetComponentData<Curve>(e);r.Paint.Add(e);
-                if(!old.m_Bezier.Equals(curve)||old.m_Length!=length){EntityManager.SetComponentData(e,new Curve{m_Bezier=curve,m_Length=length});ReusedPaintChanged(e);TestTrace.Count("paint.reusedLaneChanged");}
+                if(!old.m_Bezier.Equals(curve)||old.m_Length!=length){EntityManager.SetComponentData(e,new Curve{m_Bezier=curve,m_Length=length});
+#if RSIK_DIAGNOSTICS
+                TraceCrossingEntity("paint-curve",owner,e,prefab);
+#endif
+                    ReusedPaintChanged(e);TestTrace.Count("paint.reusedLaneChanged");}
                 else TestTrace.Count("paint.reusedLaneUnchanged");
                 ApplyPaintRemoval(owner,e);return;
             }
-            e=EntityManager.CreateEntity(laneArchetype);TestTrace.Count("paint.createdLane");r.Paint.Add(e);
-            EntityManager.SetComponentData(e,new Owner(owner));
-            EntityManager.SetComponentData(e,new PrefabRef{m_Prefab=prefab});
-            EntityManager.SetComponentData(e,new Curve{m_Bezier=curve,m_Length=length});
+            e=CreatePaintLane(owner,r,prefab,curve,length,sourceCrosswalk!=Entity.Null,originalNode);
             if(sourceCrosswalk!=Entity.Null)
             {
-                var originalNode=EntityManager.HasComponent<NodeLane>(sourceCrosswalk)?EntityManager.GetComponentData<NodeLane>(sourceCrosswalk):default;
-                float sourceWidth=Width(sourceCrosswalk);
-                float targetWidth=EntityManager.GetComponentData<NetLaneData>(prefab).m_Width;
                 var cuts=crossingCuts;
-                EntityManager.AddComponentData(e,MarkingPolicy.CrosswalkNode(originalNode));
                 if(ForceCrosswalkArrows(sourceCrosswalk))
-                    PaintPedestrianArrows(owner,r,curve,CrossingSize(sourceCrosswalk),cuts,curbStart,curbEnd,ForceCrosswalkArrows(sourceCrosswalk));
+                    PaintPedestrianArrows(owner,r,curve,CrossingSize(sourceCrosswalk),cuts,curbStart,curbEnd,true);
                 curve=CrosswalkStripePolicy.TrimEntries(curve,cuts);
-                EntityManager.SetComponentData(e,new Curve{m_Bezier=curve,m_Length=new Geometry.Arc(curve).Length});
+                EntityManager.SetComponentData(e,new Curve{m_Bezier=curve,m_Length=Geometry.Arc.MeasureLength(curve)});
                 CrosswalkStripePolicy.GuardEnds(curve,cuts);
                 if(cuts.Count>0)
                 {
@@ -452,15 +464,13 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
                 else TestTrace.Count("paint.reusedObjectUnchanged");
                 ApplyPaintRemoval(owner,reused);return;
             }
-            var e=EntityManager.CreateEntity(EntityManager.GetComponentData<ObjectData>(prefab).m_Archetype);TestTrace.Count("paint.createdObject");r.Paint.Add(e);
-            EntityManager.AddComponent<GeneratedPaint>(e);
-            if(!EntityManager.HasComponent<Created>(e))EntityManager.AddComponent<Created>(e);
-            if(!EntityManager.HasComponent<Updated>(e))EntityManager.AddComponent<Updated>(e);
-            // Transient decals are tracked by our records. Native road object
-            // regeneration must not delete them as obsolete owned subobjects.
-            if(EntityManager.HasComponent<Owner>(e))EntityManager.RemoveComponent<Owner>(e);
-            EntityManager.SetComponentData(e,new PrefabRef{m_Prefab=prefab});
-            EntityManager.SetComponentData(e,transform);ApplyPaintRemoval(owner,e);
+            var source=EntityManager.GetComponentData<ObjectData>(prefab).m_Archetype;
+            var e=CreatePaintObject(r,prefab,source,transform);
+#if RSIK_DIAGNOSTICS
+            TraceCrossingEntity("created",owner,e,prefab);
+#endif
+
+            ApplyPaintRemoval(owner,e);
         }}
         void OffsetPaint(Entity owner,Record r,Entity prefab,Bezier4x3 curve,float left)
         {
@@ -469,15 +479,31 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
         }
         void ReplaceCrosswalks(Entity owner,Record r,List<Entity> lanes)
         {
-            if(!S.Crosswalks||StyleBlocked(owner))return;
-            foreach(var lane in lanes)if(IsCrosswalk(lane)&&StyleCrossing(lane)&&!EntityManager.HasComponent<Hidden>(lane))
-            {
-                var prefab=Prefab(lane);if(!EntityManager.HasComponent<NetLaneGeometryData>(prefab))continue;
-                if(EntityManager.HasComponent<Owner>(lane)&&StyleBlocked(EntityManager.GetComponentData<Owner>(lane).m_Owner))continue;
-                var canonical=CanonicalCrossing(lane);
-                if(canonical==lane){int before=r.Paint.Count;PaintLane(owner,r,assets.Get(AssetCatalog.Crosswalk(CrossingSize(lane))),CrosswalkCurve(lane),lane);if(r.Paint.Count==before)continue;}
-                
-                Hide(lane,r);
+            foreach(var lane in lanes)ReplaceCrosswalk(owner,r,lane);
+        }
+        void ReplaceCrosswalk(Entity owner,Record r,Entity lane)
+        {
+            if(!S.Crosswalks||StyleBlocked(owner)||!IsCrosswalk(lane)||!StyleCrossing(lane)||EntityManager.HasComponent<Hidden>(lane))return;
+            var prefab=Prefab(lane);if(!EntityManager.HasComponent<NetLaneGeometryData>(prefab))return;
+            if(EntityManager.HasComponent<Owner>(lane)&&StyleBlocked(EntityManager.GetComponentData<Owner>(lane).m_Owner))return;
+            var canonical=CanonicalCrossing(lane,true,out bool publishSpan);
+            if(canonical==lane){
+                int before=r.Paint.Count;
+                PaintLane(owner,r,assets.Get(AssetCatalog.Crosswalk(CrossingSize(lane))),CrosswalkCurve(lane),lane,publishSpan);
+                if(r.Paint.Count==before)return;
+            }
+            Hide(lane,r);
+        }
+        void ReplaceTrackedCrosswalk(Entity owner,Record r,Entity lane)
+        {
+            // ReplaceCrosswalk hides only this source. Track additions before yielding so
+            // cancellation and partial creation have the same cleanup record as TrackCross.
+            bool wasHidden=r.Hidden.Contains(lane);
+            int before=r.Paint.Count;
+            try{ReplaceCrosswalk(owner,r,lane);}
+            finally{
+                for(int i=before;i<r.Paint.Count;i++)r.CrossPaint.Add(r.Paint[i]);
+                if(!wasHidden&&r.Hidden.Contains(lane))r.CrossHidden.Add(lane);
             }
         }
         IEnumerable<int> ProcessNodeSteps(Entity owner,Record r)
@@ -487,7 +513,7 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
             TrackCenter(r,()=>JoinCenterEnds(owner,r));yield return 0;
             foreach(var step in PavingSteps(owner,r))yield return step;
             var lanes=Lanes(owner);HideTransportLabels(owner,r,lanes);
-            foreach(var lane in lanes)if(IsCrosswalk(lane)){TrackCross(r,()=>ReplaceCrosswalks(owner,r,new List<Entity>{lane}));yield return 0;PlanPedestrianFlow(owner,new List<Entity>{lane});yield return 0;}
+            foreach(var lane in lanes)if(IsCrosswalk(lane)){ReplaceTrackedCrosswalk(owner,r,lane);yield return 0;PlanPedestrianFlow(owner,new List<Entity>{lane});yield return 0;}
             var approachDrives=new List<Drive>();
             var connections=new List<ConnectedEdge>();if(EntityManager.HasBuffer<ConnectedEdge>(owner))foreach(var item in EntityManager.GetBuffer<ConnectedEdge>(owner,true))connections.Add(item);
             foreach(var connected in connections)
@@ -595,7 +621,7 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
                 CancelApproachWork(owner);approachPending.Add(owner);
             }
             foreach(var step in PavingSteps(owner,r))yield return step;
-            var lanes=Lanes(owner);HideTransportLabels(owner,r,lanes);foreach(var lane in lanes)if(IsCrosswalk(lane)){TrackCross(r,()=>ReplaceCrosswalks(owner,r,new List<Entity>{lane}));yield return 0;}
+            var lanes=Lanes(owner);HideTransportLabels(owner,r,lanes);foreach(var lane in lanes)if(IsCrosswalk(lane)){ReplaceTrackedCrosswalk(owner,r,lane);yield return 0;}
             var drives=RoadDrives(owner,lanes);
             FindStops(owner,lanes,drives);yield return 0;
             if(!localApproach){TrackCross(r,()=>AlignStopLines(owner,r,drives));PlanStopFlow(owner,lanes,drives);}
@@ -680,14 +706,7 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
             if(StyleBlocked(owner)||!EntityManager.HasComponent<Curve>(owner))return;
             if(collect==null)ClipSideRoadNativeLines(owner,r,lanes);
             var clearance=new EdgeClearanceContext{Owner=owner,Ribbons=EdgeRoadRibbons(owner)};
-            var boundaries=new List<Entity>();
-            foreach(var lane in lanes)
-                if(!EntityManager.HasComponent<MasterLane>(lane)&&!EntityManager.HasComponent<ParkingLane>(lane)&&EntityManager.HasComponent<CarLane>(lane))
-                {
-                    if(EntityManager.HasComponent<CarLane>(lane)&&(EntityManager.GetComponentData<CarLane>(lane).m_Flags&CarLaneFlags.SideConnection)!=0)continue;
-                    if(!MotorLanePrefab(Prefab(lane)))continue;
-                    boundaries.Add(lane);
-                }
+            var boundaries=RoadBoundaryLanes(owner,lanes);
             OuterRoadAnalysis sharedBoundary=null;
             var crossings=collect==null?Crossings(owner,lanes):null;
             var driveways=collect==null?Driveways(owner,lanes):null;
@@ -701,14 +720,14 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
                 var candidates=new List<Bezier4x3>();
                 // Bus bays follow the real curb inside the roadway; ordinary roads retain the lane-gap option.
                 bool bay=BayEdgeCurves(owner,isLeft,EdgePaintHalfWidth(style),candidates);
-                if(!bay){
+                {
                     if(sharedBoundary==null)sharedBoundary=RoadEdgeAnalysis(owner,boundaries);
-                    foreach(var boundary in sharedBoundary.Boundaries)if(boundary.Left==isLeft)
+                    foreach(var boundary in sharedBoundary.Boundaries)if(!boundary.CenterFacing&&boundary.Left==isLeft&&(!bay||boundary.Interior))
                         candidates.Add(NetUtils.OffsetCurveLeftSmooth(boundary.Curve,new float2((isLeft?1:-1)*EdgeTaperPolicy.OutsideOffset(boundary.Width,EdgePaintHalfWidth(style),S.EdgeLaneGap))));
                 }
                 foreach(var paint in candidates)
                 {
-                    if(collect!=null){collect.Add(new EdgeBoundary{Curve=paint,Style=style,Left=isLeft});continue;}
+                    if(collect!=null){collect.Add(new EdgeBoundary{Curve=paint,Style=style,Left=isLeft,Boundary=collect.Count});continue;}
                     int edgePaintBefore=r.Paint.Count+BundledLineCount(r);
                     if(style!=EdgeStyle.None)
                         foreach(var clear in EdgePaintParts(owner,style,paint,crossings,clearance))
@@ -847,22 +866,23 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
             drivewayDirty.Remove(owner);drivewayQueued.Remove(owner);
             if(!records.TryGetValue(owner,out var r)){ReleaseNativePaving(owner);ReleaseNativeSideRoadCut(owner);return;}
             foreach(var e in r.Hidden)RestoreHidden(e,r);
-            foreach(var e in r.Paint)if(EntityManager.Exists(e)&&!EntityManager.HasComponent<Deleted>(e))RetirePaint(e);
+            foreach(var e in r.Paint)RetirePaint(e);
             ClearPaving(r);
+            if(r.WalkOwner!=owner){ReleaseNativePaving(owner);ReleaseNativeSideRoadCut(owner);}
             ClearSideRoadMarks(r);ClearEdgeBundle(r,false);ClearEdgeBundle(r,true);
             records.Remove(owner);
         }
         internal void Clear()
         {
-            invisiblePrefabNames.Clear();
+            invisiblePrefabNames.Clear();lastFillGroupOwners.Clear();currentFillGroupOwners.Clear();
             foreach(var workOwner in new List<Entity>(ownerWork.Keys))CancelOwnerWork(workOwner);crossRefreshWindows.Clear();using(TestTrace.Measure("StyleSystem.Clear")){
             CancelFillEditNow();fillCommandPending=false;fillRestoreOwners.Clear();fillSurfaceQueue.Clear();ClearRenderReuse();hiddenBundleOwners.Clear();RestorePreviewAttachments();previewVisibleOwners.Clear();nextAssetRefresh=0;crossingDistanceEdits.Clear();crossingDistancePriority.Clear();
             EntityManager.CompleteAllTrackedJobs();
             nodeSurfaceCandidates.Clear();nodeSurfaceStamps.Clear();nodeSurfaceRevision=-1;ClearDriveways();
             RestoreWalkHeights();removedPaint.Clear();paintAudit.Clear();nextPaintAudit=0;localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();restoreRequested=false;laneRefreshStamps.Clear();ownerShapes.Clear();nativeCrossingRequests.Clear();nativeCrossingWaiting.Clear();
-            CancelDefaultReplacement();dragStyleCommands.Clear();newRoadStyles.Clear();targetedActive=false;bulkRoads.Clear();crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();RestoreTransportMaterials();transportScanned=false;transportSettingsSeen=false;ClearNewRoadStyles();renderRepair.Clear();renderRepairPending.Clear();
+            CancelDefaultReplacement();dragStyleCommands.Clear();newRoadStyles.Clear();targetedActive=false;bulkRoads.Clear();crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();RestoreDividerMeshes();RestoreTransportMaterials();transportScanned=false;transportSettingsSeen=false;ClearNewRoadStyles();renderRepair.Clear();renderRepairPending.Clear();
             captureOwners.Clear();
-            sidewalkGutters.Clear();paintRegistration.Clear();paintRegistrationPending.Clear();
+            sidewalkGutters.Clear();decalArchetypes.Clear();paintRegistration.Clear();paintRegistrationPending.Clear();
             using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<StyleHidden>()))EntityManager.RemoveComponent<StyleHidden>(q);saveProtectedHidden.Clear();refreshTrace.Clear();
             InvalidateToolPreview();ClearLinePlans();toolTarget=Entity.Null;RestoreFlow();topologyDirty.Clear();changedOwnerEnds.Clear();derivedGuideScopes.Clear();topologyUrgent=false;dirtySince=-1;
             crossingPlans.Clear();crossingTrafficPlans.Clear();crossingSizes.Clear();
@@ -872,11 +892,19 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
             crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();queue.Clear();pending.Clear();edgeOnlyPending.Clear();pavingOnlyPending.Clear();markingsOnlyPending.Clear();active=restoring=pavingActive=false;applyRequested=false;hoverPavingEdge=Entity.Null;hoverPavingRegions.Clear();
         }}
         void ReleaseDeletedStyleOwners(){using(TestTrace.Measure("StyleSystem.ReleaseDeletedStyleOwners")){
-            if(deletedOwners.IsEmptyIgnoreFilter)return;EntityManager.CompleteAllTrackedJobs();
-            using(var a=deletedOwners.ToEntityArray(Allocator.Temp))foreach(var e in a)if(TrackedStyleOwner(e))ReleaseDeletedStyleOwner(e);
+            if(deletedOwners.IsEmptyIgnoreFilter)return;
+            bool synced=false;var groups=new HashSet<long>();
+            BeginPaintRetirement();
+            try{
+                using(var owners=deletedOwners.ToEntityArray(Allocator.Temp))foreach(var owner in owners){
+                    if(!TrackedStyleOwner(owner))continue;
+                    if(!synced){EntityManager.CompleteAllTrackedJobs();synced=true;}
+                    CollectDeletedFillGroups(owner,groups);FinishRenderReuse(owner);ReleaseDeletedStyleOwner(owner);
+                }
+                DirtyFillGroups(groups);
+            }finally{EndPaintRetirement();}
         }}
         void ReleaseDeletedStyleOwner(Entity owner){
-            DirtyRelatedFills(owner);
             // Preserve adjacency before native cleanup destroys the edge and its buffers.
             if(ownerShapes.TryGetValue(owner,out var shape))foreach(var neighbor in shape.Connections)NoteTopology(neighbor);
             foreach(var neighbor in DirectRefreshNeighbors(owner))NoteTopology(neighbor);
@@ -918,7 +946,7 @@ var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();
         readonly List<Entity> saveProtectedHidden=new List<Entity>();
         internal void BeforeSave()
         {using(TestTrace.Measure("StyleSystem.BeforeSave")){
-            Mod.PavingResults?.Flush();Mod.PavingRenders?.Flush();Mod.CurveResults?.Flush();Mod.CrossClearResults?.Flush();
+            Mod.PavingResults?.Flush();Mod.PavingRenders?.Flush();Mod.CurveResults?.Flush();Mod.WalkProofs?.Flush();Mod.CrosswalkCuts?.Flush();Mod.CrossClearResults?.Flush();
             if(saving)return;TestTrace.Event("SAVE_BEGIN",$"records={records.Count}");
             RestorePreviewAttachments();previewVisibleOwners.Clear();saving=true;saveTemps.Clear();saveHidden.Clear();EntityManager.CompleteAllTrackedJobs();
             if(drawnWork!=null){var interrupted=drawnWorkOwner;ReleaseManual(interrupted,"save");manualDirty.Add(interrupted);}

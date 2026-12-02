@@ -11,15 +11,61 @@ namespace RoadStyleIntoKorea {
    for(int i=0;i+2<faces.Count;i+=3)Split(points[faces[i]],points[faces[i+1]],points[faces[i+2]],uv[faces[i]],uv[faces[i+1]],uv[faces[i+2]],0,result,indices,mapped,unique);
    points=result;faces=indices;uv=mapped;
   }
+  // Reuse only scratch. Each returned mesh keeps its own output arrays across frame yields.
+  [System.ThreadStatic] static Dictionary<float3,int> nodeWeld;
+  [System.ThreadStatic] static int[] nodeRemap;
+  internal static void SubdivideNode(ref List<float3> points,ref List<int> faces,ref List<float2> uv){
+   const int retainLimit=4096;
+   if(points.Count>retainLimit){Subdivide(ref points,ref faces,ref uv);return;}
+   int expected=System.Math.Min(points.Count,faces.Count);
+   var result=new List<float3>(expected);var mapped=new List<float2>(expected);
+   var indices=new List<int>(faces.Count);
+   var unique=nodeWeld??new Dictionary<float3,int>(expected);
+   var remap=nodeRemap;
+   if(remap==null||remap.Length<points.Count)remap=new int[points.Count];
+   else System.Array.Clear(remap,0,points.Count);
+   nodeWeld=null;
+   try{
+    for(int i=0;i+2<faces.Count;i+=3){
+     int ia=faces[i],ib=faces[i+1],ic=faces[i+2];
+     var a=points[ia];var b=points[ib];var c=points[ic];
+     float ab=math.distancesq(a,b),bc=math.distancesq(b,c),ca=math.distancesq(c,a);
+     if(math.max(ab,math.max(bc,ca))>16){
+      SplitLong(a,b,c,uv[ia],uv[ib],uv[ic],ab,bc,ca,0,result,indices,mapped,unique);
+     }else{
+      AddIndexed(ia,a,uv[ia],remap,result,indices,mapped,unique);
+      AddIndexed(ib,b,uv[ib],remap,result,indices,mapped,unique);
+      AddIndexed(ic,c,uv[ic],remap,result,indices,mapped,unique);
+     }
+    }
+    points=result;faces=indices;uv=mapped;
+   }finally{
+    nodeRemap=remap;
+    if(unique.Count<=retainLimit){unique.Clear();nodeWeld=unique;}
+   }
+  }
+  static void AddIndexed(int source,float3 p,float2 tex,int[] remap,List<float3> points,List<int> faces,List<float2> uv,Dictionary<float3,int> unique){
+   int known=remap[source];
+   if(known!=0){faces.Add(known-1);return;}
+   Add(p,tex,points,faces,uv,unique);
+   if(math.all(math.isfinite(p)))remap[source]=faces[faces.Count-1]+1;
+  }
   static void Split(float3 a,float3 b,float3 c,float2 ua,float2 ub,float2 uc,int depth,List<float3> points,List<int> faces,List<float2> uv,Dictionary<float3,int> unique){
-   float ab=math.distancesq(a,b),bc=math.distancesq(b,c),ca=math.distancesq(c,a);
-   if(depth<8&&math.max(ab,math.max(bc,ca))>16){
-    if(bc>ab&&bc>=ca){Split(b,c,a,ub,uc,ua,depth,points,faces,uv,unique);return;}
-    if(ca>ab&&ca>bc){Split(c,a,b,uc,ua,ub,depth,points,faces,uv,unique);return;}
-    var m=(a+b)*.5f;var um=(ua+ub)*.5f;
-    Split(a,m,c,ua,um,uc,depth+1,points,faces,uv,unique);Split(m,b,c,um,ub,uc,depth+1,points,faces,uv,unique);return;
+   if(depth<8){
+    float ab=math.distancesq(a,b),bc=math.distancesq(b,c),ca=math.distancesq(c,a);
+    if(math.max(ab,math.max(bc,ca))>16){
+     SplitLong(a,b,c,ua,ub,uc,ab,bc,ca,depth,points,faces,uv,unique);return;
+    }
    }
    Add(a,ua,points,faces,uv,unique);Add(b,ub,points,faces,uv,unique);Add(c,uc,points,faces,uv,unique);
+  }
+  static void SplitLong(float3 a,float3 b,float3 c,float2 ua,float2 ub,float2 uc,float ab,float bc,float ca,int depth,List<float3> points,List<int> faces,List<float2> uv,Dictionary<float3,int> unique){
+   // Rotate the corners once, preserving the original longest-edge tie break.
+   if(bc>ab&&bc>=ca){var p=a;a=b;b=c;c=p;var t=ua;ua=ub;ub=uc;uc=t;}
+   else if(ca>ab&&ca>bc){var p=c;c=b;b=a;a=p;var t=uc;uc=ub;ub=ua;ua=t;}
+   var mid=(a+b)*.5f;var tex=(ua+ub)*.5f;
+   Split(a,mid,c,ua,tex,uc,depth+1,points,faces,uv,unique);
+   Split(mid,b,c,tex,ub,uc,depth+1,points,faces,uv,unique);
   }
   static void Add(float3 p,float2 mapped,List<float3> points,List<int> faces,List<float2> uv,Dictionary<float3,int> unique){
    if(!unique.TryGetValue(p,out int index)){index=points.Count;unique.Add(p,index);points.Add(p);uv.Add(mapped);}faces.Add(index);

@@ -15,7 +15,20 @@ namespace RoadStyleIntoKorea
     [SettingsUIShowGroupName("Actions", "Crossings", "Approach", "EdgeLines", "Arrows", "Guides", "Wear", "Budget")]
     public sealed class Settings : ModSetting
     {
+        string language = "auto";
+        [SettingsUISection("Apply", "Actions"), SettingsUIDropdown(typeof(Settings), nameof(GetLanguages))]
+        public string Language {
+            get => language;
+            set {
+                if (value == language) return;
+                language = value;
+                if (ReferenceEquals(Mod.Options, this) && Mod.LocalesRegistered)
+                    Game.SceneFlow.GameManager.instance.localizationManager.ReloadActiveLocale();
+            }
+        }
+        public Game.UI.Widgets.DropdownItem<string>[] GetLanguages() => BundledLocale.Choices();
         public Settings(IMod mod) : base(mod) { }
+        [SettingsUIHidden] public string RecentParallelLanes { get; set; } = "";
         [SettingsUIHidden] public string RecentTools { get; set; } = "";
         [SettingsUIHidden] public string RecentTextSigns { get; set; } = "";
         [SettingsUIHidden] public string MenuPlacement { get; set; } = "";
@@ -39,6 +52,7 @@ namespace RoadStyleIntoKorea
         public Game.UI.Localization.LocalizedString StatusText()=>Game.UI.Localization.LocalizedString.Value(Status);
         public Game.UI.Localization.LocalizedString AllRoadProgressText()=>Game.UI.Localization.LocalizedString.Value(RoadStyleIntoKorea.StatusText.Get("RSIK.Status.AllRoadStyles")+AllRoadProgress);
         [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool AutoStyleNewRoads { get; set; } = true;
+        [SettingsUISection("Apply", "Actions")] public bool KoreanDivider { get; set; }
         [SettingsUISection("Apply", "Actions"),SettingsUIDisableByCondition(typeof(Settings),nameof(TLIKUnavailable))]
         public bool TLIKCompatibility { get; set; } = true;
         public bool TLIKUnavailable()=>FillBusy()||!TrafficLightCompatibility.Available;
@@ -112,6 +126,8 @@ namespace RoadStyleIntoKorea
         [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool HighwayCurbs { get; set; } = false;
         [SettingsUIHidden] public bool HighwayGutters { get; set; } = false;
         [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public PavingStyle DefaultPaving { get; set; } = PavingStyle.Brick01;
+        [SettingsUIHidden] public string PavingSurfaceId { get; set; } = "";
+        [SettingsUIHidden] public bool PavingWorldLocked { get; set; }
         [SettingsUIHidden] public PavingStyle PavingBrush { get; set; } = PavingStyle.Brick01;
         [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool LaneBoundaryCracks { get; set; }
         [SettingsUISection("Performance", "Budget"), SettingsUISlider(min=1,max=8,step=1,unit="integer"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
@@ -121,15 +137,16 @@ namespace RoadStyleIntoKorea
         [SettingsUISection("Performance", "Budget"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool UpdateEditedRoads { get; set; } = true;
         public override void SetDefaults()
         {
+            Language="auto";
             TLIKCompatibility=true;
             BulkCategory=ReplaceCategory.Center;BulkCenter=CenterStyle.YellowDouble;BulkEdge=EdgeStyle.YellowSolid;BulkCrosswalk=CrosswalkSize.Two;BulkPaving=PavingStyle.Brick01;
             DefaultCenter=CenterStyle.YellowDouble;DefaultPaving=PavingStyle.Brick01;
             HighwayPaving=HighwayCurbs=HighwayGutters=false;
             CenterBrush=EdgeStyle.YellowDouble;CenterSide=ToolSide.ClickedSide;
             HideTransportColor=HideTransportText=true;
-            Paving=true;PavingBrush=PavingStyle.Brick01;LaneBoundaryCracks=false;
+            Paving=true;PavingSurfaceId="";PavingWorldLocked=false;PavingBrush=PavingStyle.Brick01;LaneBoundaryCracks=false;
             UTurnZones=false;UTurnZoneLength=8;
-            AutoStyleNewRoads=true;Enabled=true;SpeedSigns=true;SyncTraffic=true;AutoCrosswalkSize=true;ArrowStopDistance=5; Crosswalks=StopLines=SolidApproach=Diamonds=EdgeLines=Arrows=LeftGuides=UpdateEditedRoads=true;
+            KoreanDivider=false;AutoStyleNewRoads=true;Enabled=true;SpeedSigns=true;SyncTraffic=true;AutoCrosswalkSize=true;ArrowStopDistance=5; Crosswalks=StopLines=SolidApproach=Diamonds=EdgeLines=Arrows=LeftGuides=UpdateEditedRoads=true;
             StopGap=3;CrosswalkClearance=14;HideJunctionLines=false;PlacementVersion=10;DefaultCrosswalk=CrosswalkBrush=CrosswalkSize.Three;PaintClearance=1; SolidPercent=25; SolidMinimum=10; SolidMaximum=50; DiamondDistance=20; DiamondCount=1; DiamondSpacing=15;
             DefaultEdge=EdgeStyle.Original; Brush=EdgeStyle.YellowSolid; Side=ToolSide.ClickedSide; EdgeLaneGap=0; EdgeInset=0;
             TurnAngle=45; GuideLeftOffset=1.5f; GuideDash=.4f;GuideGap=.5f; Milliseconds=2; RoadsPerFrame=8;
@@ -142,6 +159,8 @@ namespace RoadStyleIntoKorea
         public IEnumerable<KeyValuePair<string,string>> ReadEntries(IList<IDictionaryEntryError> errors, Dictionary<string,int> indexCounts)
         {
             var d=new Dictionary<string,string> { [s.GetSettingsLocaleID()]="ROAD STYLE INTO KOREA" };
+            Add(d,"Language","모드 언어","Mod language","Road Style Into Korea의 화면에 사용할 언어입니다.","Language for the Road Style Into Korea interface.");
+            d["RSIK.GameLanguage"]=ko?"게임 언어 따르기":"Game language";
             Add(d,"TLIKCompatibility","TLIK 모드와 호환하기","Integrate with TLIK","Traffic Light Into Korea가 활성화되어 있으면 ‘모두 추가’로 선택한 도로의 양 끝 또는 선택한 교차로에 한국식 신호등을 적용합니다. 기존 신호등이 켜진 곳만 적용하며, 이미 지정한 한국식 신호등 설정은 유지합니다. 기본 켜짐. 신호등 복원은 TLIK에서 합니다.","When Traffic Light Into Korea is active, Add all applies Korean signals at the selected junction or both ends of the selected road. Only active signalized nodes are affected; existing Korean selections are preserved. On by default. Restore signals using TLIK.");
             Add(d,"HideTransportColor","버스·택시 전용차로 빨간 표시 제거","Hide red bus/taxi lane surface","빨간 시각 효과만 제거합니다. 전용차로 통행 제한은 유지됩니다.","Hides the red surface only; reserved-lane traffic rules remain unchanged.");
             Add(d,"HideTransportText","버스·택시 문자 제거","Hide BUS TAXI markings","도로의 버스·택시 문자 데칼만 제거합니다. 끄면 원래 문자를 복원합니다.","Hides road BUS TAXI decals; disabling restores the original markings.");
@@ -153,6 +172,7 @@ namespace RoadStyleIntoKorea
             string[] groups={"Actions","적용 및 복원","Apply and restore","Crossings","횡단보도와 정지선","Crosswalks and stop lines","Approach","접근부 표지","Approach markings","EdgeLines","도로 한쪽씩 선택","Choose each side","Arrows","진행 방향","Direction arrows","Guides","좌회전 유도선","Left-turn guides","Budget","프레임별 처리량","Work per frame"};
             for(int i=0;i<groups.Length;i+=3)d[s.GetOptionGroupLocaleID(groups[i])]=groups[i+(ko?1:2)];
             Add(d,"Enabled","이번 도시에서 사용","Enable for this city session","도시를 불러올 때마다 꺼집니다. 켠 뒤 모두 교체를 누르세요. 끄면 원래 표지로 복원합니다.","Off after each city load. Enable, then press Replace all. Disable to restore original markings.");
+            Add(d,"KoreanDivider","기본 차로 구분선을 한국 시가지 점선으로 교체","Use Korean urban dashes for standard lane dividers","폭 15cm · 도색 3m · 공백 5m","15 cm wide · 3 m dash · 5 m gap");
             Add(d,"AutoStyleNewRoads","신규 도로에 스타일 자동 적용","Automatically style new roads","새로 건설한 도로에 기본 스타일을 자동 적용합니다. 끄면 이후 건설한 도로는 자동 적용하지 않습니다. 기존 도로 편집 시 스타일 유지와 수동·전체 적용에는 영향을 주지 않습니다.","Automatically applies default styles to newly built roads. Disable to leave future roads unstyled. Existing style preservation during road edits, manual tools and Apply All are unaffected.");
             Add(d,"ReplaceOrdinary","일반도로만 전체 적용","Apply to ordinary roads","고속도로 속성이 없는 도로에만 전체 적용합니다.","Applies all styles only to roads without the highway flag.");
             Add(d,"ReplaceHighways","고속도로만 전체 적용","Apply to highways","고속도로 속성이 있는 도로에만 전체 적용합니다. 고속도로 포장 등 별도 설정은 유지합니다.","Applies all styles only to roads with the highway flag. Highway paving and other highway options are respected.");

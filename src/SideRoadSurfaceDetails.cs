@@ -47,12 +47,12 @@ namespace RoadStyleIntoKorea {
    foreach(var surface in record.SideRoadMarks.PavingSurfaces)surface.Dispose();
    record.SideRoadMarks=null;
   }
-  void PaintSideRoadMarkPath(Record record,EdgeStyle style,SideRoadOpening opening,List<float3> path){
-   if(record.SideRoadMarks==null)record.SideRoadMarks=new Record();
+  void PaintSideRoadMarkPath(Record record,EdgeStyle style,SideRoadOpening opening,List<float3> path,bool paving=false){
+   if(!paving&&record.SideRoadMarks==null)record.SideRoadMarks=new Record();
    style=style==EdgeStyle.WhiteSolid?EdgeStyle.WhiteSolid:EdgeStyle.YellowSolid;
    var material=SideRoadMarkMaterial(style,out var area);area=SideRoadPaintUV(style,area);
    SideRoadMarkGeometry.Build(opening,path,area.min.x,area.max.x,out var vertices,out var indices,out var uv);
-   CreatePavingMesh(record.SideRoadMarks,material,vertices,indices,uv,0);
+   CreatePavingMesh(paving?record:record.SideRoadMarks,material,vertices,indices,uv,0);
   }
   float PaintSideRoadMark(Record record,EdgeStyle style,SideRoadOpening opening,Bezier4x3 curve,float phase=0){
    if(record.SideRoadMarks==null)record.SideRoadMarks=new Record();
@@ -90,12 +90,12 @@ namespace RoadStyleIntoKorea {
   IEnumerable<int> PaintSideRoadCurbRimSteps(Entity road,Record record,List<SideRoadOpening> openings){
    if(openings.Count==0)yield break;
    var material=CurbMaterial();
-   foreach(var opening in openings)foreach(int end in new[]{-1,1}){
+   foreach(var opening in openings)foreach(int end in new[]{-1,1}){if(opening.FlushApron&&!EntityManager.HasComponent<Game.Net.Node>(record.WalkOwner))continue;
     yield return 0;
     using(TestTrace.Measure("SideRoad.CurbRimStep")){
     if(opening.CutSurface){
      SideRoadCurbGeometry.Build(opening,end,out var vertices,out var indices,out var uv);
-     CreatePavingMesh(record,material,vertices,indices,uv,.002f,true);continue;
+     CreatePavingMesh(record,material,vertices,indices,uv,EntityManager.HasComponent<Game.Net.Node>(record.WalkOwner)?(opening.FlushApron?.005f:.022f):.002f,true);continue;
     }
     var bend=opening.Bend(end,0);
     // The existing stone is centred 0.5 m outside the apron inner edge.

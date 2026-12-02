@@ -50,8 +50,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
    string inputKey=prefab+":input";
    if(!bundleDiagnosticCounts.ContainsKey(inputKey)){bundleDiagnosticCounts[inputKey]=1;TestTrace.Event("BUNDLE_INPUT",$"prefab={prefab} asset={lane.name} laneWidth={laneWidth:R} projectionWidth={width:R} visualWidth={visualWidth:R} u0={u0:R} u1={u1:R} length={new Geometry.Arc(curve).Length:R} a={curve.a} b={curve.b} c={curve.c} d={curve.d}");}
    if(!SolidBundleGeometry.Build(curve,visualWidth,u0,u1,out var p,out var f,out var uv,out string reason))return BundleDiagnostic("geometry."+reason,owner,prefab,curve,laneWidth,width,$"u0={u0:R} u1={u1:R}");
-   var ribbons=new List<RoadRibbon>(EdgeRoadRibbons(owner));
-   if(EntityManager.HasComponent<Node>(owner)&&EntityManager.HasBuffer<ConnectedEdge>(owner))foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(owner,true))if(IsRoad(link.m_Edge))ribbons.AddRange(EdgeRoadRibbons(link.m_Edge));
+   var ribbons=EntityManager.HasComponent<Node>(owner)?ConnectedRibbons(owner):EdgeRoadRibbons(owner);
    if(ribbons.Count==0)return BundleDiagnostic("noSurface",owner,prefab,curve,laneWidth,width);
    // Project each ribbon edge onto the same local road surface. No terrain/global queries.
    for(int i=0;i<p.Count;i++){var point=p[i];float best=float.MaxValue,height=0;foreach(var ribbon in ribbons)if(ribbon.Surface.TryHeight(point,out float y)){float delta=math.abs(y-point.y);if(delta<best){best=delta;height=y;}}
@@ -61,8 +60,8 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   }catch(Exception error){failedBundlePrefabs.Add(prefab);TestTrace.Count("bundle.fallback.exception");TestTrace.Event("BUNDLE_FALLBACK",$"owner={owner} prefab={prefab} reason={error.Message}");return false;}
  }
  bool BundleRemoved(Entity owner,BundleLine line){
-  if(!Live(owner)||!EntityManager.HasBuffer<RemovedPaintChoice>(owner))return false;var local=RemovalPosition(owner,Geometry.Position(line.Curve,.5f));
-  foreach(var choice in EntityManager.GetBuffer<RemovedPaintChoice>(owner,true))if(choice.Prefab==line.Prefab&&RemovalMatch(owner,choice.Position,local))return true;return false;
+  if(!Live(owner)||!EntityManager.HasBuffer<RemovedPaintChoice>(owner))return false;var key=RemovedPaintChoice.Key(assets.Name(line.Prefab));var local=RemovalPosition(owner,Geometry.Position(line.Curve,.5f));
+  foreach(var choice in EntityManager.GetBuffer<RemovedPaintChoice>(owner,true))if(choice.Matches(line.Prefab,key)&&RemovalMatch(owner,choice.Position,local))return true;return false;
  }
  static void DisposeBundleVisual(EdgeBundle bundle){if(bundle==null)return;foreach(var surface in bundle.Visual.PavingSurfaces)surface.Dispose();bundle.Visual=new Record();}
  static void ClearEdgeBundle(Record record,bool joins){var bundle=joins?record.JoinBundle:record.EdgeBundle;DisposeBundleVisual(bundle);if(joins)record.JoinBundle=null;else record.EdgeBundle=null;}
@@ -88,9 +87,9 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
  void CommitBundleRemoval(EdgeBundle bundle,BundleLine line,bool reset){
   localStyleCommands.Enqueue(()=>{var owner=bundle.Owner;if(!Live(owner)||!records.TryGetValue(owner,out var record)||(bundle.Joins?record.JoinBundle:record.EdgeBundle)!=bundle)return;
    if(!EntityManager.HasBuffer<RemovedPaintChoice>(owner))EntityManager.AddBuffer<RemovedPaintChoice>(owner);
-   var local=RemovalPosition(owner,Geometry.Position(line.Curve,.5f));var choices=EntityManager.GetBuffer<RemovedPaintChoice>(owner);int found=-1;
-   for(int i=0;i<choices.Length;i++)if(choices[i].Prefab==line.Prefab&&RemovalMatch(owner,choices[i].Position,local)){found=i;break;}
-   if(reset){if(found>=0)choices.RemoveAt(found);}else if(found<0)choices.Add(new RemovedPaintChoice{Prefab=line.Prefab,Position=local});
+   var key=RemovedPaintChoice.Key(assets.Name(line.Prefab));var local=RemovalPosition(owner,Geometry.Position(line.Curve,.5f));var choices=EntityManager.GetBuffer<RemovedPaintChoice>(owner);int found=-1;
+   for(int i=0;i<choices.Length;i++)if(choices[i].Matches(line.Prefab,key)&&RemovalMatch(owner,choices[i].Position,local)){found=i;break;}
+   if(reset){if(found>=0)choices.RemoveAt(found);}else if(found<0)choices.Add(new RemovedPaintChoice{Prefab=line.Prefab,NameKey=key,Position=local});
    FinishEdgeBundle(record,bundle);Status=reset?"개별 표시 복원 / Marking restored":"하나씩 표시 제거 / Marking removed";
    TestTrace.Event("BUNDLE_EDIT",$"owner={owner} reset={reset} scope=owner-category");
   });targetedActive=true;

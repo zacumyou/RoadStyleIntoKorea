@@ -3,6 +3,24 @@ using Colossal.Mathematics;
 using Unity.Mathematics;
 namespace RoadStyleIntoKorea {
  internal static class GutterClearance {
+  // The same fitted edge is consumed by rendering, endpoint joins and the hover tool.
+  // A mask owns at most eight recent curves; obsolete masks can be collected.
+  sealed class EdgeFits {
+   internal ulong Revision;
+   internal readonly List<(Bezier4x3 Source,bool Follow,List<Bezier4x3> Pieces)> Entries=new List<(Bezier4x3,bool,List<Bezier4x3>)>();
+  }
+  static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SidewalkFootprint,EdgeFits> edgeFits=new System.Runtime.CompilerServices.ConditionalWeakTable<SidewalkFootprint,EdgeFits>();
+  internal static List<Bezier4x3> EdgeFit(Bezier4x3 source,SidewalkFootprint mask,bool follow){
+   var cache=edgeFits.GetValue(mask,_=>new EdgeFits());
+   if(cache.Revision!=mask.HeightRevision){cache.Entries.Clear();cache.Revision=mask.HeightRevision;}
+   foreach(var entry in cache.Entries){
+    var c=entry.Source;
+    if(entry.Follow==follow&&c.a.Equals(source.a)&&c.b.Equals(source.b)&&c.c.Equals(source.c)&&c.d.Equals(source.d))return entry.Pieces;
+   }
+   var pieces=Fit(source,mask,follow);
+   if(cache.Entries.Count==8)cache.Entries.RemoveAt(0);
+   cache.Entries.Add((source,follow,pieces));return pieces;
+  }
   // Evaluate only during placement/preview rebuild. A bounded inward search
   // uses the deformed raised-surface mask, never the painted edge-line position.
   internal static List<Bezier4x3> Fit(Bezier4x3 source,SidewalkFootprint mask,bool followBoundary=false){
@@ -36,9 +54,10 @@ namespace RoadStyleIntoKorea {
    void Split(float lo,float hi,int depth){
     var a=At(lo);var d=At(hi);var u=At(math.lerp(lo,hi,1f/3))-a;var v=At(math.lerp(lo,hi,2f/3))-a;var w=d-a;
     var c=new Bezier4x3(a,a+(18*u-9*v+2*w)/6,a+(-9*u+18*v-5*w)/6,d);
-    bool clear=true;float error=0;int probes=math.max(6,(int)math.ceil(arc.Length*(hi-lo)/.25f));
-    for(int j=0;j<=probes;j++){float t=(float)j/probes;var p=Geometry.Position(c,t);error=math.max(error,math.distance(p,At(math.lerp(lo,hi,t))));if(mask.Overlaps(p,GutterPolicy.Width*.5f+GutterPolicy.PavingGap))clear=false;}
-    if((error>.005f||!clear)&&depth<7){float mid=(lo+hi)*.5f;Split(lo,mid,depth+1);Split(mid,hi,depth+1);}
+    bool clear=true;bool split=false;int probes=math.max(6,(int)math.ceil(arc.Length*(hi-lo)/.25f));
+    for(int j=0;j<=probes;j++){float t=(float)j/probes;var p=Geometry.Position(c,t);if(mask.Overlaps(p,GutterPolicy.Width*.5f+GutterPolicy.PavingGap)){clear=false;break;}
+     if(depth<7&&math.distance(p,At(math.lerp(lo,hi,t)))>.005f){split=true;break;}}
+    if((split||!clear)&&depth<7){float mid=(lo+hi)*.5f;Split(lo,mid,depth+1);Split(mid,hi,depth+1);}
     else if(clear)result.Add(c);
    }
    Split(0,1,0);return result;

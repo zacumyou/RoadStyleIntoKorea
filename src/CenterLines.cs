@@ -1,4 +1,4 @@
-﻿using System;using System.Collections.Generic;using Colossal.Mathematics;using Colossal.Serialization.Entities;using Game.Net;using Game.Prefabs;using Unity.Entities;using Unity.Mathematics;using UnityEngine;
+using System;using System.Collections.Generic;using Colossal.Mathematics;using Colossal.Serialization.Entities;using Game.Net;using Game.Prefabs;using Unity.Entities;using Unity.Mathematics;using UnityEngine;
 using CarLane=Game.Net.CarLane;using ParkingLane=Game.Net.ParkingLane;using SecondaryLane=Game.Net.SecondaryLane;
 namespace RoadStyleIntoKorea
 {
@@ -50,9 +50,9 @@ namespace RoadStyleIntoKorea
             }
             return true;
         }
-        List<CenterPath> CenterPaths(Entity edge,List<Entity> lanes,EdgeStyle style)
+        List<CenterPath> CenterPaths(Entity edge,List<Entity> lanes,EdgeStyle style,bool? knownDivided=null)
         {
-            var result=new List<CenterPath>();bool divided=CenterDivided(edge);var center=new Geometry.Arc(CurveOf(edge));
+            var result=new List<CenterPath>();bool divided=knownDivided??CenterDivided(edge);
             if(!divided)
             {
                 foreach(var lane in lanes)if(EntityManager.HasComponent<SecondaryLane>(lane)&&!EntityManager.HasComponent<CarLane>(lane)&&UTurnPolicy.CenterLine(assets.Name(Prefab(lane))))
@@ -78,6 +78,7 @@ namespace RoadStyleIntoKorea
                 }
                 return result;
             }
+            var center=new Geometry.Arc(CurveOf(edge));
             bool singleMedian=SingleMedian(edge,out float medianPosition);
             var medianDrives=singleMedian?MedianDrivePositions(edge,lanes):null;
             // Native edge lanes are split at the road midpoint. End deformation
@@ -116,25 +117,28 @@ namespace RoadStyleIntoKorea
             return result;
         }
         readonly List<EdgePaintPlan> centerPaintPlans=new List<EdgePaintPlan>();
-        void ClearLinePlans(){edgePaintPlans.Clear();centerPaintPlans.Clear();roadRibbonFrameCache.Clear();sidewalkFrameCache.Clear();}
-        int CenterCode(Entity edge,CenterPath path){
+        void ClearLinePlans(){edgePaintPlans.Clear();centerPaintPlans.Clear();roadRibbonFrameCache.Clear();joinedRibbons.Clear();sidewalkFrameCache.Clear();walkProofFrame.Clear();}
+        int CenterCode(Entity edge,CenterPath path,bool? knownDivided=null){
             if(EntityManager.HasBuffer<CenterPathChoice>(edge))foreach(var c in EntityManager.GetBuffer<CenterPathChoice>(edge,true))if(math.abs(c.Offset-path.Offset)<.1f)return c.Code;
             var choice=EntityManager.HasComponent<CenterChoice>(edge)?EntityManager.GetComponentData<CenterChoice>(edge):default;
-            return !CenterDivided(edge)||path.Left?choice.Left:choice.Right;
+            return !(knownDivided??CenterDivided(edge))||path.Left?choice.Left:choice.Right;
         }
-        List<CenterPath> StyledCenterPaths(Entity edge,List<Entity> lanes){
+        List<CenterPath> StyledCenterPaths(Entity edge,List<Entity> lanes,bool includeUnset=true){
             var result=new List<CenterPath>();
             var choice=EntityManager.HasComponent<CenterChoice>(edge)?EntityManager.GetComponentData<CenterChoice>(edge):default;
             var codes=new HashSet<int>{choice.Left,choice.Right};if(EntityManager.HasBuffer<CenterPathChoice>(edge))foreach(var c in EntityManager.GetBuffer<CenterPathChoice>(edge,true))codes.Add(c.Code);
-            foreach(int code in codes)foreach(var p in CenterPaths(edge,lanes,code>1?(EdgeStyle)(code-1):EdgeStyle.YellowSolid))if(CenterCode(edge,p)==code){p.Code=code;result.Add(p);}
+            if(!includeUnset)codes.Remove(0);
+            if(codes.Count==0)return result;
+            bool divided=CenterDivided(edge);
+            foreach(int code in codes)foreach(var p in CenterPaths(edge,lanes,code>1?(EdgeStyle)(code-1):EdgeStyle.YellowSolid,divided))if(CenterCode(edge,p,divided)==code){p.Code=code;result.Add(p);}
             return result;
         }
         void ApplyCenterLines(Entity edge,Record record,List<Entity> lanes)
         {using(TestTrace.Measure("CenterLines.ApplyCenterLines")){
             if(!EntityManager.HasComponent<CenterChoice>(edge))return;
             var paintedPaths=new List<Bezier4x3>();
-            foreach(var path in StyledCenterPaths(edge,lanes)){
-                int code=path.Code;if(code==0)continue;var style=(EdgeStyle)(code-1);
+            foreach(var path in StyledCenterPaths(edge,lanes,includeUnset:false)){
+                int code=path.Code;var style=(EdgeStyle)(code-1);
                 if(paintedPaths.Exists(c=>SameCenterPath(c,path.Curve))){HideCenterOriginals(path,lanes,record);continue;}paintedPaths.Add(path.Curve);
                 int before=record.Paint.Count;
                 if(style!=EdgeStyle.None||EntityManager.HasComponent<UTurnChoice>(edge))foreach(var c in CenterVisible(edge,path,style,lanes))PaintCenterZone(edge,record,style==EdgeStyle.None?Entity.Null:assets.Get(CenterLinePolicy.Asset((int)style)),c);

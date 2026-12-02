@@ -2,6 +2,12 @@
 using Unity.Entities;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  readonly WorkQueue<Entity> loadProgressOwners=new WorkQueue<Entity>();
+ // Initially saved owners become eligible for registration checks once their final deferred category leaves the queue.
+ readonly HashSet<Entity> unadmittedProgressOwners=new HashSet<Entity>();
+ void RemoveDeferredOwner(Entity owner){
+  deferredLoad.Remove(owner);
+  if(unadmittedProgressOwners.Remove(owner))loadProgressOwners.Enqueue(owner);
+ }
  int loadProgressTotal,loadProgressDone;
  long loadArcHits,loadArcMisses;
  float loadProgressFinished=-1;bool loadAwaitSettled;
@@ -10,11 +16,11 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  internal int LoadProgressDone=>loadProgressDone;
  internal bool LoadProgressComplete=>!progressiveLoad&&!loadRestorePending&&loadProgressFinished>=0;
  internal bool LoadProgressFinishing=>progressiveLoad&&loadProgressTotal>0&&loadProgressDone==loadProgressTotal;
- void ResetLoadProgress(){loadAwaitSettled=false;loadProgressOwners.Clear();loadProgressTotal=loadProgressDone=0;loadProgressFinished=-1;userWork.Clear();userWorkTrace.Clear();}
+ void ResetLoadProgress(){unadmittedProgressOwners.Clear();ResetPaintTrace();restoreSurfaceCounts.Clear();loadAwaitSettled=false;loadProgressOwners.Clear();loadProgressTotal=loadProgressDone=0;loadProgressFinished=-1;userWork.Clear();userWorkTrace.Clear();}
  void StartLoadProgress(){
-  ResetLoadProgress();foreach(var owner in deferredLoad.Keys)loadProgressOwners.Enqueue(owner);
-  loadArcHits=Geometry.Arc.CacheHits;loadArcMisses=Geometry.Arc.CacheMisses;
-  loadProgressTotal=loadProgressOwners.Count;
+  ResetLoadProgress();unadmittedProgressOwners.UnionWith(deferredLoad.Keys);
+  StartCrossingTrace();loadArcHits=Geometry.Arc.CacheHits;loadArcMisses=Geometry.Arc.CacheMisses;
+  loadProgressTotal=unadmittedProgressOwners.Count;
   TestTrace.Event("LOAD_PROGRESS",$"start owners={loadProgressTotal}");
  }
  void TickLoadProgress(){
@@ -31,5 +37,5 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    else loadProgressDone++;
   }
  }
- void FinishLoadProgress(){loadAwaitSettled=true;TraceBundleSummary();Mod.PavingResults?.Flush();Mod.PavingRenders?.Flush();Mod.CurveResults?.Flush();Mod.CrossClearResults?.Flush();loadProgressDone=loadProgressTotal;loadProgressOwners.Clear();loadProgressFinished=UnityEngine.Time.realtimeSinceStartup;TestTrace.Event("LOAD_PROGRESS",$"complete owners={loadProgressTotal} seconds={loadProgressFinished-loadStartedAt:F3} walkPending={walkDirty.Count}");TestTrace.Event("LOAD_ARC_CACHE",$"hits={Geometry.Arc.CacheHits-loadArcHits} misses={Geometry.Arc.CacheMisses-loadArcMisses} retained={Geometry.Arc.CacheCount}");}
+ void FinishLoadProgress(){Mod.CurveResults?.FinishRestoreReads();ReportPaintTrace();ReportRestoreSurfaces();loadAwaitSettled=true;TraceBundleSummary();Mod.PavingResults?.Flush();Mod.PavingRenders?.Flush();Mod.CurveResults?.Flush();Mod.WalkProofs?.Flush();Mod.CrosswalkCuts?.Flush();Mod.CrossClearResults?.Flush();loadProgressDone=loadProgressTotal;loadProgressOwners.Clear();loadProgressFinished=UnityEngine.Time.realtimeSinceStartup;TestTrace.Event("LOAD_PROGRESS",$"complete owners={loadProgressTotal} seconds={loadProgressFinished-loadStartedAt:F3} walkPending={walkDirty.Count}");TestTrace.Event("LOAD_ARC_CACHE",$"hits={Geometry.Arc.CacheHits-loadArcHits} misses={Geometry.Arc.CacheMisses-loadArcMisses} retained={Geometry.Arc.CacheCount}");}
 }}

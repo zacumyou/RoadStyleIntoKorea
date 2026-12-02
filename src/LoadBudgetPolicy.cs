@@ -1,5 +1,6 @@
-﻿using Unity.Mathematics;
+using Unity.Mathematics;
 namespace RoadStyleIntoKorea {internal static class LoadBudgetPolicy {
+ internal static int PreparationBudget(bool loading)=>loading?8:2;
  internal static int AdmissionCount(int queued,float frameSeconds)=>math.min(math.max(0,12-queued),frameSeconds>.0334f?1:frameSeconds>.02f?2:4);
  // Admission does not execute geometry. Keep a bounded ready backlog even when
  // the previous frame was slow; the selected shared CPU budget limits execution.

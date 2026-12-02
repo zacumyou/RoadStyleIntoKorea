@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Game.Prefabs;
 using Unity.Collections;
@@ -23,7 +23,7 @@ namespace RoadStyleIntoKorea
         internal string Name(Entity e){
             if(Names.TryGetValue(e,out var n))return n;
             // RoadBuilder can register new prefabs after our initial city-load catalog.
-            if(e!=Entity.Null&&prefabSystem!=null&&prefabSystem.TryGetPrefab<PrefabBase>(e,out var p)&&p!=null){Names[e]=p.name;Named[p.name]=e;return p.name;}
+            if(e!=Entity.Null&&prefabSystem!=null&&prefabSystem.TryGetPrefab<PrefabBase>(e,out var p)&&p!=null){string name=p.name;Names[e]=name;Named[name]=e;return name;}
             return "";
         }
         internal void Refresh(EntityManager em,PrefabSystem ps)
@@ -38,10 +38,11 @@ namespace RoadStyleIntoKorea
             using(var q=em.CreateEntityQuery(ComponentType.ReadOnly<PrefabData>()))
             using(var entities=q.ToEntityArray(Allocator.Temp))snapshot=entities.ToArray();
             yield return 0;
-            var named=new Dictionary<string,Entity>(StringComparer.Ordinal);var names=new Dictionary<Entity,string>();
+            var named=new Dictionary<string,Entity>(snapshot.Length,StringComparer.Ordinal);
+            var names=new Dictionary<Entity,string>(snapshot.Length);
             for(int i=0;i<snapshot.Length;i++){
                 var e=snapshot[i];
-                if(em.Exists(e)&&ps.TryGetPrefab<PrefabBase>(e,out var p)&&p!=null){named[p.name]=e;names[e]=p.name;}
+                if(em.Exists(e)&&ps.TryGetPrefab<PrefabBase>(e,out var p)&&p!=null){string name=p.name;named[name]=e;names[e]=name;}
                 if((i&255)==255)yield return 0;
             }
             prefabSystem=ps;Named=named;Names=names;

@@ -1,4 +1,4 @@
-.panel{position:absolute;left:24rem;bottom:130rem;width:228rem;padding:12rem 14rem;background-color:rgba(22,28,31,.9);border:1rem solid rgba(149,205,225,.3);border-radius:7rem;color:#edf7fc;pointer-events:none;font-family:"Noto Sans KR";z-index:10}
+.panel{position:absolute;left:24rem;bottom:130rem;width:228rem;padding:12rem 14rem;background-color:rgba(22,28,31,.9);border:1rem solid rgba(149,205,225,.3);border-radius:7rem;color:#edf7fc;pointer-events:none;font-family:inherit;z-index:10}
 .title{font-size:14rem;line-height:20rem;margin-bottom:6rem}
 .count{font-size:13rem;line-height:20rem;display:flex;justify-content:space-between;color:#c8dce5}
 .track{height:6rem;margin-top:7rem;background-color:rgba(255,255,255,.15);border-radius:3rem;overflow:hidden}

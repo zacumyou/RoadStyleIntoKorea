@@ -11,7 +11,7 @@ namespace RoadStyleIntoKorea
         internal float Distance,Width,Inner,Outer,Top,Bottom;
         internal int Side;
         internal bool CutSurface;
-        internal bool HeightsPrepared;
+        internal bool HeightsPrepared,FlushApron;
         internal float CurbJoinDepth=.6f;
         internal bool HideMarks;
         internal float2[] NativeCurbDepths;
@@ -53,11 +53,18 @@ namespace RoadStyleIntoKorea
             }
             return path;
         }
+        internal bool ContainsEntrancePoint(float3 point,float inward=0){
+            float t=Road.Nearest(point);var center=Geometry.Position(Road.Curve,t);var tangent=Geometry.Tangent(Road.Curve,t);
+            float along=Road.Distance(t)-Distance+math.dot(point-center,tangent);
+            float depth=math.dot(point-center,Geometry.Left(tangent))*Side-Inner;
+            return math.abs(point.y-center.y)<2&&depth>=-inward&&depth<=Outer-Inner+.1f&&math.abs(along)<=CutHalfSpan(math.max(0,depth));
+        }
         internal float3 RawPoint(float along,float depth){
             float t=Road.T(Distance+along);var p=Geometry.Position(Road.Curve,t);
             return p+Geometry.Left(Geometry.Tangent(Road.Curve,t))*Side*(Inner+depth);
         }
-        internal float Radius=>math.min(2f,(Outer-Inner)*.8f);
+        internal float RadiusLimit=2f;
+        internal float Radius=>math.min(RadiusLimit,(Outer-Inner)*.8f);
         internal float Ramp=>math.min(.6f,Outer-Inner);
         internal float SurfaceHeight(float3 point){
             float t=Road.Nearest(point);var center=Geometry.Position(Road.Curve,t);
@@ -120,7 +127,7 @@ namespace RoadStyleIntoKorea
             vertices=new List<float3>();indices=new List<int>();uv=new List<float2>();
             // Close the exposed apron perimeter down to road level. Keep the
             // top mesh separate so its smooth normals do not round the wall.
-            const int columns=24,stride=columns+1;int rows=CutSurface?32:20;
+            if(FlushApron)return;const int columns=24,stride=columns+1;int rows=CutSurface?32:20;
             var rim=new List<int>();
             for(int r=0;r<=rows;r++)rim.Add(r*stride+columns);
             for(int c=columns-1;c>=0;c--)rim.Add(rows*stride+c);

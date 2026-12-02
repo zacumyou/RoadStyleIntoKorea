@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Game.Common;
 using Game.Net;
@@ -24,7 +24,7 @@ namespace RoadStyleIntoKorea {
   }
   // Called only by CityBridge's lease/scene/deadline guarded, fixed adapter.
   int TestSurfacePaint(Entity owner){int count=0;foreach(var map in new[]{records,approachRecords})if(map.TryGetValue(owner,out var record))foreach(var e in record.Paint)if(Live(e)&&assets.Name(Prefab(e))==AssetCatalog.BoundaryCrack)count++;return count;}
-  object TestFillChoices(Entity owner){var result=new List<object>();foreach(var c in PresetBuffer<DrawnLineChoice>(owner))result.Add(new{style=c.Style,group=c.Group,fillGroup=c.FillGroup,fillMode=c.FillMode,spacing=c.FillSpacing,mirror=c.FillMirror,curve=new[]{TestPoint(c.Local.a),TestPoint(c.Local.b),TestPoint(c.Local.c),TestPoint(c.Local.d)}});return result;}
+  object TestFillChoices(Entity owner){var result=new List<object>();foreach(var c in PresetBuffer<DrawnLineChoice>(owner))result.Add(new{style=c.Style,group=c.Group,fillGroup=c.FillGroup,fillMode=c.FillMode,spacing=c.FillSpacing,mirror=c.FillMirror,angle=c.FillAngle,curve=new[]{TestPoint(c.Local.a),TestPoint(c.Local.b),TestPoint(c.Local.c),TestPoint(c.Local.d)}});return result;}
   object TestFillRendering(Entity owner){
    var result=new List<object>();var recordsToRead=new List<Record>();if(manualRecords.TryGetValue(owner,out var record))recordsToRead.Add(record);if(fillEditVisual!=null)recordsToRead.Add(fillEditVisual);
    foreach(var r in recordsToRead)foreach(var fill in r.Fills){var areas=new List<object>();foreach(var item in fill.Areas)if(item.Owner==owner){bool live=Live(item.Entity);areas.Add(new{index=item.Entity.Index,version=item.Entity.Version,audit=live?FillSurfaceAudit(item.Entity):null,live,pending=item.Entity==Entity.Null,triangles=live&&EntityManager.HasBuffer<Game.Areas.Triangle>(item.Entity)?EntityManager.GetBuffer<Game.Areas.Triangle>(item.Entity,true).Length:0,nodes=item.Points.Length});}
@@ -52,7 +52,7 @@ namespace RoadStyleIntoKorea {
     if(!bridgeObserved.Contains(e)||!LocalStyleTarget(e))throw new ArgumentException("Observe a live road/node first");
     var points=new List<object>();if(SafeNode(e))foreach(var c in GuideCandidates(e))points.Add(new{start=TestPoint(c.Paint.a),end=TestPoint(c.Paint.d)});
     var paints=new List<object>();if(records.TryGetValue(e,out var diagnosticRecord))foreach(var paint in diagnosticRecord.Paint){bool live=Live(paint);paints.Add(new{index=paint.Index,live,prefab=live?assets.Name(Prefab(paint)):null,curve=live&&EntityManager.HasComponent<Curve>(paint)?new[]{TestPoint(CurveOf(paint).a),TestPoint(CurveOf(paint).d)}:null,category=diagnosticRecord.CenterPaint.Contains(paint)?"center":diagnosticRecord.EdgePaint.Contains(paint)?"edge":diagnosticRecord.CrossPaint.Contains(paint)?"cross":"other"});}
-    return JsonConvert.SerializeObject(new{fillChoices=TestFillChoices(e),fillRendering=TestFillRendering(e),fillEditor=new{editing=FillEditing,busy=FillPreviewBusy,mode=LineFillMode,spacing=LineFillSpacing,mirror=LineFillMirror,hint=LineFillHint},fillMeshes=manualRecords.TryGetValue(e,out var fm)?fm.PavingSurfaces.FindAll(x=>x.Style==-200).Count:0,surfacePaint=TestSurfacePaint(e),paint=paints,index=e.Index,version=e.Version,guides=PresetBuffer<GuideChoice>(e).Count,lines=PresetBuffer<DrawnLineChoice>(e).Count,manual=PresetBuffer<ManualDecalChoice>(e).Count,candidates=points});
+    return JsonConvert.SerializeObject(new{fillChoices=TestFillChoices(e),fillRendering=TestFillRendering(e),fillEditor=new{editing=FillEditing,busy=FillPreviewBusy,mode=LineFillMode,spacing=LineFillSpacing,mirror=LineFillMirror,angle=LineFillAngle,hint=LineFillHint},fillMeshes=manualRecords.TryGetValue(e,out var fm)?fm.PavingSurfaces.FindAll(x=>x.Style==-200).Count:0,surfacePaint=TestSurfacePaint(e),paint=paints,index=e.Index,version=e.Version,guides=PresetBuffer<GuideChoice>(e).Count,lines=PresetBuffer<DrawnLineChoice>(e).Count,manual=PresetBuffer<ManualDecalChoice>(e).Count,candidates=points});
    }
    if(action=="apply"){
     if(bridgeCommands.Count>=128)throw new InvalidOperationException("Test queue full");
@@ -95,7 +95,7 @@ namespace RoadStyleIntoKorea {
        if(fillOp=="probe")ProbeFillSurface((string)a["preset"]??"default");
        else if(fillOp=="confirm"||fillOp=="cancel"||fillOp=="delete")FillEditCommand(fillOp);
        else if(fillOp=="update"||fillOp=="begin"){
-        if(a["mode"]!=null)SelectLineFill(math.clamp((int)a["mode"],1,3));if(a["spacing"]!=null)SetFillSpacing((float)a["spacing"]);if(a["mirror"]!=null)SetFillMirror((bool)a["mirror"]);
+        if(a["mode"]!=null)SelectLineFill(math.clamp((int)a["mode"],1,3));if(a["spacing"]!=null)SetFillSpacing((float)a["spacing"]);if(a["mirror"]!=null)SetFillMirror((bool)a["mirror"]);if(a["angle"]!=null)SetFillAngle((float)a["angle"]);
         if(fillOp=="begin")FillTool(e,hit,draw,!remove,remove);
        }else throw new ArgumentException("Unknown fill operation");break;
       case "DrawLine":case "ColorGuide":DrawLineTool(e,hit,draw,!remove&&((bool?)a["press"]??true),(bool?)a["held"]??false,(bool?)a["release"]??false,remove,mode=="ColorGuide",(bool?)a["straight"]??false);break;

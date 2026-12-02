@@ -32,16 +32,17 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   using(var stream=new MemoryStream())using(var writer=new BinaryWriter(stream)){
    writer.Write(template.Vertices.Length);foreach(var p in template.Vertices){writer.Write(p.x);writer.Write(p.y);writer.Write(p.z);}
    writer.Write(template.Indices.Length);foreach(int i in template.Indices)writer.Write(i);writer.Flush();
-   return template.ResultHash=PavingResultCache.Hash(stream.ToArray());
+   return template.ResultHash=PavingResultCache.Hash(stream);
   }
  }
+ static string PatternKey(string id,float scale,bool world,bool reversed)=>"surface461|"+id+"|"+scale.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+"|"+world+"|"+reversed;
  string PavingMeshKey(PavingTemplate template,int style,bool corner,float3 offset,float2 sign,float length,float width,float min,float max,
   Bezier4x3 a,Bezier4x3 b,Bezier4x3 c,Bezier4x3 d,Bezier4x3 uvA,Bezier4x3 uvB,float uvWidth,float phase,
-  NodeSurfaceSync sync,PavingNodeWarp warp,CurbRampPolicy ramps,List<SideRoadCutGeometry.Cell> cuts,float lift){
+  NodeSurfaceSync sync,PavingNodeWarp warp,CurbRampPolicy ramps,List<SideRoadCutGeometry.Cell> cuts,float lift,string pattern=null){
   if(Mod.PavingResults==null)return null;
   using(TestTrace.Measure("PavingCache.Key")){
-   var assetsKey=PavingResultAssets(style);if(assetsKey==null)return null;
-   return PavingResultKey.Mesh(assetsKey+"|"+PavingTemplateHash(template),style,corner,offset,sign,length,width,min,max,a,b,c,d,uvA,uvB,uvWidth,phase,sync,warp,ramps,cuts,lift);
+   var assetsKey=style>=FirstSurfaceHandle?pattern:PavingResultAssets(style);if(assetsKey==null)return null;
+   return PavingResultKey.Mesh(assetsKey+"|"+pattern+"|"+PavingTemplateHash(template),style>=FirstSurfaceHandle?FirstSurfaceHandle:style,corner,offset,sign,length,width,min,max,a,b,c,d,uvA,uvB,uvWidth,phase,sync,warp,ramps,cuts,lift);
   }
  }
  bool ReadPavingResult(string key,out List<float3> vertices,out List<int> indices,out List<float2> uv){

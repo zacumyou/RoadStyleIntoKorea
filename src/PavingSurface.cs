@@ -50,9 +50,9 @@ namespace RoadStyleIntoKorea
             }
         }
 
-        float PaintPavingSurface(Record record,int style,Bezier4x3 a,Bezier4x3 b,float phase=0,bool curb=false,bool curbAtA=false,bool nativeRows=false,Entity owner=default)
+        float PaintPavingSurface(Record record,int style,Bezier4x3 a,Bezier4x3 b,float phase=0,bool curb=false,bool curbAtA=false,bool nativeRows=false,Entity owner=default,float scale=.125f,bool world=false,bool reverse=false)
         {
-            var material=PavingMaterial(style);
+            var material=record.HoverPreview!=null?null:PavingMaterial(style);
             PavingSurfaceGeometry.Build(a,b,out var positions,out var indices,nativeRows?8:0);
             if(indices.Count==0)return phase;
             if(curb)
@@ -64,11 +64,14 @@ namespace RoadStyleIntoKorea
             // Start corners end at edge phase zero, after the physical inset.
             if(float.IsNaN(phase)){var measured=PavingSurfaceGeometry.RibbonUV(positions);phase=-measured[measured.Count-1].y*8;}
             var textureUV=PavingSurfaceGeometry.RibbonUV(positions,phase);
+            float end=textureUV[textureUV.Count-1].y*8;
+            PavingPattern.Map(positions,textureUV,positions[reverse?1:0],positions[positions.Count-(reverse?1:2)],end-phase,phase,math.distance(positions[0],positions[1]),reverse,scale,world);
             CreatePavingMesh(record,material,positions,indices,textureUV);
-            return textureUV[textureUV.Count-1].y*8;
+            return end;
         }
         void CreatePavingMesh(Record record,Material material,List<float3> positions,List<int> indices,List<float2> textureUV,float lift=.012f,bool hardEdges=false,string resultKey=null)
         {
+            if(record.HoverPreview!=null){record.HoverPreview.Add(positions,indices,lift);return;}
             if(record.BatchPaving){AppendPavingBatch(record,material,positions,indices,textureUV,lift,hardEdges,resultKey);return;}
             UploadPavingMesh(record,material,positions,indices,textureUV,lift,hardEdges);
         }
@@ -160,7 +163,7 @@ namespace RoadStyleIntoKorea
                 int style=0;foreach(var pair in pavingMaterials)if(pair.Value==material){style=pair.Key;break;}
                 TestTrace.Count(reused==null?"paving.meshCreated":"paving.meshReused");TestTrace.Count("paving.verticesCreated",vertices.Count);TestTrace.Count("paving.trianglesCreated",triangles.Count/3);
                 using(RuntimeCostTrace.Measure("WalkFootprint"))using(TestTrace.Measure("PavingUpload.WalkFootprint")){
-                if(style>=1&&style<=PavingPolicy.StyleCount){
+                if(style>=FirstSurfaceHandle||style>=1&&style<=PavingPolicy.StyleCount){
                     if(record.WalkSurface==null)record.WalkSurface=new SidewalkFootprint();
                     var walkPoints=new List<float3>(positions.Count);foreach(var point in positions)walkPoints.Add(point+new float3(0,lift,0));
                     record.WalkSurface.Add(walkPoints,triangles);
@@ -173,12 +176,13 @@ namespace RoadStyleIntoKorea
         }
         void DisposePavingMaterials()
         {
-            PavingMeshGeometry.ClearSourceCache();
+            ClearPavingHover();PavingMeshGeometry.ClearSourceCache();
+            NodeSubdivisionPlan.Clear();
             Geometry.Arc.ClearCache();
-            roadAnalysis.Clear();outerRoadAnalysis.Clear();sidewalkMaskCache.Clear();RoadSurfaceFootprint.ClearCache();
+            roadAnalysis.Clear();outerRoadAnalysis.Clear();sidewalkMaskCache.Clear();assembledWalks.Clear();roadClipKey.Clear();walkProofFrame.Clear();RoadSurfaceFootprint.ClearCache();
             ClearPavingFingerprints();failedBundlePrefabs.Clear();bundleDiagnosticCounts.Clear();
             pavingUvJobsDisabled=false;pavingUvRoadChecks=pavingUvCornerChecks=0;
-            pavingTemplates.Clear();redMaterialRetry=0;
+            pavingTemplates.Clear();redMaterialRetry=0;surfaceById.Clear();surfaceByKey.Clear();waitingForSurface.Clear();surfaceCatalogReady=false;SurfaceCatalog="[]";nextSurfaceHandle=FirstSurfaceHandle;
             foreach(var material in pavingMaterials.Values)UnityEngine.Object.Destroy(material);pavingMaterials.Clear();
             DisposeSideRoadMaterials();
             foreach(var texture in pavingTextures)texture.Unload();pavingTextures.Clear();

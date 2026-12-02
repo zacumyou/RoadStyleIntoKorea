@@ -152,18 +152,28 @@ namespace RoadStyleIntoKorea
             if(crossingSpans.TryGetValue(lane,out var span))return span;
             span=CrosswalkCurve(lane);var cuts=new List<Bounds1>();FullRoadCrosswalk(lane,ref span,ref cuts);crossingSpans[lane]=span;return span;
         }
-        Entity CanonicalCrossing(Entity lane)
+        Entity CanonicalCrossing(Entity lane)=>CanonicalCrossing(lane,false,out _);
+        Entity CanonicalCrossing(Entity lane,bool painting,out bool publishSpan)
         {
+            publishSpan=false;
             if(!EntityManager.HasComponent<Owner>(lane))return lane;
-            Entity best=lane;var c=CrossingSpan(lane);var road=CrossingRoad(lane,out bool start);
+            // Paint will calculate this exact span in the same, non-yielding lane step.
+            // Only force it early if a lower-index lane actually needs comparison.
+            if(crossingSpanRevision!=toolRevision){crossingSpans.Clear();crossingSpanRevision=toolRevision;}
+            Entity best=lane;
+            bool haveSpan=crossingSpans.TryGetValue(lane,out var c);
+            if(!haveSpan&&!painting){c=CrossingSpan(lane);haveSpan=true;}
+            var road=CrossingRoad(lane,out bool start);
             foreach(var other in NearbyCrossings(EntityManager.GetComponentData<Owner>(lane).m_Owner))
             {
                 if(other.Index>=best.Index||!EntityManager.HasComponent<Game.Prefabs.NetLaneGeometryData>(Prefab(other)))continue;
                 var otherRoad=CrossingRoad(other,out bool otherStart);
                 if(otherRoad!=road||otherStart!=start||StyleCrossing(other)!=StyleCrossing(lane))continue;
+                if(!haveSpan){c=CrossingSpan(lane);haveSpan=true;}
                 if(MarkingPolicy.SameCrossing(c,CrossingSpan(other))||
                    (road!=Entity.Null&&road==otherRoad&&start==otherStart&&MarkingPolicy.OverlappingCrossings(c,CrossingSpan(other),CrossingWidth(lane),CrossingWidth(other))))best=other;
             }
+            publishSpan=painting&&!haveSpan;
             return best;
         }
         Entity PickCrosswalk(Entity edge,float3 hit,out bool atStart)
@@ -264,6 +274,10 @@ namespace RoadStyleIntoKorea
             EntityManager.SetComponentData(edge,choice);ClearLinePlans();crossingPlans.Clear();crossingSizes.Clear();
             crossingTrafficPlans.Clear();            // Local application must also rebuild every adjacent approach affected by this node.
             var network=EntityManager.GetComponentData<Edge>(edge);var node=atStart?network.m_Start:network.m_End;
+
+#if RSIK_DIAGNOSTICS
+            WatchCrossing(edge,node,selected,atStart,reset);
+#endif
             RefreshCrosswalkDependents(edge,node);
             Status="횡단보도 변경 대기 / Crosswalk change queued";
         }
