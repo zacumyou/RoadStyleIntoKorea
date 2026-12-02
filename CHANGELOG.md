@@ -1,3 +1,11 @@
+# 0.1.481
+
+한국어
+- Cities: Skylines II 1.7 패치에 맞춰 모드를 업데이트했습니다.
+
+English
+- Updated for the Cities: Skylines II 1.7 patch.
+
 # 0.1.480
 
 한국어
