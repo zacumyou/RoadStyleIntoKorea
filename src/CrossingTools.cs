@@ -75,7 +75,10 @@ namespace RoadStyleIntoKorea
         }
         int RequestedCrossingSize(Entity lane)
         {
-            var road=CrossingRoad(lane,out bool start);
+            var road=CrossingRoad(lane,out bool start);return RequestedRoadCrossingSize(road,start);
+        }
+        int RequestedRoadCrossingSize(Entity road,bool start)
+        {
             if(road!=Entity.Null&&EntityManager.HasComponent<CrosswalkChoice>(road))
             {var c=EntityManager.GetComponentData<CrosswalkChoice>(road);int size=start?c.Start:c.End;if(CrosswalkStylePolicy.Valid(size))return size;}
             if(road!=Entity.Null&&EntityManager.HasComponent<Composition>(road))
@@ -256,20 +259,29 @@ namespace RoadStyleIntoKorea
             else foreach(var path in previewCurves)
                 if(S.Side==ToolSide.BothSides||path.Left==left)buffer.DrawCurve(color,path.Curve,math.max(.25f,EdgePaintHalfWidth(style)*2));
         }
-        internal void ChooseCrosswalk(Entity edge,float3 hit,bool reset,bool forceArrows=false,bool? forcedStart=null)
+        internal void ChooseCrosswalk(Entity edge,float3 hit,bool reset,bool forceArrows=false,bool? forcedStart=null,bool dragAdd=false)
         {
             if(S==null||!S.Enabled||!S.Crosswalks||!IsRoad(edge))return;
             if(!CachedAssetsReady())return;
             Entity selected=Entity.Null;bool atStart;
             if(forcedStart.HasValue){atStart=forcedStart.Value;foreach(var lane in NearbyCrossings(edge))if(CrossingRoad(lane,out bool start)==edge&&start==atStart){selected=lane;break;}}
             else if(!ResolveCrosswalkTarget(edge,hit,out edge,out selected,out atStart))return;
+            if(dragAdd&&selected==Entity.Null){
+                var ends=EntityManager.GetComponentData<Edge>(edge);
+                if(HighwayRoad(edge)||!IsGuideJunction(atStart?ends.m_Start:ends.m_End)||!NativeCrossingSide(edge,atStart,out bool left))return;
+                if(EntityManager.HasComponent<Upgraded>(edge)){
+                    var flags=EntityManager.GetComponentData<Upgraded>(edge).m_Flags;
+                    if(((left?flags.m_Left:flags.m_Right)&Game.Prefabs.CompositionFlags.Side.RemoveCrosswalk)!=0)return;
+                }
+                if(!TryNewCrosswalkPreview(edge,atStart,out _))return;
+            }
             if(selected==Entity.Null&&!reset&&!QueueNativeCrossing(edge,atStart,false))return;
             var choice=EntityManager.HasComponent<CrosswalkChoice>(edge)?EntityManager.GetComponentData<CrosswalkChoice>(edge):default;
             if(reset){if((atStart?choice.Start:choice.End)==0)return;ToolResetHandled=true;QueueNativeCrossing(edge,atStart,true);}
-            int value=reset?0:(int)S.CrosswalkBrush;
-            if(atStart)choice.ForceStartArrows=!reset;else choice.ForceEndArrows=!reset;
+            int value=reset?0:dragAdd?RequestedRoadCrossingSize(edge,atStart):(int)S.CrosswalkBrush;
+            if(!dragAdd){if(atStart)choice.ForceStartArrows=!reset;else choice.ForceEndArrows=!reset;}
             // Retry the same choice after native lane regeneration or a failed replacement.
-            if(atStart)choice.Start=reset?0:(int)S.CrosswalkBrush;else choice.End=reset?0:(int)S.CrosswalkBrush;
+            if(atStart)choice.Start=value;else choice.End=value;
             if(!EntityManager.HasComponent<CrosswalkChoice>(edge))EntityManager.AddComponent<CrosswalkChoice>(edge);
             EntityManager.SetComponentData(edge,choice);ClearLinePlans();crossingPlans.Clear();crossingSizes.Clear();
             crossingTrafficPlans.Clear();            // Local application must also rebuild every adjacent approach affected by this node.

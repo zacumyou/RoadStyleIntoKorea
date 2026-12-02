@@ -26,6 +26,9 @@ The mod follows your game language. To choose another, open **Mod Settings → R
 
 ## Features
 
+- Place roadside features in parallel and snap to existing ends to continue along a road.
+- Move drawn line endpoints and fill road areas with repeated outlines, hatching or chevrons.
+
 - Korean lane markings, crosswalk sizes and adjustable crossing distance.
 - Automatic or manually placed arrows, stop lines, speed markings and Korean road text.
 - Red pavement, sidewalk paving, tactile paving, curbs, gutters and cycle strips.
@@ -34,6 +37,7 @@ The mod follows your game language. To choose another, open **Mod Settings → R
 - Built-in translations for 24 languages and optional community translations.
 
 - Fill markings with automatic boundary detection or manual area selection, adjustable spacing and chevrons.
+
 - Optional Traffic Light Into Korea integration and invisible-road exclusions.
 
 ## Build

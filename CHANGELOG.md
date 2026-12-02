@@ -1,3 +1,19 @@
+# 0.1.480
+
+한국어
+
+- 평행 넷레인으로 펜스 같은 시설물을 놓을 때 차도 가장자리·보도 경계·도로 중앙에 더 쉽게 맞출 수 있습니다. 고가도로와 절토 구간에서도 도로 높이를 따르도록 개선했습니다. 이어 그릴 때 같은 위치를 우선하며, 기존 시설물과 이어질 끝점은 원으로 표시합니다.
+- ‘차선 만들기’로 그린 선은 끝점을 드래그해 옮길 수 있습니다. ‘채우기’는 조건을 충족하면 한쪽이 열린 경계도 자동으로 찾습니다.
+- ‘모두 추가’로 여러 도로를 드래그해 선택하면, 그 구간이 공유하는 교차로에서도 선택한 진입로의 횡단보도에 스타일이 적용됩니다.
+- 하단 도구 패널을 접거나 확대할 수 있습니다. 평행 넷레인 에셋을 스크롤하는 동안에도 간격·높이·방향 설정이 보입니다. 일부 언어의 글자가 네모로 표시되는 문제도 수정했습니다.
+
+English
+
+- Parallel net lanes snap more readily to the road edge, curb or center. Roadside features follow road height more closely on elevated and sunken roads. Dragging favors the same alignment, with a circle marking where an existing feature will connect.
+- Drag the endpoints of lines placed with Draw Line. Fill can also detect some boundaries with an open side.
+- When you drag over several roads with Add All, crosswalk styling can also apply to the selected approaches at shared intersections.
+- Fold or enlarge the lower tool panels. Spacing, height and direction stay visible while you scroll through parallel net lane assets. Fixed missing glyphs in some languages.
+
 # 0.1.469
 
 한국어

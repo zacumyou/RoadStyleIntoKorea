@@ -428,8 +428,8 @@
     "ko": "시작점 · 끝점"
   },
   "RSIK.UI.ConnectDragMidpoint": {
-    "en": "Click two road points · drag center",
-    "ko": "도로 위 두 점 클릭 · 중앙 드래그"
+    "en": "Click two points · drag an end or the center",
+    "ko": "두 점 클릭 · 끝점/중앙 드래그"
   },
   "RSIK.UI.Increase1m": {
     "en": "Increase 1m",
@@ -1288,16 +1288,16 @@
     "ko": "B · 사선 빗금"
   },
   "RSIK.Fill.Help": {
-    "en": "Hover inside a closed shape and click to edit.",
-    "ko": "닫힌 도형 안에 마우스를 올리고 클릭해 편집하세요."
+    "en": "Click inside the highlighted area to edit.",
+    "ko": "강조된 영역 안을 클릭해 편집하세요."
   },
   "RSIK.Fill.Closed": {
-    "en": "Close an area with matching white or yellow solid lines. Open or self-crossing boundaries cannot be filled.",
-    "ko": "같은 색 흰색 또는 황색 실선으로 닫힌 영역을 만드세요. 열린 선·교차선은 채울 수 없습니다."
+    "en": "Use white or yellow solid lines. One side of a connected boundary can be open.",
+    "ko": "흰색·황색 실선을 사용하세요. 이어진 경계는 한쪽이 열려 있어도 됩니다."
   },
   "RSIK.Fill.DrawHelp": {
-    "en": "Draw a closed solid-line boundary, then choose A, B or C.",
-    "ko": "실선으로 영역을 닫은 다음 A·B·C를 선택하세요."
+    "en": "Draw the boundary, then choose A, B or C.",
+    "ko": "경계를 그린 뒤 A, B, C 중 하나를 선택하세요."
   },
   "RSIK.Fill.Apply": {
     "en": "Select area · edit",

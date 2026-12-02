@@ -9,6 +9,15 @@ namespace RoadStyleIntoKorea {
   readonly List<Geometry.Arc> arcs=new List<Geometry.Arc>();
   readonly List<Bezier4x3> single=new List<Bezier4x3>(1);
 
+  internal static void DrawSnapEndpoint(OverlayRenderSystem.Buffer draw,List<float3> points,float3 hit,float scale){
+   if(points.Count==0)return;
+   var nearest=points[0];
+   for(int i=1;i<points.Count;i++)if(math.distancesq(hit,points[i])<math.distancesq(hit,nearest))nearest=points[i];
+   float diameter=math.clamp(15f*scale,.65f,2.2f);
+   draw.DrawCircle(new Color(.55f,.94f,1,1),new Color(.05f,.50f,.85f,.24f),diameter*.13f,
+    default,new float2(0,1),nearest+new float3(0,.09f,0),diameter);
+  }
+
   internal void DrawOne(OverlayRenderSystem.Buffer draw,Bezier4x3 curve,Color color,float scale){
    single.Clear();single.Add(curve);Draw(draw,single,color,scale);
   }
@@ -27,7 +36,7 @@ namespace RoadStyleIntoKorea {
    for(int i=0;i<count;i++){
     float distance=ParallelHoverGeometry.DotDistance(i,count,length,time);
     while(piece+1<curves.Count&&distance>=start+arcs[piece].Length){start+=arcs[piece++].Length;}
-    draw.DrawCircle(color,arcs[piece].At(distance-start)+new float3(0,.07f,0),diameter);
+    draw.DrawCircle(color,arcs[piece].At(distance-start)+new float3(0,.015f,0),diameter);
    }
   }
  }

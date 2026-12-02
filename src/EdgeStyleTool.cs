@@ -110,6 +110,7 @@ namespace RoadStyleIntoKorea
             if(system!=null&&(applyAction.WasPressedThisFrame()||secondaryApplyAction.WasPressedThisFrame()))system.PrioritizeUserEdit();
             var keyboard=UnityEngine.InputSystem.Keyboard.current;
             if(system!=null&&Application.isFocused&&!Game.Input.InputManager.instance.hasInputFieldFocus&&keyboard!=null&&(keyboard.rKey.wasPressedThisFrame||keyboard.tKey.wasPressedThisFrame)&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed)){CycleSelection(keyboard.tKey.wasPressedThisFrame);}
+            if(IsDrawLineMode&&system?.MovingStroke==true&&keyboard?.escapeKey.wasPressedThisFrame==true){system.CancelLineDrag();return deps;}
             if(system!=null&&IsPolygonFillMode&&keyboard?.escapeKey.wasPressedThisFrame==true)system.CloseFillContext();
             if(system!=null&&IsSideRoadMode&&Application.isFocused&&!Game.Input.InputManager.instance.hasInputFieldFocus&&keyboard!=null){
              if(keyboard.numpadPlusKey.wasPressedThisFrame||keyboard.equalsKey.wasPressedThisFrame)system.AdjustSideRoadWidth(1);
@@ -122,7 +123,15 @@ namespace RoadStyleIntoKorea
             }
             if(system!=null&&IsEyedropperMode){UpdateEyedropper(system);return deps;}
             if(system!=null&&UpdateStyleDrag(system))return deps;
-            if(system==null||!ParallelRaycast(out Entity owner,out RaycastHit hit)){if(IsPolygonFillMode)system?.ClearFillHover();if(IsParallelLaneMode){CancelParallelStroke();system?.ResetParallelHover();}if(zoneDelta!=0)system?.AdjustUTurnLength(Entity.Null,zoneDelta);system?.CancelLineDrag();if(IsRedPavingMode&&UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame==true)system?.CancelRedPavingClick();Hover(Entity.Null);if(IsPolygonFillMode&&system?.FillEditing==true){if(UnityEngine.InputSystem.Mouse.current?.rightButton.wasPressedThisFrame==true)system.FillEditCommand("cancel");}else ExitOnReset();return deps;}
+            if(system==null||!ParallelRaycast(out Entity owner,out RaycastHit hit)){if(IsPolygonFillMode)system?.ClearFillHover();if(IsParallelLaneMode){
+                system?.ResetParallelHover();
+                if(parallelDragging&&system!=null){
+                 var strokeOverlay=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();
+                 var strokeBuffer=strokeOverlay.GetBuffer(out var writer);writer.Complete();
+                 ParallelStroke(system,Entity.Null,null,strokeBuffer,lastParallelScale,lastParallelPointer);
+                 strokeOverlay.AddBufferWriter(default);return deps;
+                }
+            }if(zoneDelta!=0)system?.AdjustUTurnLength(Entity.Null,zoneDelta);system?.CancelLineDrag();if(IsRedPavingMode&&UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame==true)system?.CancelRedPavingClick();Hover(Entity.Null);if(IsPolygonFillMode&&system?.FillEditing==true){if(UnityEngine.InputSystem.Mouse.current?.rightButton.wasPressedThisFrame==true)system.FillEditCommand("cancel");}else ExitOnReset();return deps;}
             if(IsParallelLaneMode){
                 var placed=parallelMarkerOnly?Entity.Null:ParallelHit(hit.m_HitEntity,owner);
                 var render=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();
@@ -143,8 +152,8 @@ namespace RoadStyleIntoKorea
                 var target=system.LineTarget(hit.m_HitEntity,owner);
                 bool terrain=!requireUnderground&&EntityManager.HasComponent<Game.Common.Terrain>(owner);
                 var layers=terrain?CollisionMask.OnGround:requireUnderground?CollisionMask.Underground:CollisionMask.OnGround|CollisionMask.Overground;
-                var paths=system.ParallelPreview(ref target,pointer,scale,terrain||parallelMarkerOnly,layers,draw,!parallelDragging);
-                ParallelStroke(system,target,paths,draw,scale);
+                var paths=ParallelDragMoved()?system.ParallelPreview(ref target,pointer,scale,terrain||parallelMarkerOnly,layers,draw,dragGuide):null;
+                ParallelStroke(system,target,paths,draw,scale,pointer);
                 render.AddBufferWriter(default);
                 ExitOnReset();return deps;
             }

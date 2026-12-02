@@ -14,8 +14,12 @@ namespace RoadStyleIntoKorea {public partial class EdgeStyleTool {
  }
  void CacheParallelMeshBounds(){
   if(UnityEngine.Time.realtimeSinceStartup<parallelPickUntil)return;parallelPickUntil=UnityEngine.Time.realtimeSinceStartup+.4f;parallelPickBoxes.Clear();parallelPickGroups.Clear();parallelProfiles.Clear();
+  var style=World.GetExistingSystemManaged<StyleSystem>();
+  style?.ResetParallelEndIndex();
   using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<ParallelLaneMember>(),ComponentType.ReadOnly<Curve>(),ComponentType.ReadOnly<Edge>()))using(var items=q.ToEntityArray(Allocator.Temp))foreach(var e in items){
    if(!OwnedParallel(e))continue;var prefab=EntityManager.GetComponentData<Game.Tools.EditorContainer>(e).m_Prefab;
+   var road=EntityManager.HasComponent<ParallelSourceRoad>(e)?EntityManager.GetComponentData<ParallelSourceRoad>(e).Road:Entity.Null;
+   style?.IndexParallelEnds(e,prefab,road,EntityManager.GetComponentData<Curve>(e).m_Bezier);
    float3 min=new float3(float.MaxValue),max=new float3(float.MinValue);
    if(EntityManager.HasBuffer<SubMesh>(prefab))foreach(var mesh in EntityManager.GetBuffer<SubMesh>(prefab,true))if(EntityManager.HasComponent<MeshData>(mesh.m_SubMesh)){
     var b=EntityManager.GetComponentData<MeshData>(mesh.m_SubMesh).m_Bounds;

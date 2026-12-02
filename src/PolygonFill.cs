@@ -13,7 +13,8 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  internal void SetFillAngle(float value){if(!math.isfinite(value))return;LineFillAngle=PolygonFillGeometry.NormalizeAngle(value);QueueFillPreview();}
  internal string LineFillHint="";
  sealed class FillEdge {internal Entity Owner,AutomaticSource;internal int Index,Style,Mode,Decal;internal long Fill;internal float Spacing,Angle;internal bool Mirror,ManualBoundary;internal Bezier4x3 Curve;}
- sealed class FillRegion {internal List<FillEdge> Edges=new List<FillEdge>();internal List<Bezier4x3> Sides=new List<Bezier4x3>();internal List<float2> Boundary=new List<float2>();internal float3 Origin;internal bool ChevronTip;}
+ sealed class FillRegion {internal Bezier4x3? Opening;internal List<FillEdge> Edges=new List<FillEdge>();internal List<Bezier4x3> Sides=new List<Bezier4x3>();internal List<float2> Boundary=new List<float2>();internal float3 Origin;internal bool ChevronTip;internal float Area;internal float2 Min,Max;internal float Low,High;}
+ readonly List<Entity> fillOwners=new List<Entity>();float2 fillSearchCenter;
  readonly List<FillRegion> fillPreview=new List<FillRegion>();Entity fillTarget;int fillRevision=-1;
  internal void SelectLineFill(int mode){if(mode<1||mode>3)return;LineFillMode=mode;QueueFillPreview();}
 
@@ -30,8 +31,12 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(FillEditing){if(remove&&!FillInputLocked&&FillPreviewValid){var current=fillEdit;FillEditCommand("confirm");localStyleCommands.Enqueue(()=>{if(FillRegionCurrent(current)&&current.Edges[0].Fill!=0)OpenFillContext(current,sound:false);});}return;}
   if(FillContextOpen){if(apply||remove){CloseFillContext();PlayStyleSound(StyleSound.Cancel);}return;}
   if(!LineOwner(target)){HighlightFill(null);return;}
-  if(fillRevision!=toolRevision||fillTarget!=target){CacheLinePoints(target);fillPreview.Clear();fillPreview.AddRange(FillRegions(FillEdgesWithAutomatic(lineOwners)));fillPreview.RemoveAll(r=>!r.Edges.Exists(e=>e.Index>=0));fillRevision=toolRevision;fillTarget=target;}
-  FillRegion selected=null;foreach(var region in fillPreview)if(PolygonFillGeometry.Contains(region.Boundary,(hit-region.Origin).xz)&&(selected==null||math.abs(PolygonFillGeometry.Area(region.Boundary))<math.abs(PolygonFillGeometry.Area(selected.Boundary))))selected=region;
+  if(fillRevision!=toolRevision||fillTarget!=target||math.cmax(math.abs(hit.xz-fillSearchCenter))>32){
+   fillOwners.Clear();CollectLineOwners(target,fillOwners,false);fillSearchCenter=hit.xz;
+   fillPreview.Clear();fillPreview.AddRange(FillRegions(FillEdgesWithAutomatic(fillOwners,fillSearchCenter)));
+   PrepareFillPicking(fillPreview);fillRevision=toolRevision;fillTarget=target;
+  }
+  var selected=PickFillRegion(fillPreview,hit);
   HighlightFill(selected);
   if(FillManualMode&&(selected==null||selected.Edges[0].Fill==0)){ManualFillTool(target,hit,buffer,apply,remove);return;}
   LineFillHint=selected==null?"RSIK.Fill.Closed":"RSIK.Fill.Help";

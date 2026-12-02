@@ -1,3 +1,4 @@
+import {MotionSection, useSurfaceMotion} from "./surface-motion";
 import React,{useState,useEffect,useRef} from 'react';
 import {bindValue,useValue,trigger} from 'cs2/api';
 import {Scrollable} from "cs2/ui";
@@ -14,7 +15,7 @@ type Preset={Id:string;Name:string;Road:string;Width:number;Lanes:number};
 type State={Current?:Preset;Saved?:Preset[];Pick?:boolean;Busy?:boolean;Undo?:boolean;Selected?:number;Done?:number;Total?:number;Skipped?:number;Message?:string};
 const state$=bindValue<string>('RoadStyleIntoKorea','presetState','{}');
 const send=(command:string,value='')=>trigger('RoadStyleIntoKorea','presetCommand',command,value);
-export function StylePresets({anchor,placementKey,ko,library=false,onClose,onLoad}:{anchor:React.RefObject<HTMLDivElement>;placementKey:string;ko:boolean;library?:boolean;onClose:()=>void;onLoad:()=>void}){
+export function StylePresets({motion,anchor,placementKey,ko,library=false,onClose,onLoad}:{motion:ReturnType<typeof useSurfaceMotion<string>>["props"];anchor:React.RefObject<HTMLDivElement>;placementKey:string;ko:boolean;library?:boolean;onClose:()=>void;onLoad:()=>void}){
  const raw=useValue(state$);let state:State={};try{state=JSON.parse(raw);}catch{}
  const {translate}=useLocalization(),t=localize(translate,ko),text=(key:string)=>t('RSIK.UI.Preset.'+key);
  const [saving,setSaving]=useState(false),[name,setName]=useState(''),[editing,setEditing]=useState(''),[deleting,setDeleting]=useState(''),[query,setQuery]=useState('');
@@ -28,18 +29,18 @@ export function StylePresets({anchor,placementKey,ko,library=false,onClose,onLoa
  const info=(p:Preset)=>`${p.Width.toFixed(1)} m · ${p.Lanes} ${text('Lanes')}`;
  const safeName=(p:Preset)=>!p.Name||p.Name===p.Road?text('Captured'):p.Name;
  const hint=(icon:string,key:string)=><div className={styles.presetInstruction}><img src={icon} alt=""/><span>{text(key)}</span></div>;
- return <div ref={panel} data-rsik-menu="true" className={styles.signPanel+' '+styles.presetPanel} style={floating?{...floating,position:'fixed',right:'auto',marginTop:0}:undefined}>
+ return <div {...motion} ref={panel} data-rsik-menu="true" className={styles.signPanel+' '+styles.presetPanel} style={floating?{...floating,position:'fixed',right:'auto',marginTop:0}:undefined}>
   <div className={styles.presetHeader}><span>{text(library?'Manage':'Title')}</span><Button className={styles.presetClose} aria-label={t('RSIK.UI.Close')} onSelect={onClose}><img src={cancelIcon} alt=""/></Button></div>
   {!library&&<>
    <div className={styles.presetInstructions}>{state.Pick?hint(clickIcon,'PickHint'):<>{hint(dragIcon,'DragApply')}{hint(shiftIcon,'ShiftPick')}</>}{hint(cancelIcon,'CancelDrag')}</div>
    {current&&!state.Pick&&<><div className={styles.presetSource}><div className={styles.presetName}>{safeName(current)}</div><div className={styles.presetMeta}>{info(current)}</div></div>
     <div className={styles.presetActions}>{action('Save',()=>{setSaving(!saving);setName('');})}{action('Undo',()=>send('undo'),!state.Undo)}</div>
-    {saving&&<div className={styles.presetSave}><input {...inputProps} maxLength={60} value={name} disabled={busy} placeholder={text('Name')} aria-label={text('Name')} onChange={e=>setName(e.target.value)}/><div className={styles.presetActions}>{action('SaveConfirm',()=>{send('save',name);setSaving(false);},!name.trim())}{action('Cancel',()=>setSaving(false))}</div></div>}
+    <MotionSection visible={saving} className={styles.presetSave}><input {...inputProps} maxLength={60} value={name} disabled={busy} placeholder={text('Name')} aria-label={text('Name')} onChange={e=>setName(e.target.value)}/><div className={styles.presetActions}>{action('SaveConfirm',()=>{send('save',name);setSaving(false);},!name.trim())}{action('Cancel',()=>setSaving(false))}</div></MotionSection>
    </>}
   </>}
   {library&&<Scrollable className={styles.presetScroll} vertical horizontal={false} trackVisibility="scrollable" smooth={false}><div className={styles.presetLibrary}><input {...inputProps} value={query} placeholder={text('Search')} aria-label={text('Search')} onChange={e=>setQuery(e.target.value)}/>{(state.Saved??[]).filter(p=>p.Name.toLowerCase().includes(query.toLowerCase())).map(p=><div className={styles.presetEntry} key={p.Id}>
    <div className={styles.presetName}>{safeName(p)}</div><div className={styles.presetMeta}>{info(p)}</div>
-   {editing===p.Id?<><input {...inputProps} maxLength={60} value={name} aria-label={text('Name')} onChange={e=>setName(e.target.value)}/><div className={styles.presetActions}>{action('Rename',()=>{send('rename',p.Id+'|'+name);setEditing('');},!name.trim())}{action('Cancel',()=>setEditing(''))}</div></>:<div className={styles.presetActions}>{action('Use',()=>{send('load',p.Id);onLoad();})}{action('Rename',()=>{setEditing(p.Id);setName(safeName(p));})}{action(deleting===p.Id?'ConfirmDelete':'Delete',()=>{if(deleting===p.Id){send('delete',p.Id);setDeleting('');}else setDeleting(p.Id);})}{deleting===p.Id&&action('Cancel',()=>setDeleting(''))}</div>}
+   <MotionSection visible={editing===p.Id}><input {...inputProps} maxLength={60} value={name} aria-label={text('Name')} onChange={e=>setName(e.target.value)}/><div className={styles.presetActions}>{action('Rename',()=>{send('rename',p.Id+'|'+name);setEditing('');},!name.trim())}{action('Cancel',()=>setEditing(''))}</div></MotionSection>{editing!==p.Id&&<div className={styles.presetActions}>{action('Use',()=>{send('load',p.Id);onLoad();})}{action('Rename',()=>{setEditing(p.Id);setName(safeName(p));})}{action(deleting===p.Id?'ConfirmDelete':'Delete',()=>{if(deleting===p.Id){send('delete',p.Id);setDeleting('');}else setDeleting(p.Id);})}{deleting===p.Id&&action('Cancel',()=>setDeleting(''))}</div>}
   </div>)}{!(state.Saved??[]).filter(p=>p.Name.toLowerCase().includes(query.toLowerCase())).length&&<div className={styles.hint}>{text('Empty')}</div>}</div></Scrollable>}
   {state.Message&&<div role="status" aria-live="polite" className={styles.presetStatus}>{text(state.Message)}{busy&&` · ${state.Done}/${state.Total}`}{!!state.Skipped&&` · ${text('Skipped')} ${state.Skipped}`}</div>}
  </div>;

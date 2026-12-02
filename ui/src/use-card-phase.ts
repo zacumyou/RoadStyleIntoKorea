@@ -11,6 +11,8 @@ export function useCardPhase(active:boolean, delay=0) {
    if(shownAt.current!==null || delay===0)show();
    else timer=window.setTimeout(show,delay);
   }else if(shownAt.current!==null){
+   const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+   if(reduced){shownAt.current=null;setPhase("hidden");return;}
    const leave=()=>{
     setPhase("leaving");
     timer=window.setTimeout(()=>{shownAt.current=null;setPhase("hidden");},160);

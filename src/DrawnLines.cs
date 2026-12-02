@@ -17,8 +17,8 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  internal bool ColorGuideMode;internal int ColorGuideBrush;internal int SelectedLineStyle=>ColorGuideMode?DrawnLinePolicy.ColorStart+DrawnLinePolicy.ColorOrder[ColorGuideBrush]:DrawnLinePolicy.LineStyle(LineBrush);internal void CycleColorGuideBrush(){ColorGuideBrush=(ColorGuideBrush+1)%DrawnLinePolicy.ColorCount;}
  internal string LineAssetStatus=>assets.Get(DrawnLinePolicy.Assets[SelectedLineStyle])==Entity.Null?"line.missing":"";
  internal int LineBrush;internal void CycleLineBrush(){LineBrush=(LineBrush+1)%DrawnLinePolicy.LineCount;}
- internal void CancelLineDrag(){lineDragIndex=-1;}
- internal void EndLineEdit(){CancelFillEdit();LineFillHint="";fillPreview.Clear();fillRevision=-1;redPavingMode=false;RedPavingHint="";routeRevision=-1;lineRoute.Clear();lineMutationPending=false;lineStarted=false;lineDragIndex=-1;lineContext=Entity.Null;linePoints.Clear();lineOwners.Clear();lineHits.Clear();}
+ internal void CancelLineDrag(){lineDragIndex=-1;strokeDrag=null;}
+ internal void EndLineEdit(){lineEditSession++;CancelLineDrag();CancelFillEdit();LineFillHint="";fillPreview.Clear();fillRevision=-1;redPavingMode=false;RedPavingHint="";routeRevision=-1;lineRoute.Clear();lineMutationPending=false;lineStarted=false;lineDragIndex=-1;lineContext=Entity.Null;linePoints.Clear();lineOwners.Clear();lineHits.Clear();}
  bool LineOwner(Entity e)=>Live(e)&&(GuideRoad(e)||GuideNode(e));
  internal Entity LineTarget(Entity hit,Entity owner,bool colorGuide=false){
   bool Allowed(Entity e)=>colorGuide?LineOwner(e):Live(e)&&(IsRoad(e)||SafeNode(e));
@@ -42,30 +42,33 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }
  void AddLinePoint(float3 p,float3 tangent,Entity pointOwner=default){if(linePoints.Count>=256||!math.all(math.isfinite(p)))return;foreach(var old in linePoints)if(math.distancesq(old.Position,p)<.04f)return;linePoints.Add(new LinePoint{Position=p,Tangent=tangent,PointOwner=pointOwner});}
  void LineCurvePoints(Bezier4x3 c,Entity owner=default){AddLinePoint(c.a,Geometry.Tangent(c,0),owner);AddLinePoint(c.d,Geometry.Tangent(c,1),owner);}
+ void CollectLineOwners(Entity target,List<Entity> owners,bool editing){
+  owners.Add(target);
+  if(editing&&lineStarted&&LineOwner(lineStartOwner)&&lineStartOwner!=target)owners.Add(lineStartOwner);
+  if(LineRoad(target)){var edge=EntityManager.GetComponentData<Edge>(target);owners.Add(edge.m_Start);owners.Add(edge.m_End);}
+  else foreach(var connection in EntityManager.GetBuffer<ConnectedEdge>(target,true))if(LineRoad(connection.m_Edge))owners.Add(connection.m_Edge);
+  foreach(var node in new List<Entity>(owners))if(LineNode(node))foreach(var connection in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(owners.Count<24&&LineRoad(connection.m_Edge)&&!owners.Contains(connection.m_Edge))owners.Add(connection.m_Edge);
+  for(int i=0;i<owners.Count&&owners.Count<24;i++)if(LineRoad(owners[i])){
+   var road=owners[i];var edge=EntityManager.GetComponentData<Edge>(road);
+   foreach(var node in new[]{edge.m_Start,edge.m_End})if(LineNode(node)){
+    int count=0;Entity next=Entity.Null;foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(LineRoad(link.m_Edge)){count++;if(link.m_Edge!=road)next=link.m_Edge;}
+    if(count==2&&next!=Entity.Null&&(editing&&ColorGuideMode||Prefab(next)==Prefab(road))&&owners.Count<24&&!owners.Contains(next))owners.Add(next);
+   }
+  }
+  if(editing&&redPavingMode){
+   Entity seed=lineStarted?lineStartOwner:target;
+   if(IsRoad(seed))for(int i=0;i<owners.Count&&owners.Count<48;i++)if(IsRoad(owners[i])&&Prefab(owners[i])==Prefab(seed)){
+    var e=EntityManager.GetComponentData<Edge>(owners[i]);
+    foreach(var node in new[]{e.m_Start,e.m_End})if(LineNode(node))foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(node,true))
+     if(owners.Count<48&&IsRoad(c.m_Edge)&&Prefab(c.m_Edge)==Prefab(seed)&&!owners.Contains(c.m_Edge))owners.Add(c.m_Edge);
+   }
+  }
+  if(editing&&ColorGuideMode)foreach(var road in new List<Entity>(owners))if(LineRoad(road)){var e=EntityManager.GetComponentData<Edge>(road);foreach(var node in new[]{e.m_Start,e.m_End})if(LineNode(node)&&!owners.Contains(node))owners.Add(node);}
+ }
  void CacheLinePoints(Entity target){using(TestTrace.Measure("DrawnLines.CacheLinePoints")){
   if(lineContext==target&&lineRevision==toolRevision)return;
   lineContext=target;lineRevision=toolRevision;lineOwners.Clear();linePoints.Clear();lineHits.Clear();penLanes.Clear();penDots.Clear();
-  lineOwners.Add(target);
-  if(lineStarted&&LineOwner(lineStartOwner)&&lineStartOwner!=target)lineOwners.Add(lineStartOwner);
-  if(LineRoad(target)){var edge=EntityManager.GetComponentData<Edge>(target);lineOwners.Add(edge.m_Start);lineOwners.Add(edge.m_End);}
-  else foreach(var connection in EntityManager.GetBuffer<ConnectedEdge>(target,true))if(LineRoad(connection.m_Edge))lineOwners.Add(connection.m_Edge);
-  foreach(var node in new List<Entity>(lineOwners))if(LineNode(node))foreach(var connection in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(lineOwners.Count<24&&LineRoad(connection.m_Edge)&&!lineOwners.Contains(connection.m_Edge))lineOwners.Add(connection.m_Edge);
-  for(int i=0;i<lineOwners.Count&&lineOwners.Count<24;i++)if(LineRoad(lineOwners[i])){
-   var road=lineOwners[i];var edge=EntityManager.GetComponentData<Edge>(road);
-   foreach(var node in new[]{edge.m_Start,edge.m_End})if(LineNode(node)){
-    int count=0;Entity next=Entity.Null;foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(LineRoad(link.m_Edge)){count++;if(link.m_Edge!=road)next=link.m_Edge;}
-    if(count==2&&next!=Entity.Null&&(ColorGuideMode||Prefab(next)==Prefab(road))&&lineOwners.Count<24&&!lineOwners.Contains(next))lineOwners.Add(next);
-   }
-  }
-  if(redPavingMode){
-   Entity seed=lineStarted?lineStartOwner:target;
-   if(IsRoad(seed))for(int i=0;i<lineOwners.Count&&lineOwners.Count<48;i++)if(IsRoad(lineOwners[i])&&Prefab(lineOwners[i])==Prefab(seed)){
-    var e=EntityManager.GetComponentData<Edge>(lineOwners[i]);
-    foreach(var node in new[]{e.m_Start,e.m_End})if(LineNode(node))foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(node,true))
-     if(lineOwners.Count<48&&IsRoad(c.m_Edge)&&Prefab(c.m_Edge)==Prefab(seed)&&!lineOwners.Contains(c.m_Edge))lineOwners.Add(c.m_Edge);
-   }
-  }
-  if(ColorGuideMode)foreach(var road in new List<Entity>(lineOwners))if(LineRoad(road)){var e=EntityManager.GetComponentData<Edge>(road);foreach(var node in new[]{e.m_Start,e.m_End})if(LineNode(node)&&!lineOwners.Contains(node))lineOwners.Add(node);}
+  CollectLineOwners(target,lineOwners,true);
   // Actual paint endpoints must precede estimated car-lane boundaries: the
   // proximity deduplication keeps the first point, including its owning road.
   if(!ColorGuideMode)foreach(var owner in lineOwners){
@@ -104,7 +107,8 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }}
  internal void DrawLineTool(Entity target,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer buffer,bool press,bool held,bool release,bool reset,bool colorGuide=false,bool straight=false){using(TestTrace.Measure("DrawnLines.DrawLineTool")){
   if(ColorGuideMode!=colorGuide){EndLineEdit();ColorGuideMode=colorGuide;}
-  if(!S.Enabled||!CachedAssetsReady())return;
+  if(!S.Enabled||!CachedAssetsReady()){CancelLineDrag();return;}
+  if(strokeDrag!=null){UpdateStrokeDrag(target,hit,buffer,held,release,reset,straight);return;}
   if(lineDragIndex>=0){
    if(reset||!LineOwner(lineDragOwner)){lineDragIndex=-1;return;}
    lineDragPreview=straight&&!colorGuide?Geometry.Line(lineDragOriginal.a,lineDragOriginal.d):DrawnLinePolicy.Bend(lineDragOriginal,hit);
@@ -115,12 +119,26 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!LineOwner(target))return;
   // Keep the actual raycast owner for a free endpoint across a node.
   CacheLinePoints(target);
+  LineHit hoveredHit=null,endpointHit=null;LineHandle endpoint=LineHandle.Start;float endpointDistance=1.44f;
   Entity hoveredOwner=Entity.Null;int hovered=-1;float nearest=1.44f;Bezier4x3 hoveredCurve=default;
-  foreach(var entry in lineHits){if(!entry.Arc.MayBeNear(hit,1.2f))continue;float d=math.distancesq(Geometry.Position(entry.Curve,entry.Arc.Nearest(hit)),hit);if(d<nearest){nearest=d;hoveredOwner=entry.Owner;hovered=entry.Index;hoveredCurve=entry.Curve;}}
+  foreach(var entry in lineHits){if(!entry.Arc.MayBeNear(hit,1.2f))continue;
+   if(!colorGuide&&!lineStarted){
+    float start=math.distancesq(entry.Curve.a,hit),end=math.distancesq(entry.Curve.d,hit);
+    if(math.min(start,end)<endpointDistance){endpointDistance=math.min(start,end);endpointHit=entry;endpoint=start<=end?LineHandle.Start:LineHandle.End;}
+   }
+   float d=math.distancesq(Geometry.Position(entry.Curve,entry.Arc.Nearest(hit)),hit);if(d<nearest){nearest=d;hoveredHit=entry;hoveredOwner=entry.Owner;hovered=entry.Index;hoveredCurve=entry.Curve;}}
+  if(endpointHit!=null&&!reset&&(hoveredHit==null||endpointDistance<=math.distancesq(Geometry.Position(hoveredCurve,.5f),hit))){
+   var point=endpoint==LineHandle.Start?endpointHit.Curve.a:endpointHit.Curve.d;
+   buffer.DrawCurve(new Color(1,.45f,.05f,.95f),endpointHit.Curve,.4f);DrawGuidePoint(buffer,point,Color.white);
+   if(press&&StartStrokeDrag(endpointHit,endpoint,target,hit))UpdateStrokeDrag(target,hit,buffer,held,release||!held,false,straight);
+   return;
+  }
   if(!lineStarted&&hovered>=0){
    buffer.DrawCurve(new Color(1,.45f,.05f,.95f),hoveredCurve,.4f);var mid=Geometry.Position(hoveredCurve,.5f);DrawGuidePoint(buffer,mid,new Color(1,.65f,.1f,1));
    if(reset){QueueDrawnLine(hoveredOwner,hovered,default,0,true,false);return;}
-   if(press&&math.distancesq(mid,hit)<2.25f){lineDragOwner=hoveredOwner;lineDragIndex=hovered;lineDragOriginal=lineDragPreview=hoveredCurve;return;}
+   if(press&&math.distancesq(mid,hit)<2.25f){
+    if(!colorGuide){if(StartStrokeDrag(hoveredHit,LineHandle.Middle,target,hit))UpdateStrokeDrag(target,hit,buffer,held,release||!held,false,straight);return;}
+    lineDragOwner=hoveredOwner;lineDragIndex=hovered;lineDragOriginal=lineDragPreview=hoveredCurve;return;}
   }
   if(reset){lineStarted=false;return;}
   if(ColorGuideMode){ColorPenTool(target,hit,buffer,press);return;}

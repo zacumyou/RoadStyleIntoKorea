@@ -12,7 +12,7 @@
     "skipLibCheck": true,
     "typeRoots": [
       "./types",
-      "./node_modules/@types"
+      "../../CopyIt/ui/node_modules/@types"
     ],
     "resolveJsonModule": true,
     "paths": {
@@ -20,7 +20,7 @@
         "../mod.json"
       ],
       "react": [
-        "../node_modules/@types/react"
+        "../../../CopyIt/ui/node_modules/@types/react"
       ]
     },
     "types": [

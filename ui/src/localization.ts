@@ -10,5 +10,5 @@ export function localize(translate:Translate,ko:boolean):LocalText {
 export function localeAttributes(translate:Translate) {
  const lang=translate('RSIK.Menu.Language','en') || 'en';
  const dir:'rtl'|'ltr'=/^(ar|arz|ur)(-|$)/i.test(lang)?'rtl':'ltr';
- return {lang,dir};
+ return {lang,dir,'data-rsik-locale':true};
 }

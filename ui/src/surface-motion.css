@@ -1,0 +1,14 @@
+[data-rsik-motion] {
+ opacity: 1;
+ transition: opacity 180ms ease-out;
+}
+[data-rsik-motion="entering"] { opacity: 0; }
+[data-rsik-motion="closing"] {
+ opacity: 0;
+ transition: opacity 120ms ease-in;
+ pointer-events: none !important;
+}
+[data-rsik-motion="closing"] * { pointer-events: none !important; }
+@media (prefers-reduced-motion: reduce) {
+ [data-rsik-motion], [data-rsik-motion="closing"] { transition: none; }
+}

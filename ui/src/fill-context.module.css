@@ -1,7 +1,7 @@
-.context {position:absolute;z-index:2000;width:230rem;max-width:90vw;padding:16rem;border-radius:16rem;background:rgba(24,32,41,.97);box-shadow:0 8rem 24rem rgba(0,0,0,.3);color:#f4f6f8;font-family:inherit;pointer-events:auto;}
+.context {position:absolute;z-index:2000;width:230rem;max-width:90vw;padding:16rem;border-radius:16rem;background:rgba(24,32,41,.97);box-shadow:0 8rem 24rem rgba(0,0,0,.3);color:#f4f6f8;pointer-events:auto;}
 .heading {display:flex;align-items:center;justify-content:space-between;font-size:14rem;margin-bottom:12rem;}
 .actions {display:flex;gap:10rem;}
-.context button {display:flex;align-items:center;justify-content:center;gap:8rem;min-height:38rem;border:0;border-radius:10rem;font-family:inherit;font-size:14rem;transition:background-color 140ms,opacity 140ms,transform 90ms;}
+.context button {display:flex;align-items:center;justify-content:center;gap:8rem;min-height:38rem;border:0;border-radius:10rem;font-size:14rem;transition:background-color 140ms,opacity 140ms,transform 90ms;}
 .context button img {width:18rem;height:18rem;pointer-events:none;}
 .context .close {width:30rem;min-height:30rem;background:transparent;color:#d5dbe3;}
 .change {background:#264a71;color:#d6eaff;flex:1;}

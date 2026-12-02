@@ -1,3 +1,4 @@
+import {useSurfaceMotion} from "./surface-motion";
 import {symbolKeys,symbolIcons} from './road-signs';
 import {localeAttributes,localize,LocalText} from "./localization";
 import {pavingId,usePavingAssets} from './paving-picker';
@@ -16,7 +17,6 @@ const brush$=bindValue<number>('RoadStyleIntoKorea','brush',2);
 const next$=bindValue<number>('RoadStyleIntoKorea','brushNext',3);
 const signHover$=bindValue<string>('RoadStyleIntoKorea','signHover','');
 const step$=bindValue<number>('RoadStyleIntoKorea','guideStep',0);
-const open$=bindValue<boolean>('RoadStyleIntoKorea','open',false);
 function label(crossing:boolean,value:number,ko:boolean,t:LocalText){
  if(crossing)return `${value===13?(t("RSIK.UI.SingleRow")):(t("RSIK.UI.DoubleRow"))} ${value===13?3:value} m`;
  return ([t("RSIK.UI.Original"),t("RSIK.UI.NoMarkings"),t("RSIK.UI.WhiteSolid"),t("RSIK.UI.YellowSolid"),t("RSIK.UI.DoubleYellow"),t("RSIK.UI.YellowZigzag")])[value]||'';
@@ -26,13 +26,17 @@ function thumbnail(crossing:boolean,value:number){
  return `coui://rsik/Hint${name}.svg`;
 }
 export function BrushHint({docked=false}:{docked?:boolean}={}){
- const fillEditing=useValue(fillEditing$);const open=useValue(open$);const fillMode=useValue(lineFill$);
+ const fillEditing=useValue(fillEditing$);const fillMode=useValue(lineFill$);
  const signHover=useValue(signHover$),selected=useValue(selected$),value=useValue(brush$),next=useValue(next$);
  const {translate}=useLocalization();const ko=translate('RSIK.Menu.Language','en')==='ko';const t=localize(translate,ko);
  const pavingSelection=useValue(pavingId),surfaces=usePavingAssets();
  const surface=surfaces.find(a=>a.id===pavingSelection);
- const rawMode=selected.replace('RSIK','').replace('Tool',''),mode=['ManualUTurn','ManualDiamond'].includes(rawMode)?'ManualArrow':rawMode,step=useValue(step$);
- const active=['Diagnostic','RedPaving','ColorGuide','DrawLine','PolygonFill','CrossingDistance','Tactile','CyclePath','SpeedHump','MergeDivider','BusDivider','RemovePaint','Gutter','Curb','SideRoad','Crosswalk','RoadEdge','Center','Paving','UTurn','Guide','GuideAuto','Approach','ManualStop','ManualArrow','ManualUTurn','ManualDiamond','ManualSpeed','ManualText','AddAll','RemoveAll'].includes(mode),crossing=mode==='Crosswalk';
+ const rawMode=selected.replace('RSIK','').replace('Tool',''),nextMode=['ManualUTurn','ManualDiamond'].includes(rawMode)?'ManualArrow':rawMode,step=useValue(step$);
+ const active=['Diagnostic','RedPaving','ColorGuide','DrawLine','PolygonFill','CrossingDistance','Tactile','CyclePath','SpeedHump','MergeDivider','BusDivider','RemovePaint','Gutter','Curb','SideRoad','Crosswalk','RoadEdge','Center','Paving','UTurn','Guide','GuideAuto','Approach','ManualStop','ManualArrow','ManualUTurn','ManualDiamond','ManualSpeed','ManualText','AddAll','RemoveAll'].includes(nextMode);
+ const [pointerVisible,setPointerVisible]=React.useState(false);
+ const pointer=useRef({x:-1,y:-1});
+ const motion=useSurfaceMotion(active&&(docked||pointerVisible)?nextMode:null);
+ const mode=motion.displayed??nextMode,crossing=mode==='Crosswalk';
  const cycling=['Diagnostic','RedPaving','ColorGuide','DrawLine','SpeedHump','SideRoad','MergeDivider','BusDivider','Gutter','Crosswalk','RoadEdge','Center','Paving','ManualArrow','ManualSpeed','ManualText'].includes(mode);
  const symbols=['Straight','Left','Right','StraightLeft','StraightRight','LeftRight','StraightLeftRight','DiagonalLeft','DiagonalRight','LeftUTurn'];
  const manualName:Record<string,string>={ManualStop:t("RSIK.UI.StopLine"),ManualUTurn:t("RSIK.UI.UTurnMarking"),ManualDiamond:t("RSIK.UI.DiamondMarking")};
@@ -43,25 +47,32 @@ export function BrushHint({docked=false}:{docked?:boolean}={}){
  const left=mode==='RedPaving'?translate('RSIK.RedPaving.Left',t("RSIK.UI.StartEnd")):mode==='ColorGuide'?(t("RSIK.UI.StartEnd")):mode==='PolygonFill'?t(fillEditing?'RSIK.Fill.EditingTitle':'RSIK.Fill.Apply'):mode==='DrawLine'?t('RSIK.UI.ConnectDragMidpoint'):mode==='CrossingDistance'?(t("RSIK.UI.Increase1m")):['AddAll','RemoveAll','Approach'].includes(mode)?(t("RSIK.UI.DragAndRelease")):mode==='RemovePaint'?(t("RSIK.UI.RemoveSelected")):mode==='AddAll'?(t("RSIK.UI.AddAll")):mode==='RemoveAll'?(t("RSIK.UI.RemoveAll")):mode==='Guide'?((step===2?t("RSIK.UI.ConnectEnd"):t("RSIK.UI.SelectStart"))):(mode==='GuideAuto'||mode==='Approach')?(t("RSIK.UI.Generate")):(t("RSIK.UI.Apply"));
  const right=mode==='RedPaving'?translate('RSIK.RedPaving.Right',t("RSIK.UI.DeleteGroupCancel")):mode==='ColorGuide'?(t("RSIK.UI.DeleteGuideCancel")):mode==='PolygonFill'?t(fillEditing?'RSIK.Fill.Cancel':'RSIK.Fill.Remove'):mode==='DrawLine'?t('RSIK.UI.DeleteCancel'):mode==='CrossingDistance'?(t("RSIK.UI.ExitTool")):mode==='RemovePaint'?(t("RSIK.UI.RestoreRemoved")):mode.startsWith('Manual')?(t("RSIK.UI.DeleteMarking")):['AddAll','RemoveAll'].includes(mode)?(t("RSIK.UI.ExitTool")):mode==='GuideAuto'?(t("RSIK.UI.ClearAll")):mode==='Guide'?(t("RSIK.UI.CancelDelete")):(t("RSIK.UI.Reset"));
  const card=useRef<HTMLDivElement>(null);
+ const placeCard=React.useCallback(()=>{
+  const el=card.current,{x,y}=pointer.current;
+  if(!el||docked||x<0)return;
+  const box=el.getBoundingClientRect(),gap=18,pad=10;
+  const left=x+gap+box.width>window.innerWidth-pad?x-box.width-gap:x+gap;
+  const top=y+gap+box.height>window.innerHeight-pad?y-box.height-gap:y+gap;
+  el.style.left=Math.max(pad,Math.min(left,window.innerWidth-box.width-pad))+'px';
+  el.style.top=Math.max(pad,Math.min(top,window.innerHeight-box.height-pad))+'px';
+ },[docked]);
+ React.useLayoutEffect(placeCard,[motion.displayed,placeCard]);
  useEffect(()=>{
-  if(!active||docked)return;
-  let x=-1,y=-1,overUI=false,frame=0;
-  const place=()=>{frame=0;const el=card.current;if(!el)return;
-   if(x<0||overUI){el.style.visibility='hidden';return;}
-   const box=el.getBoundingClientRect(),gap=18,pad=10;
-   let left=x+gap,top=y+gap;
-   if(left+box.width>window.innerWidth-pad)left=x-box.width-gap;
-   if(top+box.height>window.innerHeight-pad)top=y-box.height-gap;
-   el.style.left=Math.max(pad,Math.min(left,window.innerWidth-box.width-pad))+'px';
-   el.style.top=Math.max(pad,Math.min(top,window.innerHeight-box.height-pad))+'px';el.style.visibility='visible';
-  };
+  if(!active||docked){setPointerVisible(false);return;}
+  let frame=0,visible=false;
+  const show=(next:boolean)=>{if(visible!==next){visible=next;setPointerVisible(next);}};
+  const hide=()=>show(false);
+  const place=()=>{frame=0;placeCard();};
   const schedule=()=>{if(!frame)frame=window.requestAnimationFrame(place);};
-  const move=(e:MouseEvent)=>{x=e.clientX;y=e.clientY;overUI=e.target instanceof Element&&!!e.target.closest('button,input,[data-rsik-menu]');schedule();};
-  const hide=()=>{if(card.current)card.current.style.visibility='hidden';};
-  window.addEventListener('mousemove',move);window.addEventListener('resize',schedule);window.addEventListener('blur',hide);document.addEventListener('mouseleave',hide);
+  const move=(e:MouseEvent)=>{
+   if(e.target instanceof Element&&e.target.closest('button,input,[data-rsik-menu]')){hide();return;}
+   pointer.current.x=e.clientX;pointer.current.y=e.clientY;show(true);schedule();
+  };
+  window.addEventListener('mousemove',move);window.addEventListener('resize',schedule);
+  window.addEventListener('blur',hide);document.addEventListener('mouseleave',hide);
   return()=>{if(frame)window.cancelAnimationFrame(frame);window.removeEventListener('mousemove',move);window.removeEventListener('resize',schedule);window.removeEventListener('blur',hide);document.removeEventListener('mouseleave',hide);};
- },[active,docked,open]);
- if(!active)return null;
+ },[active,docked,placeCard]);
+ if(motion.displayed===null)return null;
  const detailMessages:Record<string,string>={
   'line.missing':t("RSIK.UI.SelectedNetLaneAssetIsUnavailable"),
   'detail.position':t("RSIK.UI.PositionOnSidewalk"),
@@ -71,7 +82,7 @@ export function BrushHint({docked=false}:{docked?:boolean}={}){
  };
  const hoverText=mode==='RedPaving'?translate(signHover,signHover):detailMessages[signHover]||(signHover||'').replace('에셋 없음 / Unavailable',t("RSIK.UI.Unavailable"));
  const send=(command:string)=>trigger('RoadStyleIntoKorea','command',command);
- return <div {...localeAttributes(translate)} ref={card} className={docked?styles.docked:styles.card} data-rsik-hint="true" role={docked?'region':'tooltip'} aria-label={t("RSIK.UI.SelectedToolInstructions")}>
+ return <div {...localeAttributes(translate)} {...motion.props} ref={card} className={docked?styles.docked:styles.card} data-rsik-hint="true" role={docked?'region':'tooltip'} aria-label={t("RSIK.UI.SelectedToolInstructions")}>
   <div key={mode+"-"+value+"-"+fillMode} className={styles.current}><img className={styles.thumb} src={icon(value)} alt=""/><div><span className={styles.caption}>{t("RSIK.UI.Selected")}</span><strong>{name(value)}</strong></div></div>
   {['RedPaving','ColorGuide','DrawLine','ManualSpeed','Tactile','CyclePath'].includes(mode)&&signHover&&<div className={styles.caption}>{hoverText}</div>}
   {cycling&&(docked?<Button className={styles.change} onSelect={()=>send('cycle')}><img className={styles.thumb} src={icon(next)} alt=""/><span>{t("RSIK.UI.ChangeToNext")}<strong>{name(next)}</strong></span><span>›</span></Button>:<div className={styles.next}><img className={styles.thumb} src={icon(next)} alt=""/><div><span className={styles.caption}>{t("RSIK.UI.Next")}</span><span className={styles.name}>{name(next)}</span></div></div>)}

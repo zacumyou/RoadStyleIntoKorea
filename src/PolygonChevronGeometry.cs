@@ -14,8 +14,8 @@ namespace RoadStyleIntoKorea {
   // Smooth curve samples do not become corners. Pairing side arc lengths keeps
   // the V spine inside a curved triangular gore instead of using a world axis.
   static bool ChevronRails(List<float2> p,out Rail left,out Rail right){
-   left=right=null;if(p.Count<3)return false;int tip=0;float sharp=-1;
-   for(int i=0;i<p.Count;i++){float d=CornerDot(p,i);bool convex=Cross(p[i]-p[(i+p.Count-1)%p.Count],p[(i+1)%p.Count]-p[i])*Area(p)>0;if(convex&&d>sharp){sharp=d;tip=i;}}
+   left=right=null;if(p.Count<3)return false;int tip=0;float sharp=-1;float area=Area(p);
+   for(int i=0;i<p.Count;i++){float d=CornerDot(p,i);bool convex=Cross(p[i]-p[(i+p.Count-1)%p.Count],p[(i+1)%p.Count]-p[i])*area>0;if(convex&&d>sharp){sharp=d;tip=i;}}
    if(sharp<.05f)return false; // No identifiable pointed end (e.g. a rectangle).
    List<float2> Side(int direction){var points=new List<float2>{p[tip]};for(int step=1;step<p.Count;step++){int index=(tip+direction*step+p.Count)%p.Count;points.Add(p[index]);if(CornerDot(p,index)>-.766f&&math.distance(p[index],p[tip])>.5f)break;}return points;}
    var a=Side(1);var b=Side(-1);if(a.Count<2||b.Count<2||math.distancesq(a[a.Count-1],b[b.Count-1])<.25f)return false;

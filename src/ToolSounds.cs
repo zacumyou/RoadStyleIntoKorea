@@ -23,7 +23,7 @@ namespace RoadStyleIntoKorea {
   int SoundCommandCount=>localStyleCommands.Count+guideCommands.Count+dragStyleCommands.Count;
   internal SoundSnapshot BeginToolSound(){
    soundScope=true;soundQueued=false;gestureSoundPlayed=false;
-   return new SoundSnapshot{Commands=SoundCommandCount,Started=lineStarted||guideStarted,Editing=lineDragIndex>=0,LinePending=lineMutationPending};
+   return new SoundSnapshot{Commands=SoundCommandCount,Started=lineStarted||guideStarted,Editing=lineDragIndex>=0||strokeDrag!=null,LinePending=lineMutationPending};
   }
   void NoteToolSoundWork(){if(soundScope)soundQueued=true;}
   internal void EndToolSound(SoundSnapshot before,bool completed,bool reset,bool remove,bool dragCancelled,bool place){
