@@ -8,7 +8,7 @@ namespace RoadStyleIntoKorea {
   readonly HashSet<Entity> dragRoads=new HashSet<Entity>();bool dragging;Entity dragLastRoad;
   readonly DragNodeSelection dragNodes=new DragNodeSelection();
   bool DragMode=>IsLocalStylesMode||IsApproachMode||IsDiagnosticMode;
-  void CancelStyleDrag(){dragging=false;dragRoads.Clear();dragNodes.Clear();dragLastRoad=Entity.Null;}
+  void CancelStyleDrag(){CancelSolidDividerStroke();dragging=false;dragRoads.Clear();dragNodes.Clear();dragLastRoad=Entity.Null;}
   bool UpdateStyleDrag(StyleSystem system){
    if(!DragMode){CancelStyleDrag();return false;}
    var input=Game.Input.InputManager.instance;var mouse=UnityEngine.InputSystem.Mouse.current;

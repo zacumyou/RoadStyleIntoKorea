@@ -22,8 +22,8 @@ namespace RoadStyleIntoKorea {
    left=new Rail(a);right=new Rail(b);return left.Length>.5f&&right.Length>.5f;
   }
   internal static bool HasChevronTip(List<float2> p)=>ChevronRails(Points(Path(p)),out _,out _);
-  internal static List<List<float2>> Chevrons(List<float2> boundary,float spacing){
-   var output=new List<List<float2>>();if(!ChevronRails(boundary,out var left,out var right))return output;
+  static IEnumerable<List<float2>> Chevrons(List<float2> boundary,float spacing,float strokeWidth=Width){
+   if(!ChevronRails(boundary,out var left,out var right))yield break;
    int samples=math.clamp((int)math.ceil(math.max(left.Length,right.Length)/.5f),4,512);var centers=new List<float2>();
    for(int i=0;i<=samples;i++){float u=i/(float)samples;centers.Add((left.At(left.Length*u)+right.At(right.Length*u))*.5f);}
    var spine=new Rail(centers);var clipPath=Path(boundary);
@@ -36,7 +36,7 @@ namespace RoadStyleIntoKorea {
     // Offset the whole open stroke before clipping. Both arms then share one
     // outline, with no material edge or doubled paint through the joint.
     var first=Normal(point-a);var second=Normal(b-point);
-    var joint=Miter(first,second);var half=Width*.5f;
+    var joint=Miter(first,second,strokeWidth);var half=strokeWidth*.5f;
     var bandPath=Path(new List<float2>{
      a-first*half,point-joint,b-second*half,
      b+second*half,point+joint,a+first*half
@@ -44,8 +44,8 @@ namespace RoadStyleIntoKorea {
     var clip=new Clipper();clip.AddPath(clipPath,PolyType.ptSubject,true);
     clip.AddPath(bandPath,PolyType.ptClip,true);
     var result=new List<List<IntPoint>>();clip.Execute(ClipType.ctIntersection,result);
-    foreach(var band in result)if(band.Count>=3)output.Add(Points(band));
-   }return output;
+    foreach(var band in result)if(band.Count>=3)yield return Points(band);
+   }
   }
  }
 }

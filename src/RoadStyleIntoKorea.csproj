@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Configurations>Debug;Release</Configurations>
-    <Version>0.1.481</Version>
+    <Version>0.1.521</Version>
     <AssemblyName>RoadStyleIntoKorea</AssemblyName>
     <RootNamespace>RoadStyleIntoKorea</RootNamespace>
     <AssemblyTitle>ROAD STYLE INTO KOREA</AssemblyTitle>
@@ -10,8 +10,8 @@
   <Import Project="$(CSII_TOOLPATH)\Mod.props" />
   <Import Project="$(CSII_TOOLPATH)\Mod.targets" />
   <PropertyGroup>
-    <!-- Local development defaults to diagnostics; public packages must opt out. -->
-    <RSIKDiagnostics Condition="'$(RSIKDiagnostics)' == ''">true</RSIKDiagnostics>
+    <!-- Public builds omit development diagnostics by default. -->
+    <RSIKDiagnostics Condition="'$(RSIKDiagnostics)' == ''">false</RSIKDiagnostics>
     <DefineConstants Condition="'$(RSIKDiagnostics)' == 'true'">$(DefineConstants);RSIK_DIAGNOSTICS</DefineConstants>
     <UserDataPath>$(CSII_USERDATAPATH)</UserDataPath>
     <UnityModProjectPath>$(CSII_UNITYMODPROJECTPATH)</UnityModProjectPath>
@@ -21,6 +21,7 @@
     <LocalModsPath>$(MSBuildProjectDirectory)\..\local</LocalModsPath>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Textures/CenterYellowSolidFill.bc7" LogicalName="RoadStyleIntoKorea.CenterYellowSolidFill.bc7" />
     <EmbeddedResource Include="..\lang\*.json" Exclude="..\lang\en-US.json;..\lang\ko-KR.json">
       <LogicalName>RoadStyleIntoKorea.Languages.%(Filename).json</LogicalName>
       <WithCulture>false</WithCulture>

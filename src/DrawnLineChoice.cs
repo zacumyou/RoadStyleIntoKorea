@@ -5,22 +5,23 @@ using Unity.Mathematics;
 namespace RoadStyleIntoKorea {
  public struct DrawnLineChoice:IBufferElementData,ISerializable {
   public int Style; public int FillDecal;
-  public long Group; public long FillGroup; public int FillMode; public float FillSpacing; public bool FillMirror; public float FillAngle;
+  public long Group; public long FillGroup; public int FillMode; public float FillSpacing; public bool FillMirror; public float FillAngle,FillWidth;
   public float Width,Phase;public bool GuardSurface;
   public Bezier4x3 Local;
-  public void Serialize<T>(T w) where T:IWriter {w.Write(8);w.Write(Style);w.Write(Local.a);w.Write(Local.b);w.Write(Local.c);w.Write(Local.d);w.Write(Group);w.Write(Width);w.Write(Phase);w.Write(GuardSurface);w.Write(FillGroup);w.Write(FillMode);w.Write(FillSpacing);w.Write(FillMirror);w.Write(FillAngle);w.Write(FillDecal);}
+  public void Serialize<T>(T w) where T:IWriter {float stroke=PolygonFillGeometry.NormalizeWidth(FillWidth);bool custom=FillGroup!=0&&stroke!=PolygonFillGeometry.Width;w.Write(custom?9:8);w.Write(Style);w.Write(Local.a);w.Write(Local.b);w.Write(Local.c);w.Write(Local.d);w.Write(Group);w.Write(Width);w.Write(Phase);w.Write(GuardSurface);w.Write(FillGroup);w.Write(FillMode);w.Write(FillSpacing);w.Write(FillMirror);w.Write(FillAngle);w.Write(FillDecal);if(custom)w.Write(stroke);}
   public void Deserialize<T>(T r) where T:IReader {
    r.Read(out int v);r.Read(out Style);r.Read(out Local.a);r.Read(out Local.b);r.Read(out Local.c);r.Read(out Local.d);
    Group=0;Width=Phase=0;
-   if(v>=2&&v<=8)r.Read(out Group);
-   if(v>=3&&v<=8){r.Read(out Width);r.Read(out Phase);}
-   GuardSurface=false;if(v>=4&&v<=8)r.Read(out GuardSurface);
-   FillGroup=0;FillMode=0;if(v>=5&&v<=8){r.Read(out FillGroup);r.Read(out FillMode);if(FillMode<0||FillMode>3){FillGroup=0;FillMode=0;}}
-   FillSpacing=PolygonFillGeometry.Spacing;FillMirror=false;if(v>=6&&v<=8){r.Read(out FillSpacing);r.Read(out FillMirror);if(!math.isfinite(FillSpacing)||FillSpacing<.5f||FillSpacing>6)FillSpacing=PolygonFillGeometry.Spacing;}
-   FillAngle=0;if(v>=7&&v<=8){r.Read(out FillAngle);FillAngle=PolygonFillGeometry.NormalizeAngle(FillAngle);}
-   FillDecal=0;if(v==8){r.Read(out FillDecal);if(FillDecal<0||FillDecal>3)FillDecal=0;}
+   if(v>=2&&v<=9)r.Read(out Group);
+   if(v>=3&&v<=9){r.Read(out Width);r.Read(out Phase);}
+   GuardSurface=false;if(v>=4&&v<=9)r.Read(out GuardSurface);
+   FillGroup=0;FillMode=0;if(v>=5&&v<=9){r.Read(out FillGroup);r.Read(out FillMode);if(FillMode<0||FillMode>3){FillGroup=0;FillMode=0;}}
+   FillSpacing=PolygonFillGeometry.Spacing;FillMirror=false;if(v>=6&&v<=9){r.Read(out FillSpacing);r.Read(out FillMirror);if(!math.isfinite(FillSpacing)||FillSpacing<.5f||FillSpacing>6)FillSpacing=PolygonFillGeometry.Spacing;}
+   FillAngle=0;if(v>=7&&v<=9){r.Read(out FillAngle);FillAngle=PolygonFillGeometry.NormalizeAngle(FillAngle);}
+   FillDecal=0;if(v>=8&&v<=9){r.Read(out FillDecal);if(FillDecal<0||FillDecal>3)FillDecal=0;}
+   FillWidth=PolygonFillGeometry.Width;if(v==9){r.Read(out FillWidth);FillWidth=PolygonFillGeometry.NormalizeWidth(FillWidth);}
    bool invalidPaving=RedPavingPolicy.IsRed(Style)&&(!math.isfinite(Width)||Width<=0||Width>32||!math.isfinite(Phase)||math.abs(Phase)>1000000);
-   if(v<1||v>8||Style<0||Style>=DrawnLinePolicy.Assets.Length||invalidPaving||!math.all(math.isfinite(Local.a))||!math.all(math.isfinite(Local.b))||!math.all(math.isfinite(Local.c))||!math.all(math.isfinite(Local.d)))Style=-1;
+   if(v<1||v>9||Style<0||Style>=DrawnLinePolicy.Assets.Length||invalidPaving||!math.all(math.isfinite(Local.a))||!math.all(math.isfinite(Local.b))||!math.all(math.isfinite(Local.c))||!math.all(math.isfinite(Local.d)))Style=-1;
   }
  }
  internal static class DrawnLinePolicy {
@@ -31,6 +32,7 @@ namespace RoadStyleIntoKorea {
   internal static bool IsSidewalkDetail(int style)=>style==29||style==30;
   internal static bool IsPaintedFillEdge(DrawnLineChoice choice)=>choice.FillGroup!=0&&choice.FillMode>=1&&choice.FillMode<=3&&(choice.Style==0||choice.Style==1);
   internal static bool IsFillBoundary(int style)=>style==27||style==28;
+  internal static int FillPaletteIndex(int decal,int boundaryStyle)=>decal>=1&&decal<=3?decal-1:boundaryStyle==1?1:0;
   internal static int FillColor(int style)=>IsFillBoundary(style)?style-27:style;
   internal static bool IsLine(int style)=>(style>=0&&style<ColorStart)||style==UrbanDivider;
   internal static bool IsColor(int style)=>style>=ColorStart&&style<ColorStart+ColorCount;
@@ -42,14 +44,22 @@ namespace RoadStyleIntoKorea {
   internal static System.Collections.Generic.IEnumerable<Bezier4x3> RenderPieces(Bezier4x3 curve,float period){
    var arc=new Geometry.Arc(curve);period=math.isfinite(period)&&period>.1f?period:6;
    float step=period*math.max(1,math.ceil(arc.Length/(period*128)));
-   for(float from=0;from<arc.Length-.001f;from+=step)yield return arc.Slice(from,math.min(from+step,arc.Length));
+   float length=arc.Length;
+   for(float from=0;from<length-.001f;from+=step){
+    float end=from+step;
+    if(length-end<=.11f){yield return arc.Slice(from,length);yield break;}
+    yield return arc.Slice(from,end);
+   }
   }
   // Fit Y through sampled points, never alter the authored horizontal curve.
   internal static Bezier4x3 FollowSurface(Bezier4x3 c,System.Func<float3,float?> height){
    var a=height(c.a);var d=height(c.d);var p=height(Geometry.Position(c,1f/3));var q=height(Geometry.Position(c,2f/3));
    if(!a.HasValue||!d.HasValue||!p.HasValue||!q.HasValue)return c;
-   float x=27*p.Value-8*a.Value-d.Value,y=27*q.Value-a.Value-8*d.Value;
-   c.a.y=a.Value;c.d.y=d.Value;c.b.y=(2*x-y)/18;c.c.y=(2*y-x)/18;return c;
+   return FitHeights(c,a.Value,p.Value,q.Value,d.Value);
+  }
+  internal static Bezier4x3 FitHeights(Bezier4x3 c,float a,float p,float q,float d){
+   float x=27*p-8*a-d,y=27*q-a-8*d;
+   c.a.y=a;c.d.y=d;c.b.y=(2*x-y)/18;c.c.y=(2*y-x)/18;return c;
   }
   internal static Bezier4x3 OffsetFollowing(Bezier4x3 c,float offset){
    if(math.abs(offset)<.0001f)return c;

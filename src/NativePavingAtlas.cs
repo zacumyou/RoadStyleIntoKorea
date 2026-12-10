@@ -27,13 +27,13 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  bool nativeAtlasCpuYield;
  (SurfaceAsset,int) nativeAtlasKey;
  int nativePavingRetryStamp=-1;
- Texture2D ReadAtlas(Texture texture,int limit=8192){
+ Texture2D ReadAtlas(Texture texture,int limit=8192,bool mipChain=true){
   if(texture==null)throw new InvalidOperationException("Pavement texture unavailable");
   float scale=Math.Min(1f,(float)limit/Math.Max(texture.width,texture.height));
   int width=Math.Max(1,(int)(texture.width*scale)),height=Math.Max(1,(int)(texture.height*scale));
   var rt=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
   var previous=RenderTexture.active;Texture2D result=null;
-  try{Graphics.Blit(texture,rt);RenderTexture.active=rt;result=new Texture2D(width,height,TextureFormat.RGBA32,true,false);result.ReadPixels(new Rect(0,0,width,height),0,0,false);return result;}
+  try{Graphics.Blit(texture,rt);RenderTexture.active=rt;result=new Texture2D(width,height,TextureFormat.RGBA32,mipChain,false);result.ReadPixels(new Rect(0,0,width,height),0,0,false);return result;}
   catch{if(result!=null)UnityEngine.Object.Destroy(result);throw;}
   finally{RenderTexture.active=previous;RenderTexture.ReleaseTemporary(rt);}
  }
@@ -73,34 +73,25 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(!reuse){
    using(TestTrace.Measure("NativePavingAtlas.ReadSource")){var input=sourceTexture.Load();sourceAcquired=true;atlas=ReadAtlas(input);}
    yield return null;
-   Color32[] pixels,pattern;int[] columns,rows;int first=(int)Math.Ceiling(NativePavingAtlasPolicy.Min*atlas.width);
-{
-    using(TestTrace.Measure("NativePavingAtlas.ReadPattern"))tile=ReadAtlas(PavingMaterial(style).GetTexture("_BaseColorMap"),2048);
-    pixels=atlas.GetPixels32();pattern=tile.GetPixels32();
-    columns=NativePavingAtlasPolicy.Columns(atlas.width,tile.width);
-    rows=NativePavingAtlasPolicy.Rows(atlas.height,tile.height);
-   }
+   int width=atlas.width,height=atlas.height;
+   int first=(int)Math.Ceiling(NativePavingAtlasPolicy.Min*width);
+   using(TestTrace.Measure("NativePavingAtlas.ReadPattern"))
+    tile=ReadAtlas(PavingMaterial(style).GetTexture("_BaseColorMap"),2048,false);
+   int tileWidth=tile.width;
+   var columns=NativePavingAtlasPolicy.Columns(width,tileWidth);
+   var rows=NativePavingAtlasPolicy.Rows(height,tile.height);
    yield return null;
    int row=0;
-   while(row<atlas.height){
-{
-     var timer=System.Diagnostics.Stopwatch.StartNew();
-     do{
-      int offset=row*atlas.width,patternRow=rows[row]*tile.width;
-      for(int x=first;x<atlas.width;x++){var color=pattern[patternRow+columns[x]];color.a=pixels[offset+x].a;pixels[offset+x]=color;}
-      row++;
-     }while(row<atlas.height&&timer.Elapsed.TotalMilliseconds<1);
-    }
-    // Only pixel rows are safe to batch. GPU readback/upload and asset
-    // registration retain their own frame boundaries and cleanup ownership.
-    nativeAtlasCpuYield=row<atlas.height;
+   while(row<height){
+    row=NativeAtlasRows.WriteSlice(atlas,tile,width,tileWidth,first,columns,rows,row);
+    nativeAtlasCpuYield=row<height;
     yield return null;
    }
-{
-    using(TestTrace.Measure("NativePavingAtlas.UploadPixels")){atlas.name="RSIK native pavement atlas "+style;atlas.wrapMode=TextureWrapMode.Repeat;atlas.SetPixels32(pixels);atlas.Apply(true,false);}
+   UnityEngine.Object.Destroy(tile);tile=null;
+   using(TestTrace.Measure("NativePavingAtlas.UploadPixels")){
+    atlas.name="RSIK native pavement atlas "+style;atlas.wrapMode=TextureWrapMode.Repeat;atlas.Apply(true,false);
    }
-   // Release large managed staging buffers before asset registration.
-   pixels=null;pattern=null;columns=null;rows=null;
+   columns=null;rows=null;
    yield return null;
    // Stable cache names bound disk growth to source/style combinations, rather
    // than creating another large atlas on every city load. Rewrite from the
@@ -241,7 +232,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }
  bool ApplyNativePaving(Entity road){using(RuntimeCostTrace.Measure("NativePavingApply"))using(TestTrace.Measure("NativePavingAtlas.ApplyNativePaving")){{
   nativePavingWaiting.Remove(road);
-  if(!IsRoad(road)||!S.Paving||!EntityManager.HasBuffer<PavingChoice>(road)||EntityManager.HasBuffer<SideRoadChoice>(road)&&EntityManager.GetBuffer<SideRoadChoice>(road,true).Length>0)return false;
+  if(!IsRoad(road)||!EntityManager.HasBuffer<PavingChoice>(road)||EntityManager.HasBuffer<SideRoadChoice>(road)&&EntityManager.GetBuffer<SideRoadChoice>(road,true).Length>0)return false;
   var choices=new List<PavingChoice>();foreach(var c in EntityManager.GetBuffer<PavingChoice>(road,true))choices.Add(c);
   int left=0,right=0,leftRegions=0,rightRegions=0;foreach(var r in PavingRegions(road)){
    if(r.Kind==1){if(r.Min+r.Max<0)leftRegions++;else rightRegions++;}
@@ -296,13 +287,13 @@ return true;
   nativePavingBindings.Remove(road);RetireNativePaving(b);
   if(EntityManager.HasComponent<Edge>(road)){var ends=EntityManager.GetComponentData<Edge>(road);DirtyBatch(ends.m_Start);DirtyBatch(ends.m_End);if(DerivedEndpointAllowed(ends.m_Start,road))EnqueuePaving(ends.m_Start);if(DerivedEndpointAllowed(ends.m_End,road))EnqueuePaving(ends.m_End);}
  }
- void RetryNativePaving(System.Diagnostics.Stopwatch frame=null,double budget=0){using(TestTrace.Measure("NativePavingAtlas.RetryNativePaving")){
+ void RetryNativePaving(FrameTimer frame,double budget){using(TestTrace.Measure("NativePavingAtlas.RetryNativePaving")){
   var batch=nativeAtlasJob==null?null:System.Diagnostics.Stopwatch.StartNew();
   AdvanceNativeAtlas();
   // Use otherwise idle restoration time, not a larger global CPU allowance.
   // Bound both elapsed time and iterations; never batch expensive GPU/IO stages.
   for(int i=1;i<8&&progressiveLoad&&nativeAtlasJob!=null&&nativeAtlasCpuYield&&
-      frame!=null&&frame.Elapsed.TotalMilliseconds<budget&&batch.Elapsed.TotalMilliseconds<4;i++){
+      frame.Milliseconds<budget&&batch.Elapsed.TotalMilliseconds<4;i++){
    AdvanceNativeAtlas();TestTrace.Count("load.atlasRowsBatched");
   }
   if(nativeAtlasJob!=null||nativePavingWaiting.Count==0||UnityEngine.Time.realtimeSinceStartup<nativePavingRetry)return;

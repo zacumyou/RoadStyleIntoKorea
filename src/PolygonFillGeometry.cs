@@ -7,6 +7,8 @@ namespace RoadStyleIntoKorea {
  internal static partial class PolygonFillGeometry {
   const double Scale=1000;
   internal const float Width=.15f,Spacing=1.5f;
+  internal const float MinWidth=.10f,MaxWidth=.60f;
+  internal static float NormalizeWidth(float value)=>math.isfinite(value)&&value>0?math.clamp(math.round(value*20)/20,MinWidth,MaxWidth):Width;
   internal static float NormalizeAngle(float angle)=>math.isfinite(angle)?((math.round(angle/15)*15)%360+360)%360:0;
   internal static float2 HatchDirection(bool mirror,float angle){float radians=math.radians((mirror?-45:45)+NormalizeAngle(angle));return new float2(math.cos(radians),math.sin(radians));}
   internal static float Cross(float2 a,float2 b)=>a.x*b.y-a.y*b.x;
@@ -39,31 +41,35 @@ namespace RoadStyleIntoKorea {
   }  static List<IntPoint> Path(List<float2> p){var r=new List<IntPoint>();foreach(var v in p)r.Add(new IntPoint((long)Math.Round(v.x*Scale),(long)Math.Round(v.y*Scale)));if(!Clipper.Orientation(r))r.Reverse();return Clipper.CleanPolygon(r,2);}
   static List<float2> Points(List<IntPoint> p){var r=new List<float2>();foreach(var v in p)r.Add(new float2((float)(v.X/Scale),(float)(v.Y/Scale)));return r;}
   // The hatching band is intersected with the ORIGINAL boundary: zero padding.
-  internal static List<List<float2>> Build(List<float2> boundary,int mode,float spacing=Spacing,bool mirror=false,float angle=0){
-   var output=new List<List<float2>>();if(!Valid(boundary)||mode<1||mode>3)return output;
+  internal static List<List<float2>> Build(List<float2> boundary,int mode,float spacing=Spacing,bool mirror=false,float angle=0,float strokeWidth=Width)=>new List<List<float2>>(Bands(boundary,mode,spacing,mirror,angle,strokeWidth));
+  internal static IEnumerable<List<float2>> Bands(List<float2> boundary,int mode,float spacing=Spacing,bool mirror=false,float angle=0,float strokeWidth=Width){
+   if(!Valid(boundary)||mode<1||mode>3)yield break;
    spacing=math.isfinite(spacing)&&spacing>=.5f?math.clamp(spacing,.5f,6):Spacing;
+   strokeWidth=NormalizeWidth(strokeWidth);
    var path=Path(boundary);
-   if(mode==3)return Chevrons(Points(path),spacing);
+   if(mode==3){foreach(var band in Chevrons(Points(path),spacing,strokeWidth))yield return band;yield break;}
    if(mode==1){
     for(float distance=spacing;distance<128;distance+=spacing){
      var offset=new ClipperOffset();offset.AddPath(path,JoinType.jtMiter,EndType.etClosedPolygon);var tree=new PolyTree();offset.Execute(ref tree,-distance*Scale);
      var contours=Clipper.ClosedPathsFromPolyTree(tree);if(contours.Count==0)break;
      foreach(var contour in contours){var p=Points(contour);for(int i=0;i<p.Count;i++){
       var a=p[i];var b=p[(i+1)%p.Count];var prev=p[(i+p.Count-1)%p.Count];var next=p[(i+2)%p.Count];
-      var n=Normal(b-a);var na=Miter(Normal(a-prev),n);var nb=Miter(n,Normal(next-b));
-      output.Add(new List<float2>{a-na,b-nb,b+nb,a+na});
+      var n=Normal(b-a);var na=Miter(Normal(a-prev),n,strokeWidth);var nb=Miter(n,Normal(next-b),strokeWidth);
+      var band=Path(new List<float2>{a-na,b-nb,b+nb,a+na});
+      var clip=new Clipper();clip.AddPath(path,PolyType.ptSubject,true);clip.AddPath(band,PolyType.ptClip,true);
+      var pieces=new List<List<IntPoint>>();clip.Execute(ClipType.ctIntersection,pieces);
+      foreach(var piece in pieces)if(piece.Count>=3)yield return Points(piece);
      }}
     }
    }else{
     var direction=HatchDirection(mirror,angle);var normal=new float2(-direction.y,direction.x);float lo=float.MaxValue,hi=float.MinValue,alongLo=lo,alongHi=hi;
     foreach(var p in boundary){float d=math.dot(p,normal),u=math.dot(p,direction);lo=math.min(lo,d);hi=math.max(hi,d);alongLo=math.min(alongLo,u);alongHi=math.max(alongHi,u);}
     for(float d=(float)Math.Floor(lo/spacing)*spacing;d<=hi;d+=spacing){
-     var stripe=Path(new List<float2>{direction*(alongLo-1)+normal*(d-Width/2),direction*(alongHi+1)+normal*(d-Width/2),direction*(alongHi+1)+normal*(d+Width/2),direction*(alongLo-1)+normal*(d+Width/2)});
+     var stripe=Path(new List<float2>{direction*(alongLo-1)+normal*(d-strokeWidth/2),direction*(alongHi+1)+normal*(d-strokeWidth/2),direction*(alongHi+1)+normal*(d+strokeWidth/2),direction*(alongLo-1)+normal*(d+strokeWidth/2)});
      var clip=new Clipper();clip.AddPath(path,PolyType.ptSubject,true);clip.AddPath(stripe,PolyType.ptClip,true);var result=new List<List<IntPoint>>();clip.Execute(ClipType.ctIntersection,result);
-     foreach(var p in result)if(p.Count>=3)output.Add(Points(p));
+     foreach(var p in result)if(p.Count>=3)yield return Points(p);
     }
    }
-   return output;
   }
   internal static List<List<float2>> Contours(List<float2> boundary,float spacing){
    var output=new List<List<float2>>();if(!Valid(boundary))return output;
@@ -94,7 +100,7 @@ namespace RoadStyleIntoKorea {
    return patch;
   }
   static float2 Normal(float2 v){v=math.normalizesafe(v);return new float2(-v.y,v.x);}
-  static float2 Miter(float2 a,float2 b){var v=math.normalizesafe(a+b,b);return v*(Width*.5f/math.max(.25f,math.dot(v,b)));}
+  static float2 Miter(float2 a,float2 b,float strokeWidth){var v=math.normalizesafe(a+b,b);return v*(strokeWidth*.5f/math.max(.25f,math.dot(v,b)));}
   internal static List<int> Triangles(List<float2> p){
    var result=new List<int>();var order=new List<int>();for(int i=0;i<p.Count;i++)order.Add(i);if(Area(p)<0)order.Reverse();
    while(order.Count>2){bool found=false;for(int k=0;k<order.Count;k++){

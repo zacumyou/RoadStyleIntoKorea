@@ -49,7 +49,7 @@ namespace RoadStyleIntoKorea {
     localStyleCommands.Enqueue(()=>{
      if(!StyleRoad(owner))return;
      if(remove){EntityManager.RemoveComponent<PavingChoice>(owner);EnqueuePaving(owner);var e=EntityManager.GetComponentData<Edge>(owner);EnqueuePaving(e.m_Start);EnqueuePaving(e.m_End);}
-     else {ApplyBulkStructures(owner,defaults);if(HighwayRoad(owner)&&!S.HighwayPaving)return;var old=S.PavingBrush;try{if(defaults)S.PavingBrush=S.DefaultPaving;var regions=PavingRegions(owner);
+     else {ApplyBulkStructures(owner,defaults);if(!S.AutoPaving||(HighwayRoad(owner)&&!S.HighwayPaving))return;var old=S.PavingBrush;try{if(defaults)S.PavingBrush=S.DefaultPaving;var regions=PavingRegions(owner);
       if(EntityManager.HasBuffer<PavingChoice>(owner)){var choices=EntityManager.GetBuffer<PavingChoice>(owner);for(int i=choices.Length-1;i>=0;i--){var choice=choices[i];if(regions.Exists(r=>Matches(choice,r)&&!AutomaticPavingRegion(owner,r)))choices.RemoveAt(i);}}
       foreach(var region in regions)if(AutomaticPavingRegion(owner,region))ChoosePaving(owner,region,false);EnqueuePaving(owner);}finally{S.PavingBrush=old;}}
     });
@@ -60,7 +60,8 @@ namespace RoadStyleIntoKorea {
       if(!StyleRoad(owner))return;var e=EntityManager.GetComponentData<Edge>(owner);
       if(!remove){bool exists=false;foreach(var lane in Crossings(owner,Lanes(owner))){if(CrossingRoad(lane,out bool side)==owner&&side==start){exists=true;break;}}if(!exists)QueueNativeCrossing(owner,start,false);}else QueueNativeCrossing(owner,start,true);
       var c=EntityManager.HasComponent<CrosswalkChoice>(owner)?EntityManager.GetComponentData<CrosswalkChoice>(owner):default;
-      if(start)c.Start=remove?0:(int)S.CrosswalkBrush;else c.End=remove?0:(int)S.CrosswalkBrush;
+      if(start){c.Start=remove?0:(int)S.CrosswalkBrush;if(remove)c.ForceStartArrows=false;}
+      else {c.End=remove?0:(int)S.CrosswalkBrush;if(remove)c.ForceEndArrows=false;}
       if(c.Start==0&&c.End==0)EntityManager.RemoveComponent<CrosswalkChoice>(owner);
       else {if(!EntityManager.HasComponent<CrosswalkChoice>(owner))EntityManager.AddComponent<CrosswalkChoice>(owner);EntityManager.SetComponentData(owner,c);}
       crossingPlans.Clear();crossingSizes.Clear();crossingTrafficPlans.Clear();InvalidateToolPreview();RefreshCrosswalkDependents(owner,start?e.m_Start:e.m_End);
@@ -88,7 +89,7 @@ namespace RoadStyleIntoKorea {
     if(!segment&&(start?ends.m_Start:ends.m_End)!=target)continue;
     QueueNativeCrossing(owner,start,true);
     var c=EntityManager.HasComponent<CrosswalkChoice>(owner)?EntityManager.GetComponentData<CrosswalkChoice>(owner):default;
-    if(start)c.Start=0;else c.End=0;
+    if(start){c.Start=0;c.ForceStartArrows=false;}else{c.End=0;c.ForceEndArrows=false;}
     if(c.Start==0&&c.End==0)EntityManager.RemoveComponent<CrosswalkChoice>(owner);
     else EntityManager.SetComponentData(owner,c);
     RefreshCrosswalkDependents(owner,start?ends.m_Start:ends.m_End);

@@ -3,6 +3,9 @@ using Unity.Mathematics;
 namespace RoadStyleIntoKorea {
 internal static class PedestrianArrowPolicy {
  internal const string Double="CSKRCrosswalkPedArrowDoubleDecal", Single="CSKRCrosswalkPedArrowSingleDecal";
+ internal static bool? ClickOverride(bool shift,bool alt)=>alt?false:shift?(bool?)true:null;
+ internal static bool OnManualCrosswalk(float width,bool? requested)=>
+  requested??(!(width>0&&math.isfinite(width))||width>6f);
  // Exported projection footprints are 2.24/0.8m wide; painted arrows are 0.6m long.
  internal static string Asset(float rowWidth)=>rowWidth>=2f?Double:Single;
  internal static bool Entry(Bezier4x3 crossing,float rowWidth,bool end,out float3 position,out quaternion rotation,float curbMargin=0){

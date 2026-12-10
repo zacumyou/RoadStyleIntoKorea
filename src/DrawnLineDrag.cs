@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Colossal.Mathematics;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -140,8 +141,8 @@ namespace RoadStyleIntoKorea {
    }
    var ink=edges[0];
    if(ink.Mode==3&&!region.ChevronTip)return false;
-   return ink.Mode==1?PolygonFillGeometry.Contours(region.Boundary,ink.Spacing).Count>0:
-    PolygonFillGeometry.Build(region.Boundary,ink.Mode,ink.Spacing,ink.Mirror,ink.Angle).Count>0;
+   return ink.Mode==1&&ink.StrokeWidth==PolygonFillGeometry.Width?PolygonFillGeometry.Contours(region.Boundary,ink.Spacing).Count>0:
+    PolygonFillGeometry.Bands(region.Boundary,ink.Mode,ink.Spacing,ink.Mirror,ink.Angle,ink.StrokeWidth).Any();
   }
  }
 }

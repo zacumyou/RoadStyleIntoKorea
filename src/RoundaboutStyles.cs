@@ -20,7 +20,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   foreach(var road in roads){var arc=new Geometry.Arc(CurveOf(road));float distance=math.distancesq(point.xz,Geometry.Position(arc.Curve,arc.Nearest(point)).xz);if(distance<best){best=distance;result=road;}}
   return result;
  }
- IEnumerable<int> RoundaboutEdgeSteps(Entity node,Record record,List<Entity> roads,bool inspect){
+ IEnumerable<int> RoundaboutEdgeSteps(Entity node,Record record,List<Entity> roads,bool inspect,JunctionObstacleIndex traffic){
   var lanes=Lanes(node);var ribbons=new List<RoadRibbon>(EdgeRoadRibbons(node));var sidewalks=RoundaboutWalkMask(lanes);var painted=new List<Bezier4x3>();
   foreach(var lane in lanes){
    if(!EntityManager.HasComponent<CarLane>(lane)||EntityManager.HasComponent<MasterLane>(lane))continue;
@@ -33,7 +33,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
     var style=JunctionEdgeStyle(road,Geometry.Position(curve,.5f));if(style==EdgeStyle.None||style==EdgeStyle.Original)continue;
     var boundary=Geometry.Offset(curve,(left?1:-1)*EdgeTaperPolicy.OutsideOffset(Width(lane),EdgePaintHalfWidth(style),S.EdgeLaneGap));
     if(painted.Exists(p=>Geometry.SameCurve(p,boundary)))continue;painted.Add(boundary);
-    PaintJoin(node,record,style,boundary,ribbons,inspect:inspect,overrideWalk:sidewalks);yield return 0;
+    PaintJoin(node,record,style,boundary,ribbons,inspect:inspect,overrideWalk:sidewalks,traffic:traffic);yield return 0;
    }
   }
   if(inspect)captureText.AppendLine("ROUNDABOUT_EDGES node="+node+" nativeBoundaries="+painted.Count);

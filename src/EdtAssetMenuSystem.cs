@@ -37,6 +37,7 @@ namespace RoadStyleIntoKorea {
   }
   protected override void OnUpdate(){using(TestTrace.Measure("EdtAssetMenuSystem.OnUpdate")){
    float now=UnityEngine.Time.realtimeSinceStartup;if(!ready||now<nextCheck)return;nextCheck=now+2;
+   if(NativeLaneGuard.Selected(World.GetExistingSystemManaged<Game.Tools.ToolSystem>())!=null)return;
    var ps=World.GetExistingSystemManaged<PrefabSystem>();if(ps==null)return;
    bool lanesReady=Category(ps,"RoadMarking NetLanes",out var laneGroup,out var laneEntity);
    bool decalsReady=Category(ps,"RoadMarkings Decals",out var decalGroup,out var decalEntity);

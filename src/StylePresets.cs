@@ -58,7 +58,7 @@ namespace RoadStyleIntoKorea {
    foreach(var c in p.Curbs)if(!Range(c.Min,c.Max)||c.Kind<0||c.Kind>2)return false;
    foreach(var c in p.Gutters)if(!Range(c.Min,c.Max)||c.Style<1||c.Style>2||c.Kind<0||c.Kind>2)return false;
    foreach(var c in p.Paths)if(!Finite(c.Offset)||Math.Abs(c.Offset)>1024||c.Code<0||c.Code>5)return false;
-   foreach(var c in p.Manual)if(c.Kind<1||c.Kind>10||c.Symbol<0||c.Symbol>38||!Finite(c.T)||c.T<0||c.T>1||!Finite(c.Offset)||Math.Abs(c.Offset)>1024||!Finite(c.Height)||Math.Abs(c.Height)>1024||!Finite(c.Width)||c.Width<0||c.Width>128)return false;
+   foreach(var c in p.Manual)if(c.Kind<1||c.Kind>ManualDecalChoice.BridgeJoint||c.Kind==ManualDecalChoice.BridgeJoint&&c.Symbol!=0||c.Symbol<0||c.Symbol>38||!Finite(c.T)||c.T<0||c.T>1||!Finite(c.Offset)||Math.Abs(c.Offset)>1024||!Finite(c.Height)||Math.Abs(c.Height)>1024||!Finite(c.Width)||c.Width<0||c.Width>128)return false;
    return true;
   }
   static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
@@ -88,7 +88,7 @@ namespace RoadStyleIntoKorea {
    presetCurrent.Name="";presetCurrent.Mask=PresetMask;PresetPick=false;PresetTargets.Clear();presetMessage="Picked";PlayStyleSound(StyleSound.Select);
   }}
   internal void SelectPresetTarget(Entity road,bool remove){if(PresetBusy||!IsRoad(road))return;if(remove){if(PresetTargets.Remove(road))presetStateCache=null;}else if(PresetTargets.Count<256){if(PresetTargets.Add(road))presetStateCache=null;}else {presetMessage="SelectionLimit";presetStateCache=null;}}
-  internal string PresetStateJson(){LoadPresets();if(presetStateCache!=null)return presetStateCache;return presetStateCache=StylePresetJson.Write(new StylePresetState{Current=presetCurrent,Saved=presetLibrary.Items,Pick=PresetPick,Reverse=PresetReverse,Mask=PresetMask,Busy=PresetBusy,Selected=PresetTargets.Count,Undo=presetUndo.Count>0,Done=presetDone,Total=presetTotal,Skipped=presetSkipped,Message=presetMessage});}
+  internal string PresetStateJson(){if(presetStateCache!=null)return presetStateCache;LoadPresets();return presetStateCache=StylePresetJson.Write(new StylePresetState{Current=presetCurrent,Saved=presetLibrary.Items,Pick=PresetPick,Reverse=PresetReverse,Mask=PresetMask,Busy=PresetBusy,Selected=PresetTargets.Count,Undo=presetUndo.Count>0,Done=presetDone,Total=presetTotal,Skipped=presetSkipped,Message=presetMessage});}
   // Clear only the tool's temporary sample. Queued applications capture their
   // own source; saved templates and undo data remain available.
   internal void ClearPresetSample(){presetStateCache=null;presetCurrent=null;PresetPick=true;PresetTargets.Clear();if(!PresetBusy)presetMessage="";}

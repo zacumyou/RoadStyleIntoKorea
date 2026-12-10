@@ -148,7 +148,7 @@ namespace RoadStyleIntoKorea
         }
         internal void ChoosePaving(Entity edge,PavingRegion region,bool reset,bool brush=false)
         {
-            if(region==null||S==null||!S.Enabled||!S.Paving||!IsRoad(edge))return;
+            if(region==null||S==null||!S.Enabled||!IsRoad(edge))return;
             var selection=new PavingChoice{Style=(int)S.PavingBrush,WorldLocked=brush&&S.PavingWorldLocked};
             if(brush&&!reset&&BrushSurface.Length>0)selection.Surface=PavingChoice.SurfaceKey(BrushSurface);
             if(!reset&&!math.any(selection.Surface!=0))
@@ -194,7 +194,7 @@ namespace RoadStyleIntoKorea
             r.WalkSurface=null;QueueWalkHeight(r.WalkOwner);
             foreach(var e in r.PavingPaint){if(EntityManager.Exists(e)&&!EntityManager.HasComponent<Deleted>(e))RetirePaint(e);r.Paint.Remove(e);}
             r.PavingPaint.Clear();
-            foreach(var surface in r.PavingSurfaces)if(!HoldPavingSurface(surface))surface.Dispose();r.PavingSurfaces.Clear();r.PavingFaces.Clear();r.PavingRenderHistory="root";
+            foreach(var surface in r.PavingSurfaces)if(!HoldPavingSurface(surface))surface.Dispose();r.PavingSurfaces.Clear();r.PavingFaces=null;r.PavingRenderHistory="root";
         }
         void ApplyPaving(Entity edge,Record r){foreach(var step in PavingSteps(edge,r)){} }
         IEnumerable<int> PavingSteps(Entity edge,Record r){
@@ -226,7 +226,7 @@ namespace RoadStyleIntoKorea
             var preparedOpenings=new List<SideRoadOpening>();
             foreach(var step in PrepareNativeSideRoadCutSteps(edge,preparedOpenings))yield return step;
             if(preparedOpenings.Count>0)yield return 0;
-            if(!S.Paving||!EntityManager.HasBuffer<PavingChoice>(edge)){foreach(var step in PaintSideRoadApronSteps(edge,r,preparedOpenings))yield return step;yield break;}
+            if(!EntityManager.HasBuffer<PavingChoice>(edge)){foreach(var step in PaintSideRoadApronSteps(edge,r,preparedOpenings))yield return step;yield break;}
             var choices=new List<PavingChoice>();foreach(var c in EntityManager.GetBuffer<PavingChoice>(edge,true))choices.Add(c);
             var shape=EntityManager.GetComponentData<EdgeGeometry>(edge);
             var entrances=SideRoadOpenings(edge,false);
@@ -241,7 +241,7 @@ namespace RoadStyleIntoKorea
         }
         IEnumerable<int> CornerPavingSteps(Entity node,Record record)
         {
-            if(!S.Paving||!EntityManager.HasBuffer<ConnectedEdge>(node))yield break;
+            if(!EntityManager.HasBuffer<ConnectedEdge>(node))yield break;
             // Copy buffers before PaintLane performs structural changes.
             var edges=new List<Entity>();foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(IsRoad(c.m_Edge))edges.Add(c.m_Edge);
             if(RoundaboutNode(node)){foreach(var step in RoundaboutPavingSteps(node,record,edges))yield return step;yield break;}

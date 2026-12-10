@@ -36,6 +36,7 @@ namespace RoadStyleIntoKorea {
    {"CSKRConcreteGutterB20mNetLane",20300},
    {"CSKRSpeedHumpClean3p8mNetLane",20310},
    {"CSKRSpeedHumpWorn3p8mNetLane",20320},
+   {"CSKRBridgeFingerJoint1p2mNetLane",20325},
    {"CSKRTactileLinear30cmNetLane",20330},
    {"CSKRCycleRedW1p5mNetLane",20340},
    {"CSKRBrickPed01W0p5mNetLane",20350},

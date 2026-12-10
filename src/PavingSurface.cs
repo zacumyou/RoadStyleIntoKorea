@@ -18,6 +18,7 @@ namespace RoadStyleIntoKorea
         {
             internal GameObject Object;internal Mesh Mesh;internal int Style;
             internal Material Material;internal float Lift;internal bool Hard;internal List<int> Indices;
+            internal bool MissingGeometry=>Object==null||Mesh==null;
             internal void Dispose(){if(Object!=null){TestTrace.Count("paving.objectDestroyRequested");UnityEngine.Object.Destroy(Object);}if(Mesh!=null){TestTrace.Count("paving.meshDestroyRequested");UnityEngine.Object.Destroy(Mesh);}}
         }
         SurfaceAsset PavingSurfaceAsset(Entity entity,int depth=0)
@@ -93,6 +94,7 @@ namespace RoadStyleIntoKorea
                 using(TestTrace.Measure("PavingUpload.Vertices"))for(int i=begin;i<Math.Min(begin+512,positions.Count);i++){vertices.Add((Vector3)(positions[i]-anchor));var tex=textureUV[i];uv.Add(new Vector2(tex.x,tex.y));}
                 yield return 0;
             }
+            if(record.PavingFaces==null)record.PavingFaces=new HashSet<PavingFaceKey>();
             int faceCursor=0;
             while(faceCursor+2<indices.Count){
                 var faceWatch=System.Diagnostics.Stopwatch.StartNew();int examined=0,gcBefore=GC.CollectionCount(0);
@@ -110,9 +112,9 @@ namespace RoadStyleIntoKorea
                 yield return 0;
             }
             if(triangles.Count==0)yield break;
-            var normals=new List<Vector3>();
+            var normals=ready!=null||!hardEdges?new List<Vector3>(positions.Count):null;
             if(ready!=null){foreach(var n in ready.Normals)normals.Add((Vector3)n);}
-            else using(TestTrace.Measure("PavingRender.Normals")){
+            else if(!hardEdges)using(TestTrace.Measure("PavingRender.Normals")){
                 var sums=new Dictionary<int3,float3>();
                 for(int i=0;i<triangles.Count;i+=3){
                     var n=math.cross(positions[triangles[i+1]]-positions[triangles[i]],positions[triangles[i+2]]-positions[triangles[i]]);
@@ -122,15 +124,16 @@ namespace RoadStyleIntoKorea
             }
             yield return 0;
             var reused=TakePavingSurface(material,lift,hardEdges);
-            var mesh=reused?.Mesh??new Mesh{name="RSIK native sidewalk ribbon",hideFlags=HideFlags.HideAndDontSave,indexFormat=IndexFormat.UInt32};
+            var mesh=reused?.Mesh??new Mesh{name="RSIK native sidewalk ribbon",hideFlags=HideFlags.HideAndDontSave};
             GameObject go=reused?.Object;bool committed=false;
             try
             {
                 if(go!=null)go.SetActive(false);
-                bool sameTopology=reused!=null&&mesh.vertexCount==vertices.Count&&RenderReusePolicy.SameIndices(reused.Indices,triangles);
+                var format=RenderReusePolicy.WideIndices(vertices.Count)?IndexFormat.UInt32:IndexFormat.UInt16;
+                bool sameTopology=reused!=null&&mesh.indexFormat==format&&mesh.vertexCount==vertices.Count&&RenderReusePolicy.SameIndices(reused.Indices,triangles);
                 using(TestTrace.Measure("PavingUpload.MeshBuffers")){
-                if(!sameTopology)mesh.Clear();
-                mesh.SetVertices(vertices);mesh.SetUVs(0,uv);if(!sameTopology)mesh.SetTriangles(triangles,0);
+                if(!sameTopology){mesh.Clear();if(mesh.indexFormat!=format)mesh.indexFormat=format;}
+                mesh.SetVertices(vertices);mesh.SetUVs(0,uv);if(!sameTopology)mesh.SetTriangles(triangles,0,false);
                 else TestTrace.Count("paving.topologyReused");
                 }
                 yield return 0;

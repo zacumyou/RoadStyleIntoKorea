@@ -1,3 +1,4 @@
+import {SearchField} from "./search-field";
 import React from 'react';
 import {bindValue,useValue,trigger} from 'cs2/api';
 import {Button,Tab,navigateTabs} from "./controls";
@@ -5,7 +6,6 @@ import {useLocalization} from 'cs2/l10n';
 import {localize} from './localization';
 import styles from './menu.module.css';
 import paving from './paving.svg';
-import close from './close.svg';
 
 const group='RoadStyleIntoKorea';
 export const pavingId=bindValue<string>(group,'pavingId','1');
@@ -24,7 +24,6 @@ export function PavingPicker(){
  const selected=useValue(pavingId)||'1',world=useValue(pavingWorld),assets=usePavingAssets();
  const builtin=/^[1-5]$/.test(selected);
  const [surfaces,showSurfaces]=React.useState(!builtin),[query,setQuery]=React.useState(''),[page,setPage]=React.useState(0);
- const searchInput=React.useRef<HTMLInputElement>(null);
  const label=(a:Surface)=>translate('Assets.NAME['+a.name+']',a.name)||a.name;
  const visible=React.useMemo(()=>assets.filter(a=>(label(a)+' '+a.name).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).sort((a,b)=>label(a).localeCompare(label(b))),[assets,query,translate]);
  const active=assets.find(a=>a.id===selected);
@@ -44,11 +43,8 @@ export function PavingPicker(){
     <span className={styles.pavingNumber}>{String(n).padStart(2,'0')}{currentStyle&&<SelectionMark/>}</span>
    </Button>;
   })}</div>:<>
-   <div className={styles.pavingSearch}><input ref={searchInput} value={query} aria-label={t('RSIK.Paving.Search')}
-    placeholder={t('RSIK.Paving.Search')} onChange={e=>{setQuery(e.target.value);setPage(0);}}
-    onFocus={()=>trigger(group,'menuSearchFocus',true)} onBlur={()=>trigger(group,'menuSearchFocus',false)} onKeyDown={e=>e.stopPropagation()}/>
-    {query.length>0&&<Button theme={{button:styles.pavingClear}} aria-label={t('RSIK.Paving.ClearSearch')}
-     onSelect={()=>{setQuery('');setPage(0);searchInput.current?.focus();}}><img alt="" src={close}/></Button>}
+   <div className={styles.searchRow}><SearchField value={query} label={t('RSIK.Paving.Search')} clearLabel={t('RSIK.UI.ClearSearch')}
+     onChange={value=>{setQuery(value);setPage(0);}}/>
    </div>
    <div className={styles.pavingRows}>{visible.slice(current*6,current*6+6).map(a=>{
     const chosen=a.id===selected;

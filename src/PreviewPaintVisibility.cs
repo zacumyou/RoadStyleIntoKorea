@@ -17,7 +17,9 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   foreach(var e in previewRestoreKeys){
    var saved=previewDetachedPaint[e];if(retained!=null&&retained.Contains(saved.Owner)&&Live(e))continue;
    previewDetachedPaint.Remove(e);
-   if(!Live(e)||!Live(saved.Owner)||!EntityManager.HasBuffer<SubLane>(saved.Owner))continue;
+   if(!Live(e)||!Live(saved.Owner)||!EntityManager.HasBuffer<SubLane>(saved.Owner)||
+      !EntityManager.HasComponent<GeneratedPaint>(e)||!EntityManager.HasComponent<Owner>(e)||
+      EntityManager.GetComponentData<Owner>(e).m_Owner!=saved.Owner||saved.Lane.m_SubLane!=e)continue;
    if(!synced){EntityManager.CompleteAllTrackedJobs();synced=true;}var lanes=EntityManager.GetBuffer<SubLane>(saved.Owner);bool present=false;
    foreach(var lane in lanes)if(lane.m_SubLane==e){present=true;break;}
    if(!present)lanes.Add(saved.Lane);
@@ -39,14 +41,15 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }
  void PreservePreviewPaint(){
   previewVisibleOwners.Clear();
-  if(S==null||!S.Enabled||previewNetworks.IsEmptyIgnoreFilter){RestorePreviewAttachments();return;}
+  // Native lane tools and their plug-ins own the preview until ApplyNetSystem consumes it.
+  if(S==null||!S.Enabled||previewNetworks.IsEmptyIgnoreFilter||NativeLaneGuard.Selected(World.GetExistingSystemManaged<ToolSystem>())!=null){RestorePreviewAttachments();return;}
   if(hiddenGeneratedPaint.IsEmptyIgnoreFilter&&previewDetachedPaint.Count==0&&paintRegistration.Count==0&&changedPaintRegistration.IsEmptyIgnoreFilter&&bundleHiddenOwners.IsEmptyIgnoreFilter)return;
   // Query only hidden mod paint and temporary networks; never traverse the city.
   var unchanged=previewVisibleOwners;
   using(var previews=previewNetworks.ToEntityArray(Allocator.Temp))foreach(var preview in previews){
    var temp=EntityManager.GetComponentData<Temp>(preview);var original=temp.m_Original;
    if(!Live(original)||!EntityManager.HasComponent<Hidden>(original)||!TrackedStyleOwner(original))continue;
-   if((temp.m_Flags&TempFlags.Delete)!=0||Prefab(preview)!=Prefab(original))continue;
+   if(!ParallelSafety.Preserve(temp.m_Flags)||Prefab(preview)!=Prefab(original))continue;
    bool same=false;
    if(EntityManager.HasComponent<Edge>(original)&&EntityManager.HasComponent<Curve>(preview)&&EntityManager.HasComponent<Curve>(original))
     same=Geometry.SameCurve(EntityManager.GetComponentData<Curve>(preview).m_Bezier,EntityManager.GetComponentData<Curve>(original).m_Bezier);

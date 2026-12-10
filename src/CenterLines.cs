@@ -107,10 +107,18 @@ namespace RoadStyleIntoKorea
         {
             foreach(var plan in centerPaintPlans)if(plan.Owner==edge&&plan.Style==style&&plan.Clearance==S.PaintClearance&&Geometry.SameCurve(plan.Source,path.Curve))return plan.Parts;
             var result=new List<Bezier4x3>();var crossings=Crossings(edge,lanes);
-            var approaches=new List<Bezier4x3>(EdgeApproachPolicy.Clip(path.Curve,EdgeApproachLimits(edge,CenterLinePolicy.HalfWidth((int)style))));
+            float half=CenterLinePolicy.HalfWidth((int)style);
+            Bezier4x3? native=path.Source!=Entity.Null?(Bezier4x3?)path.Curve:null;
+            var approaches=new List<Bezier4x3>(EdgeApproachPolicy.Clip(path.Curve,EdgeApproachLimits(edge,half,native)));
             if(approaches.Count==0)approaches.Add(path.Curve);
+            List<RoadRibbon> ribbons=null;
+            if(native.HasValue){
+                ribbons=new List<RoadRibbon>(EdgeRoadRibbons(edge)){
+                    new RoadRibbon(Geometry.Offset(path.Curve,.4f),Geometry.Offset(path.Curve,-.4f))
+                };
+            }
             foreach(var approach in approaches)
-                foreach(var road in RoadOnlyEdge(edge,style,approach,paintHalf:CenterLinePolicy.HalfWidth((int)style)))
+                foreach(var road in RoadOnlyEdge(edge,style,approach,ribbons,paintHalf:half,unionSurface:native.HasValue))
                     foreach(var clear in ClearPaint(road,crossings,S.PaintClearance,edge))result.Add(clear);
             if(centerPaintPlans.Count>=128)centerPaintPlans.Clear();
             centerPaintPlans.Add(new EdgePaintPlan{Owner=edge,Style=style,Clearance=S.PaintClearance,Source=path.Curve,Parts=result});
@@ -164,27 +172,27 @@ namespace RoadStyleIntoKorea
             }
             }
         }
-        internal void CycleCenterBrush(){S.CenterBrush=(EdgeStyle)CenterLinePolicy.Next((int)S.CenterBrush);InvalidateToolPreview();}
-        bool centerPreviewIndividual;Entity centerPreviewEdge;int centerPreviewRevision=-1;EdgeStyle centerPreviewBrush;
+        internal void CycleCenterBrush(){S.CenterBrush=(CenterStyle)CenterLinePolicy.Next((int)S.CenterBrush);InvalidateToolPreview();}
+        bool centerPreviewIndividual;Entity centerPreviewEdge;int centerPreviewRevision=-1;CenterStyle centerPreviewBrush;
         readonly List<CenterPath> centerPreview=new List<CenterPath>();
         internal float DrawCenterPreview(Entity edge,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer buffer)
         {
             if(centerPreviewEdge!=edge||centerPreviewRevision!=toolRevision||centerPreviewBrush!=S.CenterBrush)
             {
                 centerPreviewEdge=edge;centerPreviewRevision=toolRevision;centerPreviewBrush=S.CenterBrush;centerPreview.Clear();
-                var lanes=Lanes(edge);var paths=CenterPaths(edge,lanes,S.CenterBrush);centerPreviewIndividual=MultipleCenterPaths(paths);foreach(var path in paths)foreach(var c in CenterVisible(edge,path,S.CenterBrush,lanes))centerPreview.Add(new CenterPath{Curve=c,Left=path.Left,Offset=path.Offset,Arc=new Geometry.Arc(c)});
+                var lanes=Lanes(edge);var paths=CenterPaths(edge,lanes,(EdgeStyle)S.CenterBrush);centerPreviewIndividual=MultipleCenterPaths(paths);foreach(var path in paths)foreach(var c in CenterVisible(edge,path,(EdgeStyle)S.CenterBrush,lanes))centerPreview.Add(new CenterPath{Curve=c,Left=path.Left,Offset=path.Offset,Arc=new Geometry.Arc(c)});
             }
             float selected=float.NaN;bool selectedLeft=false;float best=float.MaxValue;
             foreach(var p in centerPreview){float d=math.distancesq(Geometry.Position(p.Curve,p.Arc.Nearest(hit)),hit);if(d<best){best=d;selected=p.Offset;selectedLeft=p.Left;}}
-            bool divided=CenterDivided(edge);bool individual=centerPreviewIndividual;foreach(var p in centerPreview)if(individual?math.abs(p.Offset-selected)<.1f:CenterLinePolicy.Select(divided,S.CenterSide==ToolSide.BothSides,selectedLeft,p.Left))buffer.DrawCurve(S.Enabled?EdgeStyleTool.BrushColor(S.CenterBrush,.7f):new Color(1,.2f,.2f,.7f),p.Curve,math.max(.25f,CenterLinePolicy.HalfWidth((int)S.CenterBrush)*2));
+            bool divided=CenterDivided(edge);bool individual=centerPreviewIndividual;foreach(var p in centerPreview)if(individual?math.abs(p.Offset-selected)<.1f:CenterLinePolicy.Select(divided,S.CenterSide==ToolSide.BothSides,selectedLeft,p.Left))buffer.DrawCurve(S.Enabled?EdgeStyleTool.BrushColor(S.CenterBrush==CenterStyle.WhiteDotted?EdgeStyle.WhiteSolid:(EdgeStyle)S.CenterBrush,.7f):new Color(1,.2f,.2f,.7f),p.Curve,math.max(.25f,CenterLinePolicy.HalfWidth((int)S.CenterBrush)*2));
             return selected;
         }
         static bool MultipleCenterPaths(List<CenterPath> paths){var offsets=new List<float>();foreach(var p in paths)if(!offsets.Exists(x=>math.abs(x-p.Offset)<.1f))offsets.Add(p.Offset);return offsets.Count>2;}
         internal void ChooseCenter(Entity edge,float offset,bool reset)
         {
             if(!math.isfinite(offset)||!S.Enabled||!IsRoad(edge)||!CachedAssetsReady())return;
-            if(S.CenterBrush!=EdgeStyle.None){var asset=assets.Get(CenterLinePolicy.Asset((int)S.CenterBrush));if(asset==Entity.Null||!EntityManager.HasComponent<NetLaneGeometryData>(asset)){Status="중앙선 에셋 누락 / Center line asset missing";return;}}
-            var lanes=Lanes(edge);var paths=CenterPaths(edge,lanes,S.CenterBrush);if(paths.Count==0){Status="중앙선 대상이 없습니다 / No center line target";return;}
+            if(S.CenterBrush!=CenterStyle.None){var asset=assets.Get(CenterLinePolicy.Asset((int)S.CenterBrush));if(asset==Entity.Null||!EntityManager.HasComponent<NetLaneGeometryData>(asset)){Status="중앙선 에셋 누락 / Center line asset missing";return;}}
+            var lanes=Lanes(edge);var paths=CenterPaths(edge,lanes,(EdgeStyle)S.CenterBrush);if(paths.Count==0){Status="중앙선 대상이 없습니다 / No center line target";return;}
             var choice=EntityManager.HasComponent<CenterChoice>(edge)?EntityManager.GetComponentData<CenterChoice>(edge):default;
             bool left=offset>=0;int value=reset?0:(int)S.CenterBrush+1;bool both=!CenterDivided(edge)||S.CenterSide==ToolSide.BothSides;
             if(reset)ToolResetHandled=true;

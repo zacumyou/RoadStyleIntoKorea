@@ -10,7 +10,7 @@ public partial class RoadMenuUI:Game.UI.UISystemBase {
  ValueBinding<bool> loadVisible,loadFinishing,loadComplete;ValueBinding<int> loadDone,loadTotal;
  ValueBinding<string> recentTools,recentTextSigns;
  ValueBinding<string> fillContext;
- ValueBinding<bool> fillManual,fillEditing,fillBusy,fillValid;ValueBinding<float> fillSpacing,fillAngle;ValueBinding<bool> fillMirror;ValueBinding<int> lineFill;ValueBinding<bool> open;ValueBinding<string> selected;ValueBinding<int> brush,brushNext;
+ ValueBinding<bool> fillManual,fillRayMiss,fillEditing,fillBusy,fillValid;ValueBinding<float> fillSpacing,fillAngle,fillWidth;ValueBinding<bool> fillMirror;ValueBinding<int> lineFill,fillDecal,fillRange;ValueBinding<bool> open;ValueBinding<string> selected;ValueBinding<int> brush,brushNext;
  ValueBinding<string> signIcons;float nextSignIcons;ValueBinding<string> presetState;string lastPresetState="";
  bool opened;ValueBinding<string> signHover,menuQuery,menuPlacement;
  ValueBinding<bool> guideReady;ValueBinding<int> guideStep;
@@ -56,16 +56,23 @@ public partial class RoadMenuUI:Game.UI.UISystemBase {
   AddBinding(brushNext=new ValueBinding<int>("RoadStyleIntoKorea","brushNext",3));
   AddBinding(fillContext=new ValueBinding<string>("RoadStyleIntoKorea","fillContext",""));
   AddBinding(Tracked<string>("RoadStyleIntoKorea","fillContextCommand",v=>World.GetExistingSystemManaged<StyleSystem>()?.FillContextCommand(v)));
+  AddBinding(fillRayMiss=new ValueBinding<bool>("RoadStyleIntoKorea","fillRayMiss",false));
+  AddBinding(fillRange=new ValueBinding<int>("RoadStyleIntoKorea","fillRange",1));
+  AddBinding(Tracked<int>("RoadStyleIntoKorea","fillRange",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillRange(v)));
   AddBinding(fillManual=new ValueBinding<bool>("RoadStyleIntoKorea","fillManual",false));
   AddBinding(Tracked<bool>("RoadStyleIntoKorea","fillManual",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillManual(v)));
   AddBinding(fillEditing=new ValueBinding<bool>("RoadStyleIntoKorea","fillEditing",false));
   AddBinding(fillValid=new ValueBinding<bool>("RoadStyleIntoKorea","fillValid",false));
   AddBinding(fillBusy=new ValueBinding<bool>("RoadStyleIntoKorea","fillBusy",false));
   AddBinding(Tracked<string>("RoadStyleIntoKorea","fillEdit",v=>World.GetExistingSystemManaged<StyleSystem>()?.FillEditCommand(v)));
+  AddBinding(fillDecal=new ValueBinding<int>("RoadStyleIntoKorea","fillDecal",0));
+  AddBinding(Tracked<int>("RoadStyleIntoKorea","fillDecal",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillDecal(v)));
+  AddBinding(fillWidth=new ValueBinding<float>("RoadStyleIntoKorea","fillWidth",PolygonFillGeometry.Width));
   AddBinding(fillSpacing=new ValueBinding<float>("RoadStyleIntoKorea","fillSpacing",1.5f));
   AddBinding(fillAngle=new ValueBinding<float>("RoadStyleIntoKorea","fillAngle",0));
   AddBinding(Tracked<float>("RoadStyleIntoKorea","fillAngle",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillAngle(v)));
   AddBinding(fillMirror=new ValueBinding<bool>("RoadStyleIntoKorea","fillMirror",false));
+  AddBinding(Tracked<float>("RoadStyleIntoKorea","fillWidth",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillWidth(v)));
   AddBinding(Tracked<float>("RoadStyleIntoKorea","fillSpacing",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillSpacing(v)));
   AddBinding(Tracked<bool>("RoadStyleIntoKorea","fillMirror",v=>World.GetExistingSystemManaged<StyleSystem>()?.SetFillMirror(v)));
   AddBinding(lineFill=new ValueBinding<int>("RoadStyleIntoKorea","lineFill",0));
@@ -105,11 +112,11 @@ public partial class RoadMenuUI:Game.UI.UISystemBase {
   selected.Update(tool?.GetPrefab()?.name??"");
   var system=World.GetExistingSystemManaged<StyleSystem>();
   fillContext.Update(system?.FillContextState??"");
-  UpdateParallelBindings(system,tool);UpdatePavingBindings(system,tool);fillManual.Update(system?.FillManualMode==true);fillEditing.Update(system?.FillEditing==true);fillBusy.Update(system?.FillInputLocked==true);fillValid.Update(system?.FillPreviewValid==true);
-  lineFill.Update(system?.LineFillMode??0);fillSpacing.Update(system?.LineFillSpacing??1.5f);fillMirror.Update(system?.LineFillMirror??false);fillAngle.Update(system?.LineFillAngle??0);
+  UpdateParallelBindings(system,tool);UpdatePavingBindings(system,tool);fillRayMiss.Update(tool?.IsPolygonFillMode==true&&system?.FillRayMiss==true);fillManual.Update(system?.FillManualMode==true);fillEditing.Update(system?.FillEditing==true);fillBusy.Update(system?.FillMenuLocked==true);fillValid.Update(system?.FillPreviewValid==true);
+  fillRange.Update(system?.FillRange??1);fillDecal.Update(system?.DisplayedFillDecal??0);lineFill.Update(system?.LineFillMode??0);fillWidth.Update(system?.LineFillWidth??PolygonFillGeometry.Width);fillSpacing.Update(system?.LineFillSpacing??1.5f);fillMirror.Update(system?.LineFillMirror??false);fillAngle.Update(system?.LineFillAngle??0);
   loadVisible.Update(system?.LoadProgressVisible==true);loadFinishing.Update(system?.LoadProgressFinishing==true);loadComplete.Update(system?.LoadProgressComplete==true);
   loadDone.Update(system?.LoadProgressDone??0);loadTotal.Update(system?.LoadProgressTotal??0);
-  if(opened&&system!=null){var state=system.PresetStateJson();if(state!=lastPresetState){lastPresetState=state;presetState.Update(state);}}guideReady.Update(tool?.IsGuideMode==true&&system?.GuideReady==true);guideStep.Update(system?.GuideStep??0);
+  if(opened&&presetState.active&&system!=null){var state=system.PresetStateJson();if(state!=lastPresetState){lastPresetState=state;presetState.Update(state);}}guideReady.Update(tool?.IsGuideMode==true&&system?.GuideReady==true);guideStep.Update(system?.GuideStep??0);
   if(system!=null&&tool?.ManualDecalKind==6&&UnityEngine.Time.realtimeSinceStartup>=nextSignIcons){nextSignIcons=UnityEngine.Time.realtimeSinceStartup+1;signIcons.Update(system.RoadSignIcons());}
   if(system!=null){if(tool==null||(tool.ManualDecalKind!=5&&tool.ManualDecalKind!=6&&!StyleSystem.IsSymbolKind(tool.ManualDecalKind)))system.SignSearchFocused=false;signHover.Update(tool?.IsPolygonFillMode==true?system.LineFillHint:tool?.IsRedPavingMode==true?system.RedPavingHint:(tool?.IsDrawLineMode==true||tool?.IsColorGuideMode==true)?system.LineAssetStatus:tool!=null&&tool.ManualDecalKind>=5?system.SignHover:"");}
   if(tool!=null&&system!=null&&Mod.Options!=null){bool crossing=tool.IsCrosswalkMode;int value=tool.IsRedPavingMode?system.RedPavingBrush:tool.IsColorGuideMode?system.ColorGuideBrush:tool.IsDrawLineMode?system.LineBrush:tool.IsCrossingDistanceMode?system.CrossingDistanceValue(system.CrossingDistanceHover):tool.ManualDecalKind==8?system.HumpBrush:tool.IsSideRoadMode?system.SideRoadWidth:tool.DividerGroup==1?system.MergeDividerBrush:tool.DividerGroup==2?system.BusDividerBrush:tool.ManualDecalKind==5?system.SpeedBrush:tool.ManualDecalKind==6?system.TextBrush:tool.IsGutterMode?system.GutterBrush:StyleSystem.IsSymbolKind(tool.ManualDecalKind)?system.SymbolBrush(tool.ManualDecalKind):tool.IsCenterMode?(int)Mod.Options.CenterBrush:tool.IsPavingMode?(int)Mod.Options.PavingBrush:tool.IsUTurnMode?Mod.Options.UTurnZoneLength:tool.IsDiagnosticMode?system.CaptureScope:crossing?(int)Mod.Options.CrosswalkBrush:(int)Mod.Options.Brush;brush.Update(value);brushNext.Update(tool.IsRedPavingMode?1-value:tool.IsColorGuideMode?(value+1)%DrawnLinePolicy.ColorCount:tool.IsDrawLineMode?(value+1)%DrawnLinePolicy.LineCount:tool.ManualDecalKind==8?1-value:tool.IsSideRoadMode?(value>=12?3:value+1):tool.DividerGroup>0?DividerStylePolicy.Next(tool.DividerGroup,value):tool.ManualDecalKind==6?RoadSignPolicy.NextText(value):tool.ManualDecalKind==5?value/13*13+(value%13+1)%13:tool.IsGutterMode?3-value:StyleSystem.IsSymbolKind(tool.ManualDecalKind)?(value+1)%12:tool.IsCenterMode?CenterLinePolicy.Next(value):tool.IsPavingMode?PavingPolicy.NextStyle(value):tool.IsDiagnosticMode?(value+1)%3:ToolText.Next(crossing,value));}

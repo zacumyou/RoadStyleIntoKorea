@@ -39,6 +39,8 @@ namespace RoadStyleIntoKorea
             }
             return result;
         }
+        internal static Bezier4x3 CornerBend(Bezier4x3 core,float scale)=>
+            new Bezier4x3(core.a,math.lerp(core.a,core.b,scale),math.lerp(core.d,core.c,scale),core.d);
         internal static System.Collections.Generic.List<Bezier4x3> TrimmedJunctionParts(Bezier4x3 core,float3 start,float3 into,float3 end,float3 away){
             var parts=new System.Collections.Generic.List<Bezier4x3>();
             if(TryCurve(start,into,core.a,Geometry.Tangent(core,0),out var before))parts.Add(before);

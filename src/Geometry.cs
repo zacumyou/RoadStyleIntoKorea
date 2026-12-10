@@ -244,6 +244,22 @@ namespace RoadStyleIntoKorea
             }
             static float LocalDistance(float2 a,float2 b,float2 c,float2 d,float t){float u=1-t;return math.lengthsq(u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d);}
         }
+        internal static bool TryNearestLaneTangent(System.Collections.Generic.List<Arc> lanes,float3 point,out float3 tangent){
+            tangent=default;
+            float best=float.MaxValue,radius=float.PositiveInfinity;
+            foreach(var lane in lanes){
+                if(!lane.MayBeNear(point,radius,radius))continue;
+                float t=lane.Nearest(point);
+                float distance=math.distancesq(Position(lane.Curve,t),point);
+                if(distance<best){
+                    best=distance;
+                    // Allow for rounding of cubic evaluation in world coordinates.
+                    radius=math.sqrt(distance)+.01f;
+                    tangent=Tangent(lane.Curve,t);
+                }
+            }
+            return best<float.MaxValue;
+        }
         internal sealed class Route
         {
             readonly System.Collections.Generic.List<Arc> parts=new System.Collections.Generic.List<Arc>();

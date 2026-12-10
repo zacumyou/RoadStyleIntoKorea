@@ -6,10 +6,12 @@ using UnityEngine;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  FillRegion fillEdit;Record fillEditVisual,fillEditBuilding;IEnumerator<int> fillEditWork;
  bool fillEditPending;float fillEditAt;
- bool fillEditSaved;int fillEditOriginalDecal;int fillEditOriginalMode;float fillEditOriginalSpacing,fillEditOriginalAngle;bool fillEditOriginalMirror;
+ bool fillEditSaved;int fillEditOriginalDecal;int fillEditOriginalMode;float fillEditOriginalSpacing,fillEditOriginalAngle,fillEditOriginalWidth;bool fillEditOriginalMirror;
  int fillBuilders;
  bool fillCommandPending;
  readonly HashSet<Unity.Entities.Entity> fillRestoreOwners=new HashSet<Unity.Entities.Entity>();
+ // Repainting saved regions is background work. It must not dim the entire menu.
+ internal bool FillMenuLocked=>fillCommandPending||fillEditPending||fillEditWork!=null||fillPreviewSurfaces>0||fillRestoreOwners.Count>0;
  internal bool FillInputLocked=>fillCommandPending||FillPreviewBusy||fillBuilders>0||fillRestoreOwners.Count>0;
  internal bool FillPreviewValid;
  internal bool FillEditing=>fillEdit!=null;
@@ -17,19 +19,19 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void QueueFillPreview(){if(!FillEditing)return;FillPreviewValid=false;fillEditPending=true;fillEditAt=UnityEngine.Time.realtimeSinceStartup+.08f;}
  bool FillRegionCurrent(FillRegion region){
   foreach(var edge in region.Edges){if(edge.Index<0){if(!AutomaticFillEdgeCurrent(edge))return false;continue;}if(!LineOwner(edge.Owner)||!EntityManager.HasBuffer<DrawnLineChoice>(edge.Owner))return false;var b=EntityManager.GetBuffer<DrawnLineChoice>(edge.Owner,true);
-   if(edge.Index>=b.Length)return false;var c=b[edge.Index];if(DrawnLinePolicy.FillColor(c.Style)!=edge.Style||c.FillGroup!=edge.Fill||c.FillMode!=edge.Mode||c.FillDecal!=edge.Decal||c.FillSpacing!=edge.Spacing||c.FillMirror!=edge.Mirror||c.FillAngle!=edge.Angle||!Geometry.SameCurve(LineTransform(edge.Owner,c.Local,false),edge.Curve))return false;
+   if(edge.Index>=b.Length)return false;var c=b[edge.Index];if(DrawnLinePolicy.FillColor(c.Style)!=edge.Style||c.FillGroup!=edge.Fill||c.FillMode!=edge.Mode||c.FillDecal!=edge.Decal||c.FillSpacing!=edge.Spacing||c.FillMirror!=edge.Mirror||c.FillAngle!=edge.Angle||PolygonFillGeometry.NormalizeWidth(c.FillWidth)!=edge.StrokeWidth||!Geometry.SameCurve(LineTransform(edge.Owner,c.Local,false),edge.Curve))return false;
   }return true;
  }
  void DirtyFillRegion(FillRegion region){foreach(var edge in region.Edges)if(Live(edge.Owner)){manualDirty.Add(edge.Owner);fillRestoreOwners.Add(edge.Owner);}targetedActive=true;InvalidateToolPreview();fillRevision=-1;}
- bool PersistFill(FillRegion region,int mode,float spacing,bool mirror,float angle,out long id,int decal=-1){
+ bool PersistFill(FillRegion region,int mode,float spacing,bool mirror,float angle,float strokeWidth,out long id,int decal=-1){
   id=0;if(!FillRegionCurrent(region))return false;
   id=mode==0?0:region.Edges[0].Fill;if(mode!=0&&id==0)id=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0);
   if(!SaveAutomaticFillEdges(region,mode))return false;
   HashSet<Entity> changedOwners=null;
   foreach(var edge in region.Edges){var b=EntityManager.GetBuffer<DrawnLineChoice>(edge.Owner);var c=b[edge.Index];
    if(c.FillGroup!=id){if(changedOwners==null)changedOwners=new HashSet<Entity>();changedOwners.Add(edge.Owner);}
-   c.FillGroup=id;c.FillMode=mode;if(decal>=0)c.FillDecal=decal;c.FillSpacing=spacing;c.FillMirror=mirror;c.FillAngle=angle;b[edge.Index]=c;
-   edge.Fill=id;edge.Mode=mode;edge.Decal=c.FillDecal;edge.Spacing=spacing;edge.Mirror=mirror;edge.Angle=angle;
+   c.FillGroup=id;c.FillMode=mode;if(decal>=0)c.FillDecal=decal;c.FillSpacing=spacing;c.FillMirror=mirror;c.FillAngle=angle;c.FillWidth=mode==0?PolygonFillGeometry.Width:strokeWidth;b[edge.Index]=c;
+   edge.Fill=id;edge.Mode=mode;edge.Decal=c.FillDecal;edge.Spacing=spacing;edge.Mirror=mirror;edge.Angle=angle;edge.StrokeWidth=c.FillWidth;
   }
   if(mode==0)RemoveUnusedFillBoundaries(region);
   if(changedOwners!=null)foreach(var owner in changedOwners)RefreshFillOwner(owner);
@@ -37,15 +39,15 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }
  void SaveFillEdit(){
   if(!FillPreviewValid||fillEdit==null)return;
-  int originalDecal=fillEdit.Edges[0].Decal;int originalMode=fillEdit.Edges[0].Mode;float originalSpacing=fillEdit.Edges[0].Spacing,originalAngle=fillEdit.Edges[0].Angle;bool originalMirror=fillEdit.Edges[0].Mirror;
-  if(!PersistFill(fillEdit,LineFillMode,LineFillSpacing,LineFillMirror,LineFillAngle,out long id,LineFillDecal)){FillPreviewValid=false;return;}
-  if(!fillEditSaved){fillEditOriginalDecal=originalDecal;fillEditOriginalMode=originalMode;fillEditOriginalSpacing=originalSpacing;fillEditOriginalMirror=originalMirror;fillEditOriginalAngle=originalAngle;fillEditSaved=true;}
+  int originalDecal=fillEdit.Edges[0].Decal;int originalMode=fillEdit.Edges[0].Mode;float originalSpacing=fillEdit.Edges[0].Spacing,originalAngle=fillEdit.Edges[0].Angle,originalWidth=fillEdit.Edges[0].StrokeWidth;bool originalMirror=fillEdit.Edges[0].Mirror;
+  if(!PersistFill(fillEdit,LineFillMode,LineFillSpacing,LineFillMirror,LineFillAngle,LineFillWidth,out long id,LineFillDecal)){FillPreviewValid=false;return;}
+  if(!fillEditSaved){fillEditOriginalDecal=originalDecal;fillEditOriginalMode=originalMode;fillEditOriginalSpacing=originalSpacing;fillEditOriginalMirror=originalMirror;fillEditOriginalAngle=originalAngle;fillEditOriginalWidth=originalWidth;fillEditSaved=true;}
   foreach(var visual in fillEditVisual.Fills)visual.Group=id;
   if(originalMode==0)PlayStyleSound(StyleSound.Build);
   TestTrace.Event("POLYGON_FILL_AUTOSAVE",$"group={id} mode={LineFillMode} spacing={LineFillSpacing} mirror={LineFillMirror} angle={LineFillAngle} edges={fillEdit.Edges.Count}");
  }
- void WriteFill(FillRegion region,int mode,float spacing,bool mirror,float angle,Record preview=null,int decal=-1,bool sound=true){
-  if(!PersistFill(region,mode,spacing,mirror,angle,out long id,decal)){if(preview!=null)ReleaseFillVisuals(preview);DirtyFillRegion(region);return;}
+ void WriteFill(FillRegion region,int mode,float spacing,bool mirror,float angle,float strokeWidth,Record preview=null,int decal=-1,bool sound=true){
+  if(!PersistFill(region,mode,spacing,mirror,angle,strokeWidth,out long id,decal)){if(preview!=null)ReleaseFillVisuals(preview);DirtyFillRegion(region);return;}
   var anchor=region.Edges[0].Owner;
   foreach(var edge in region.Edges)if(edge.Owner.Index<anchor.Index)anchor=edge.Owner;
   if(preview!=null && manualRecords.TryGetValue(anchor,out var record) && !manualDirty.Contains(anchor) && drawnWorkOwner!=anchor){
@@ -60,7 +62,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }
  internal void FillEditCommand(string command){
   if(command!="confirm"&&command!="cancel"&&command!="delete")return;
-  var captured=fillEdit;if(captured==null||FillInputLocked)return;int mode=LineFillMode;float spacing=LineFillSpacing,angle=LineFillAngle;bool mirror=LineFillMirror;
+  var captured=fillEdit;if(captured==null||FillInputLocked)return;int mode=LineFillMode;float spacing=LineFillSpacing,angle=LineFillAngle,strokeWidth=LineFillWidth;bool mirror=LineFillMirror;
   fillCommandPending=true;
   EnqueueFillCommand(()=>{fillCommandPending=false;if(fillEdit!=captured)return;
    if(command=="cancel"){CancelFillEditNow(true);return;}
@@ -69,14 +71,14 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(!FillRegionCurrent(captured)){CancelFillEditNow();LineFillHint="RSIK.Fill.Changed";return;}
    var preview=command=="confirm"?fillEditVisual:null;
    if(preview!=null)fillEditVisual=null;
-   ClearFillPreview();fillEdit=null;fillEditSaved=false;WriteFill(captured,command=="delete"?0:mode,spacing,mirror,angle,preview);LineFillHint="RSIK.Fill.Closed";
+   ClearFillPreview();fillEdit=null;fillEditSaved=false;WriteFill(captured,command=="delete"?0:mode,spacing,mirror,angle,strokeWidth,preview);LineFillHint="RSIK.Fill.Closed";
   });
  }
  void ClearFillPreview(){FillPreviewValid=false;fillEditPending=false;fillEditWork?.Dispose();fillEditWork=null;if(fillEditBuilding!=null)ReleaseFillVisuals(fillEditBuilding);if(fillEditVisual!=null)ReleaseFillVisuals(fillEditVisual);fillEditBuilding=fillEditVisual=null;}
  void CancelFillEditNow(bool rollback=false){
   manualFillPoints.Clear();var previous=fillEdit;bool restore=rollback&&fillEditSaved&&previous!=null&&FillRegionCurrent(previous);
   fillEdit=null;ClearFillPreview();fillEditSaved=false;
-  if(restore)WriteFill(previous,fillEditOriginalMode,fillEditOriginalSpacing,fillEditOriginalMirror,fillEditOriginalAngle,decal:fillEditOriginalDecal,sound:false);
+  if(restore)WriteFill(previous,fillEditOriginalMode,fillEditOriginalSpacing,fillEditOriginalMirror,fillEditOriginalAngle,fillEditOriginalWidth,decal:fillEditOriginalDecal,sound:false);
   else if(previous!=null)DirtyFillRegion(previous);
   if(rollback&&previous!=null)PlayStyleSound(StyleSound.Cancel);
   LineFillHint="";
@@ -90,7 +92,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(fillEditPending){
    fillEditWork?.Dispose();fillEditWork=null;if(fillEditBuilding!=null)ReleaseFillVisuals(fillEditBuilding);fillEditBuilding=null;fillEditPending=false;
    if(LineFillMode==3&&!fillEdit.ChevronTip){LineFillHint="RSIK.Fill.Tip";return;}
-   fillEditBuilding=new Record();fillEditWork=CreateFillSurface(fillEditBuilding,fillEdit,LineFillMode,LineFillSpacing,LineFillMirror,LineFillAngle).GetEnumerator();LineFillHint="RSIK.Fill.Editing";
+   fillEditBuilding=new Record();fillEditWork=CreateFillSurface(fillEditBuilding,fillEdit,LineFillMode,LineFillSpacing,LineFillMirror,LineFillAngle,LineFillWidth,DisplayedFillDecal-1).GetEnumerator();LineFillHint="RSIK.Fill.Editing";
   }
   if(fillEditWork==null)return;var watch=System.Diagnostics.Stopwatch.StartNew();
   try{for(int n=0;n<32&&watch.Elapsed.TotalMilliseconds<2;n++){

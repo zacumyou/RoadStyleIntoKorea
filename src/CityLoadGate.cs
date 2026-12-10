@@ -12,7 +12,8 @@ namespace RoadStyleIntoKorea {
   internal void Begin(float now){Reset();Held=true;BeganAt=now;}
   internal void Loaded(float now){if(Held){Deserialized=true;DeserializedAt=now;}}
   internal bool UseLoadingLimits(bool cityLoading,bool engineLoading)=>Held&&Started&&cityLoading&&engineLoading;
-  internal bool CanStart(bool nativeReady)=>Held&&Deserialized&&!Attempted&&nativeReady;
+  internal bool AwaitingNative=>Held&&Deserialized&&!Attempted;
+  internal bool CanStart(bool nativeReady)=>AwaitingNative&&nativeReady;
   internal void Start(){if(!Held||!Deserialized||Attempted)return;Attempted=Started=true;}
   internal string Check(float now,bool settled){
    if(!Held)return null;

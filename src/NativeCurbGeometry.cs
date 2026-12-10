@@ -48,14 +48,24 @@ namespace RoadStyleIntoKorea {
   internal static void Build(Bezier4x3 curve,out List<float3> vertices,out List<int> indices,out List<float2> uv,System.Func<float3,float> surfaceHeight=null,bool outerFace=false,CurbRampPolicy ramps=null){
    vertices=new List<float3>();indices=new List<int>();uv=new List<float2>();
    var arc=new Geometry.Arc(curve);int rows=math.clamp((int)math.ceil(arc.Length),1,1024);
-   var path=new List<float3>();for(int i=0;i<=rows;i++)path.Add(arc.At(arc.Length*i/rows));
+   var path=new List<float3>(rows+1);for(int i=0;i<=rows;i++)path.Add(arc.At(arc.Length*i/rows));
    if(ramps!=null)path=ramps.SplitPath(path);
    int stride=outerFace?2:6;
+   vertices.Capacity=path.Count*stride;uv.Capacity=vertices.Capacity;
+   indices.Capacity=(path.Count-1)*(outerFace?6:12);
    for(int i=0;i<path.Count;i++){
     float t=arc.Nearest(path[i]),distance=arc.Distance(t);var p=path[i];var left=Geometry.Left(Geometry.Tangent(curve,t));
     float rampScale=ramps==null?1:ramps.Height(path[i])/Rise;
+    // Several face vertices share the first column, including its exact input elevation.
+    float firstHeight=0,firstOffset=section[0].x-Band;
     for(int j=0;j<stride;j++){var s=section[outerFace?j+2:j];
-     var v=p+left*(outerFace?0:s.x-Band);v.y=(surfaceHeight==null?v.y:surfaceHeight(v))+s.y*rampScale;
+     float offset=outerFace?0:s.x-Band;
+     var v=p+left*offset;
+     if(surfaceHeight!=null){
+      if(j>0&&(outerFace||offset==firstOffset))v.y=firstHeight;
+      else {v.y=surfaceHeight(v);if(j==0)firstHeight=v.y;}
+     }
+     v.y+=s.y*rampScale;
      vertices.Add(v);uv.Add(new float2(s.z,distance*-0.0312347412f));
     }
     if(i==0)continue;int k=(i-1)*stride;

@@ -28,7 +28,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   var buffer=EntityManager.GetBuffer<ManualDecalChoice>(owner,true);if(buffer.Length!=drawnWorkManual.Length)return false;
   for(int i=0;i<buffer.Length;i++)if(!SameManualChoice(buffer[i],drawnWorkManual[i]))return false;return true;
  }
- internal static bool SameDrawnChoice(DrawnLineChoice a,DrawnLineChoice b)=>a.Style==b.Style&&a.Group==b.Group&&a.FillGroup==b.FillGroup&&a.FillMode==b.FillMode&&a.FillDecal==b.FillDecal&&a.FillSpacing.Equals(b.FillSpacing)&&a.FillMirror==b.FillMirror&&a.FillAngle.Equals(b.FillAngle)&&a.Width.Equals(b.Width)&&a.Phase.Equals(b.Phase)&&a.GuardSurface==b.GuardSurface&&a.Local.a.Equals(b.Local.a)&&a.Local.b.Equals(b.Local.b)&&a.Local.c.Equals(b.Local.c)&&a.Local.d.Equals(b.Local.d);
+ internal static bool SameDrawnChoice(DrawnLineChoice a,DrawnLineChoice b)=>a.Style==b.Style&&a.Group==b.Group&&a.FillGroup==b.FillGroup&&a.FillMode==b.FillMode&&a.FillDecal==b.FillDecal&&a.FillSpacing.Equals(b.FillSpacing)&&a.FillMirror==b.FillMirror&&a.FillAngle.Equals(b.FillAngle)&&a.FillWidth.Equals(b.FillWidth)&&a.Width.Equals(b.Width)&&a.Phase.Equals(b.Phase)&&a.GuardSurface==b.GuardSurface&&a.Local.a.Equals(b.Local.a)&&a.Local.b.Equals(b.Local.b)&&a.Local.c.Equals(b.Local.c)&&a.Local.d.Equals(b.Local.d);
  internal static bool SameManualChoice(ManualDecalChoice a,ManualDecalChoice b)=>a.Kind==b.Kind&&a.Symbol==b.Symbol&&a.T.Equals(b.T)&&a.Offset.Equals(b.Offset)&&a.Height.Equals(b.Height)&&a.Width.Equals(b.Width)&&a.Reverse==b.Reverse&&a.NodePlacement==b.NodePlacement&&a.LocalPosition.Equals(b.LocalPosition)&&a.Direction.Equals(b.Direction);
  bool DrawnWorkCurrent()=>DrawnWorkInvalidReason()==null;
  string DrawnWorkInvalidReason(){

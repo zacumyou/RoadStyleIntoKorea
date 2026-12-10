@@ -27,6 +27,22 @@ namespace RoadStyleIntoKorea
             if(IsRoad(owner))edges.Add(owner);
             else if(EntityManager.HasBuffer<ConnectedEdge>(owner))
                 foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(owner,true))if(IsRoad(e.m_Edge))edges.Add(e.m_Edge);
+            // A node-owned pedestrian lane can be oblique to the road curve at
+            // a narrow mouth. Both native path ends identify its connected arm.
+            if(EntityManager.HasComponent<Node>(owner)&&EntityManager.HasComponent<Lane>(cross)){
+                var link=EntityManager.GetComponentData<Lane>(cross);
+                int first=link.m_StartNode.GetOwnerIndex(),last=link.m_EndNode.GetOwnerIndex();
+                foreach(var candidate in edges)if(CrossingOwnerPolicy.MatchesEndpoints(candidate.Index,first,last)){
+                    start=EntityManager.GetComponentData<Edge>(candidate).m_Start==owner;
+                    return candidate;
+                }
+            }
+            if(IsRoad(owner)){
+                var ends=EntityManager.GetComponentData<Edge>(owner);
+                start=math.distancesq(mid,EntityManager.GetComponentData<Node>(ends.m_Start).m_Position)<
+                      math.distancesq(mid,EntityManager.GetComponentData<Node>(ends.m_End).m_Position);
+                return owner;
+            }
             bool nodeOwned=EntityManager.HasComponent<Node>(owner);
             float best=float.MaxValue;Entity road=Entity.Null;
             foreach(var e in edges)
@@ -51,27 +67,51 @@ namespace RoadStyleIntoKorea
         internal bool ResolveCrosswalkTarget(Entity target,float3 hit,out Entity edge,out Entity crossing,out bool atStart){
             edge=IsRoad(target)?target:Entity.Null;crossing=Entity.Null;atStart=false;float best=36;
             if(!Live(target))return false;
-            foreach(var lane in NearbyCrossings(target)){
+            var nearby=NearbyCrossings(target);
+            foreach(var lane in nearby){
                 var road=CrossingRoad(lane,out bool start);if(road==Entity.Null)continue;
-                foreach(var curve in new[]{CurveOf(lane),CrosswalkCurve(lane)}){
-                    var arc=new Geometry.Arc(curve);var p=Geometry.Position(curve,arc.Nearest(hit));if(math.abs(p.y-hit.y)>3)continue;
-                    float distance=math.distancesq(p.xz,hit.xz);if(distance<best){best=distance;edge=road;crossing=lane;atStart=start;}
+                float d=CrosswalkPickDistance(lane,hit);
+                if(d<best||(d==best&&crossing!=Entity.Null&&lane.Index<crossing.Index)){
+                    best=d;edge=road;crossing=lane;atStart=start;
                 }
             }
             if(crossing!=Entity.Null)return true;
+
+            // Each arm has either an existing marked crossing or a proposed
+            // placement. Never substitute a new placement for an existing one.
+            Entity AtEnd(Entity road,bool start,out float distance){
+                distance=float.PositiveInfinity;Entity nearest=Entity.Null;
+                foreach(var lane in nearby){
+                    if(CrossingRoad(lane,out bool side)!=road||side!=start)continue;
+                    var d=CrosswalkPickDistance(lane,hit);
+                    if(d<distance||(nearest!=Entity.Null&&d==distance&&lane.Index<nearest.Index)){
+                        distance=d;nearest=lane;
+                    }
+                }
+                return nearest;
+            }
             if(edge==Entity.Null&&EntityManager.HasBuffer<ConnectedEdge>(target)){
-                float distance=float.MaxValue;
+                float distance=float.PositiveInfinity;
                 foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(target,true)){
                     var candidate=link.m_Edge;if(!IsRoad(candidate))continue;
-                    bool candidateStart=EntityManager.GetComponentData<Edge>(candidate).m_Start==target;
-                    if(!TryNewCrosswalkPreview(candidate,candidateStart,out var proposed))continue;
-                    var arc=new Geometry.Arc(proposed);var point=Geometry.Position(proposed,arc.Nearest(hit));if(math.abs(point.y-hit.y)>3)continue;
-                    float d=math.distancesq(point.xz,hit.xz);if(d<distance){distance=d;edge=candidate;atStart=candidateStart;}
+                    bool start=EntityManager.GetComponentData<Edge>(candidate).m_Start==target;
+                    var existing=AtEnd(candidate,start,out float d);
+                    if(existing==Entity.Null){
+                        if(!TryNewCrosswalkPreview(candidate,start,out var proposed))continue;
+                        d=CrossingOwnerPolicy.PickDistance(new Geometry.Arc(proposed),hit);
+                    }
+                    if(d<distance){distance=d;edge=candidate;atStart=start;crossing=existing;}
                 }
                 return edge!=Entity.Null;
             }
             if(edge==Entity.Null)return false;
-            atStart=math.distancesq(hit,CurveOf(edge).a)<math.distancesq(hit,CurveOf(edge).d);return true;
+            atStart=math.distancesq(hit,CurveOf(edge).a)<math.distancesq(hit,CurveOf(edge).d);
+            crossing=AtEnd(edge,atStart,out _);
+            return crossing!=Entity.Null||TryNewCrosswalkPreview(edge,atStart,out _);
+        }
+        float CrosswalkPickDistance(Entity lane,float3 hit){
+            var curve=EntityManager.HasComponent<OriginalPaintHidden>(lane)?CrossingSpan(lane):CurveOf(lane);
+            return CrossingOwnerPolicy.PickDistance(new Geometry.Arc(curve),hit);
         }
         int RequestedCrossingSize(Entity lane)
         {
@@ -117,7 +157,7 @@ namespace RoadStyleIntoKorea
             return a.m_Start==node||a.m_End==node;
         }
         void RefreshCrosswalkDependents(Entity edge,Entity node){
-            EnqueueCrossOnly(edge);EnqueueCrossOnly(node);RefreshCrosswalkApproach(edge,node);EnqueueCenterOnly(node);
+            EnqueueCrossOnly(edge);EnqueueCrossOnly(node);RefreshCrosswalkApproach(edge,node);
             if(EntityManager.HasBuffer<ConnectedEdge>(node))foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(node,true))
                 if(e.m_Edge!=edge&&SharedTransitionCrossing(edge,e.m_Edge,node)){EnqueueCrossOnly(e.m_Edge);RefreshCrosswalkApproach(e.m_Edge,node);}
         }
@@ -126,8 +166,22 @@ namespace RoadStyleIntoKorea
             if(EntityManager.HasComponent<EdgeChoice>(road)){EnqueueEdgeOnly(road);var ends=EntityManager.GetComponentData<Edge>(road);if(changedNode==Entity.Null||changedNode==ends.m_Start)EnqueueEdgeOnly(ends.m_Start);if(changedNode==Entity.Null||changedNode==ends.m_End)EnqueueEdgeOnly(ends.m_End);}
             if(changedNode==Entity.Null)QueueBoundaryGuides(road);else QueueDerivedGuide(changedNode);
             if(EntityManager.HasComponent<CenterChoice>(road)||EntityManager.HasComponent<UTurnChoice>(road))EnqueueCenterOnly(road);
+            if(changedNode!=Entity.Null)RefreshCrosswalkCenter(changedNode);
+            else{
+                var ends=EntityManager.GetComponentData<Edge>(road);
+                RefreshCrosswalkCenter(ends.m_Start);
+                if(ends.m_End!=ends.m_Start)RefreshCrosswalkCenter(ends.m_End);
+            }
             if(EntityManager.HasComponent<ApproachChoice>(road)&&EntityManager.GetComponentData<ApproachChoice>(road).Enabled)approachPending.Add(road);
             else if(active)EnqueueMarkings(road);
+        }
+        void RefreshCrosswalkCenter(Entity node){
+            if(!SafeNode(node))return;
+            foreach(var edge in EntityManager.GetBuffer<ConnectedEdge>(node,true)){
+                if(!IsRoad(edge.m_Edge)||!EntityManager.HasComponent<CenterChoice>(edge.m_Edge))continue;
+                EnqueueCenterOnly(node);
+                return;
+            }
         }
         float CrossingWidth(Entity lane)=>StyleCrossing(lane)?CrosswalkStylePolicy.Width(CrossingSize(lane)):math.max(.5f,Width(lane));
         readonly Dictionary<Entity,List<Entity>> nearbyFrameCache=new Dictionary<Entity,List<Entity>>();
@@ -192,48 +246,46 @@ namespace RoadStyleIntoKorea
         }
         sealed class CrossingPreview
         {
-            internal Geometry.Arc Pick;internal float Width;internal bool Start;internal readonly List<Bezier4x3> Parts=new List<Bezier4x3>();
+            internal float Width;internal readonly List<Bezier4x3> Parts=new List<Bezier4x3>();
         }
-        Entity previewEdge;int previewRevision=-1;bool previewCrosswalk;
+        CrossingPreview BuildCrossingPreview(Entity lane){
+            var entry=new CrossingPreview();
+            var curve=PlanCrosswalkCurve(lane,out int size,(int)S.CrosswalkBrush);entry.Width=CrosswalkStylePolicy.Width(size);
+            var node=EntityManager.HasComponent<NodeLane>(lane)?EntityManager.GetComponentData<NodeLane>(lane):default;
+            var raw=new List<Bounds1>();
+            if(EntityManager.HasBuffer<CutRange>(lane))foreach(var cut in EntityManager.GetBuffer<CutRange>(lane,true))raw.Add(cut.m_CurveDelta);
+            var cuts=MarkingPolicy.VisibleCrosswalkCuts(raw,Width(lane)+node.m_WidthOffset,entry.Width);
+            bool fullWidth=FullRoadCrosswalk(lane,ref curve,ref cuts);
+            cuts=CrosswalkSurfaceCuts(lane,curve,cuts,entry.Width);
+            if(!CrosswalkStripePolicy.Fit(curve,cuts,out curve,out cuts,fullWidth))return null;
+            float cursor=0;
+            foreach(var cut in cuts){if(cut.min>cursor)entry.Parts.Add(Geometry.Cut(curve,cursor,cut.min));cursor=math.max(cursor,cut.max);}
+            if(cursor<1)entry.Parts.Add(Geometry.Cut(curve,cursor,1));
+            return entry;
+        }
+        Entity previewEdge,previewLane;int previewRevision=-1;bool previewCrosswalk;
         EdgeStyle previewStyle;float previewInset,previewClearance,previewStopGap,previewCrossClearance;
         CrosswalkSize previewCrossSize;bool previewAuto,previewSync;
         readonly List<EdgeBoundary> previewCurves=new List<EdgeBoundary>();
-        readonly List<CrossingPreview> previewCrossings=new List<CrossingPreview>();
-        internal void DrawMarkingPreview(Entity edge,float3 hit,bool crosswalk,bool left,Game.Rendering.OverlayRenderSystem.Buffer buffer,UnityEngine.Color color)
+        CrossingPreview crossingPreview;
+        internal void DrawMarkingPreview(Entity edge,float3 hit,bool crosswalk,bool left,Game.Rendering.OverlayRenderSystem.Buffer buffer,UnityEngine.Color color,Entity pickedCrosswalk,bool atStart)
         {
             if(S==null)return;
             var style=S.Brush==EdgeStyle.Original||S.Brush==EdgeStyle.None?EdgeStyle.WhiteSolid:S.Brush;
-            bool changed=previewEdge!=edge||previewRevision!=toolRevision||previewCrosswalk!=crosswalk||previewStyle!=style||
+            bool changed=previewLane!=pickedCrosswalk||previewEdge!=edge||previewRevision!=toolRevision||previewCrosswalk!=crosswalk||previewStyle!=style||
                 previewInset!=S.EdgeLaneGap||previewClearance!=S.PaintClearance||previewStopGap!=S.StopGap||previewCrossClearance!=S.CrosswalkClearance||
                 previewCrossSize!=S.CrosswalkBrush||previewAuto!=S.AutoCrosswalkSize||previewSync!=S.SyncTraffic;
             // Reuse the displayed result while queued updates settle; no duplicate
             // expensive preview reconstruction in the same frame as road rebuilds.
-            if(changed&&queue.Count==0)
+            if(changed&&(crosswalk||queue.Count==0))
             {
-                var timer=System.Diagnostics.Stopwatch.StartNew();
                 previewEdge=edge;previewRevision=toolRevision;previewCrosswalk=crosswalk;previewStyle=style;
                 previewInset=S.EdgeLaneGap;previewClearance=S.PaintClearance;previewStopGap=S.StopGap;previewCrossClearance=S.CrosswalkClearance;
                 previewCrossSize=S.CrosswalkBrush;previewAuto=S.AutoCrosswalkSize;previewSync=S.SyncTraffic;
-                previewCurves.Clear();previewCrossings.Clear();
+                previewCurves.Clear();crossingPreview=null;previewLane=pickedCrosswalk;
                 if(crosswalk)
                 {
-                    foreach(var lane in NearbyCrossings(edge))
-                    {
-                        if(CrossingRoad(lane,out bool start)!=edge)continue;
-                        var entry=new CrossingPreview{Pick=new Geometry.Arc(CrosswalkCurve(lane)),Start=start};
-                        var curve=PlanCrosswalkCurve(lane,out int size,(int)S.CrosswalkBrush);entry.Width=CrosswalkStylePolicy.Width(size);
-                        var node=EntityManager.HasComponent<NodeLane>(lane)?EntityManager.GetComponentData<NodeLane>(lane):default;
-                        var raw=new List<Bounds1>();
-                        if(EntityManager.HasBuffer<CutRange>(lane))foreach(var cut in EntityManager.GetBuffer<CutRange>(lane,true))raw.Add(cut.m_CurveDelta);
-                        var cuts=MarkingPolicy.VisibleCrosswalkCuts(raw,Width(lane)+node.m_WidthOffset,entry.Width);
-                        bool fullWidth=FullRoadCrosswalk(lane,ref curve,ref cuts);
-                        cuts=CrosswalkSurfaceCuts(lane,curve,cuts,entry.Width);
-                        if(!CrosswalkStripePolicy.Fit(curve,cuts,out curve,out cuts,fullWidth))continue;
-                        float cursor=0;
-                        foreach(var cut in cuts){if(cut.min>cursor)entry.Parts.Add(Geometry.Cut(curve,cursor,cut.min));cursor=math.max(cursor,cut.max);}
-                        if(cursor<1)entry.Parts.Add(Geometry.Cut(curve,cursor,1));
-                        previewCrossings.Add(entry);
-                    }
+                    if(pickedCrosswalk!=Entity.Null)crossingPreview=BuildCrossingPreview(pickedCrosswalk);
                 }
                 else
                 {
@@ -248,24 +300,28 @@ namespace RoadStyleIntoKorea
             if(previewEdge!=edge||previewCrosswalk!=crosswalk)return;
             if(crosswalk)
             {
-                CrossingPreview selected=null;float best=float.MaxValue;
-                ResolveCrosswalkTarget(edge,hit,out _,out _,out bool atStart);
-                foreach(var entry in previewCrossings)
-                {if(entry.Start!=atStart)continue;float t=entry.Pick.Nearest(hit);float distance=math.distancesq(Geometry.Position(entry.Pick.Curve,t),hit);if(distance<best){best=distance;selected=entry;}}
-                if(selected!=null)foreach(var curve in selected.Parts)buffer.DrawCurve(color,curve,selected.Width,new float2(0));
+                if(pickedCrosswalk!=Entity.Null){
+                    var selected=crossingPreview;
+                    if(selected!=null)foreach(var part in selected.Parts)buffer.DrawCurve(color,part,selected.Width,new float2(0));
+                    else buffer.DrawCircle(color,hit+new float3(0,.03f,0),.75f);
+                }
                 else if(TryNewCrosswalkPreview(edge,atStart,out var proposed))buffer.DrawCurve(color,proposed,CrosswalkStylePolicy.Width((int)S.CrosswalkBrush),new float2(0));
                 else buffer.DrawCircle(color,hit+new float3(0,.03f,0),.75f);
             }
             else foreach(var path in previewCurves)
                 if(S.Side==ToolSide.BothSides||path.Left==left)buffer.DrawCurve(color,path.Curve,math.max(.25f,EdgePaintHalfWidth(style)*2));
         }
-        internal void ChooseCrosswalk(Entity edge,float3 hit,bool reset,bool forceArrows=false,bool? forcedStart=null,bool dragAdd=false)
+        internal void ChooseCrosswalk(Entity edge,float3 hit,bool reset,bool? pedestrianArrows=null,bool? forcedStart=null,bool dragAdd=false)
         {
             if(S==null||!S.Enabled||!S.Crosswalks||!IsRoad(edge))return;
             if(!CachedAssetsReady())return;
             Entity selected=Entity.Null;bool atStart;
             if(forcedStart.HasValue){atStart=forcedStart.Value;foreach(var lane in NearbyCrossings(edge))if(CrossingRoad(lane,out bool start)==edge&&start==atStart){selected=lane;break;}}
             else if(!ResolveCrosswalkTarget(edge,hit,out edge,out selected,out atStart))return;
+            ApplyCrosswalkTarget(edge,selected,atStart,reset,pedestrianArrows,dragAdd);
+        }
+        internal void ApplyCrosswalkTarget(Entity edge,Entity selected,bool atStart,bool reset,bool? pedestrianArrows,bool dragAdd=false){
+            if(S==null||!S.Enabled||!S.Crosswalks||!IsRoad(edge)||!CachedAssetsReady())return;
             if(dragAdd&&selected==Entity.Null){
                 var ends=EntityManager.GetComponentData<Edge>(edge);
                 if(HighwayRoad(edge)||!IsGuideJunction(atStart?ends.m_Start:ends.m_End)||!NativeCrossingSide(edge,atStart,out bool left))return;
@@ -279,7 +335,10 @@ namespace RoadStyleIntoKorea
             var choice=EntityManager.HasComponent<CrosswalkChoice>(edge)?EntityManager.GetComponentData<CrosswalkChoice>(edge):default;
             if(reset){if((atStart?choice.Start:choice.End)==0)return;ToolResetHandled=true;QueueNativeCrossing(edge,atStart,true);}
             int value=reset?0:dragAdd?RequestedRoadCrossingSize(edge,atStart):(int)S.CrosswalkBrush;
-            if(!dragAdd){if(atStart)choice.ForceStartArrows=!reset;else choice.ForceEndArrows=!reset;}
+            if(!dragAdd){
+                bool arrows=!reset&&PedestrianArrowPolicy.OnManualCrosswalk(CrosswalkRoadWidth(edge),pedestrianArrows);
+                if(atStart)choice.ForceStartArrows=arrows;else choice.ForceEndArrows=arrows;
+            }
             // Retry the same choice after native lane regeneration or a failed replacement.
             if(atStart)choice.Start=value;else choice.End=value;
             if(!EntityManager.HasComponent<CrosswalkChoice>(edge))EntityManager.AddComponent<CrosswalkChoice>(edge);

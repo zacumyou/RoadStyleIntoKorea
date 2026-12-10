@@ -1,3 +1,19 @@
+# 0.1.521
+
+한국어
+
+- 기본 차로 구분선에 한국 시가지 점선을 적용합니다. 새 도로의 보도는 원래 모습을 유지하며, 보도블록은 직접 놓거나 자동 적용을 켤 수 있습니다.
+- 구분선 한 줄을 클릭해 실선으로 바꾸고, 드래그해 다음 구간까지 이어서 적용할 수 있습니다. 교차로와 합류부에서도 통행 경로에 맞게 차선이 이어지도록 개선했습니다.
+- 채우기 선의 색상과 굵기, 자동 영역 인식 범위를 조절할 수 있습니다. 접속부의 보도에서도 점자블록과 자전거도로를 미리 보고 연속으로 배치할 수 있습니다.
+- 도시를 불러올 때 준비된 도로부터 저장된 스타일을 복원하고 로딩 화면에 복원 진행률을 표시합니다.
+
+English
+
+- Standard lane dividers now use Korean urban dashes by default. New roads keep their original sidewalks. Place paving by hand or turn on automatic paving.
+- Click a divider to make it solid, or drag to continue across segments. Markings now follow traffic paths more closely at junctions and merges.
+- Adjust fill color, line thickness and automatic area detection range. Preview tactile paving and sidewalk cycle strips at junctions and drag to place them across segments.
+- Saved styles start returning as roads become ready. The loading screen shows restoration progress.
+
 # 0.1.481
 
 한국어

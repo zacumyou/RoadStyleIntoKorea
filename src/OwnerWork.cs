@@ -26,7 +26,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!ownerWork.TryGetValue(owner,out var work))return;
   FinishRenderReuse(owner);ownerWork.Remove(owner);work.TraceCancelled=true;work.Steps.Dispose();if(!work.TraceAdvancing)TraceStagedEnd(owner,work,"cancelled");TestTrace.Count("work.cancelled");
  }
- bool AdvanceOwnerWork(Entity owner,int kind,Record record,Func<IEnumerator<int>> create,Stopwatch frame,double budget){
+ bool AdvanceOwnerWork(Entity owner,int kind,Record record,Func<IEnumerator<int>> create,FrameTimer frame,double budget){
   if(!ownerWork.TryGetValue(owner,out var work)){
    // First-load work also needs a baseline so native edits between steps
    // invalidate captured geometry, before the first completed record exists.
@@ -38,7 +38,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   // At least one step, then yield by time or count. No ECS DynamicBuffer is
   // retained by these iterators. The existing pending set covers partial work.
   bool more;long traceStart=work.TraceSession!=null?Stopwatch.GetTimestamp():0;work.TraceAdvancing=true;
-  try{more=work.Steps.Advance(()=>frame.Elapsed.TotalMilliseconds<budget,steps=>{
+  try{more=work.Steps.Advance(()=>frame.Milliseconds<budget,steps=>{
    using(TestTrace.Measure(kind==8?"Work.PavingStep":kind==4?"Work.CrossStep":"Work.OwnerStep"))return steps.MoveNext();
   },loadBatchActive?64:16);}
   catch{TraceStagedEndAfterVisit(owner,work,traceStart,"failed");throw;}

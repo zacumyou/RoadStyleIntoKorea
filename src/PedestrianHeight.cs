@@ -61,7 +61,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }}
  bool ApplyWalkHeightScope(ref bool synchronized){using(TestTrace.Measure("PedestrianHeight.Scope")){
   if(saving||!ready||S==null)return false;
-  if(!S.Enabled||!S.Paving||restoreRequested||restoring){ResetWalkPreparation();if(walkCurves.Count>0){EntityManager.CompleteAllTrackedJobs();RestoreWalkHeights();}return false;}
+  if(!S.Enabled||restoreRequested||restoring){ResetWalkPreparation();if(walkCurves.Count>0){EntityManager.CompleteAllTrackedJobs();RestoreWalkHeights();}return false;}
   TestTrace.State("walk.pending",walkDirty.Count);
   if(walkDirty.Count==0){ResetWalkPreparation();return false;}
   HashSet<Entity> owners=null;var probeWatch=System.Diagnostics.Stopwatch.StartNew();

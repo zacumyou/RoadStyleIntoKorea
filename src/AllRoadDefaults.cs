@@ -65,7 +65,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   defaultsNodes.Clear();defaultsNodeOrder.Clear();defaultsGuideNodes.Clear();defaultsFinalizing=false;
   defaultsRoads.Clear();foreach(var road in sorted)defaultsRoads.Enqueue(road.Key);
   replacementCenter=(EdgeStyle)(int)S.DefaultCenter;replacementEdge=S.EdgeLines?S.DefaultEdge:EdgeStyle.Original;
-  replacementCrosswalk=S.Crosswalks?(int)S.DefaultCrosswalk:0;replacementPaving=S.Paving?(int)S.DefaultPaving:0;
+  replacementCrosswalk=S.Crosswalks?(int)S.DefaultCrosswalk:0;replacementPaving=(int)S.DefaultPaving;
   defaultsBatch.Clear();defaultsCurrent=Entity.Null;defaultsTotal=sorted.Count;defaultsDone=defaultsFailed=defaultsSkipped=0;
   defaultsReplacing=true;defaultsState="교체 중 / Replacing";targetedActive=true;
   Status=AllRoadProgress; }}
@@ -101,10 +101,12 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
    if(!EntityManager.HasComponent<CrosswalkChoice>(road))EntityManager.AddComponent<CrosswalkChoice>(road);
    int pavingStyle=ApplyAllPavingStyle(road),crosswalkStyle=ApplyAllPolicy.Crosswalk(replacementCrosswalk,pavingStyle);
    EntityManager.SetComponentData(road,new CrosswalkChoice{Start=crosswalkStyle,End=crosswalkStyle});
-   var regions=PavingRegions(road);
-   if(!EntityManager.HasBuffer<PavingChoice>(road))EntityManager.AddBuffer<PavingChoice>(road);
-   var paving=EntityManager.GetBuffer<PavingChoice>(road);paving.Clear();
-   if(replacementPaving>0&&(!HighwayRoad(road)||S.HighwayPaving))foreach(var region in regions)if(AutomaticPavingRegion(road,region))paving.Add(new PavingChoice{Section=region.Section,Kind=region.Kind,Style=pavingStyle,Min=region.Min,Max=region.Max});
+   if(replacementPaving>0&&S.AutoPaving&&(!HighwayRoad(road)||S.HighwayPaving)){
+    var regions=PavingRegions(road);
+    if(!EntityManager.HasBuffer<PavingChoice>(road))EntityManager.AddBuffer<PavingChoice>(road);
+    var paving=EntityManager.GetBuffer<PavingChoice>(road);paving.Clear();
+    foreach(var region in regions)if(AutomaticPavingRegion(road,region))paving.Add(new PavingChoice{Section=region.Section,Kind=region.Kind,Style=pavingStyle,Min=region.Min,Max=region.Max});
+   }
    ApplyBulkStructures(road,true);
    crossingPlans.Clear();crossingTrafficPlans.Clear();crossingSizes.Clear();ClearLinePlans();
    var ends=EntityManager.GetComponentData<Edge>(road);

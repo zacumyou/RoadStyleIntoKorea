@@ -7,7 +7,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
- sealed class DividerTarget {internal Entity Lane;internal Bezier4x3 Curve;internal Geometry.Arc Arc;internal float Offset;internal bool Reverse;internal int Default;internal bool MergeTransition;}
+ internal sealed class DividerTarget {internal Entity Lane,Node;internal Bezier4x3 Curve;internal Geometry.Arc Arc;internal float Offset;internal bool Reverse;internal int Default;internal bool MergeTransition;}
  internal int MergeDividerBrush,BusDividerBrush;
  internal void CycleDivider(int group){if(group==1)MergeDividerBrush=DividerStylePolicy.Next(group,MergeDividerBrush);else BusDividerBrush=DividerStylePolicy.Next(group,BusDividerBrush);}
  Entity dividerPreviewRoad;int dividerPreviewRevision=-1;List<DividerTarget> dividerPreview;
@@ -54,23 +54,34 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
     foreach(var t in edgeTargets){var joined=c;if(math.distance(joined.d,t.Curve.d)<.25f)joined=Geometry.Reverse(joined);
      bool downstream=math.distance(joined.a,t.Curve.d)<=.25f&&math.dot(Geometry.Tangent(joined,0),Geometry.Tangent(t.Curve,1))>=.8f;
      if(!downstream){joined=c;if(math.distance(joined.a,t.Curve.a)<.25f)joined=Geometry.Reverse(joined);if(math.distance(joined.d,t.Curve.a)>.25f||math.dot(Geometry.Tangent(joined,1),Geometry.Tangent(t.Curve,0))<.8f)continue;}
-     result.Add(new DividerTarget{Lane=lane,Curve=joined,Arc=new Geometry.Arc(joined),Offset=t.Offset,Reverse=t.Reverse,Default=t.Default,MergeTransition=t.MergeTransition});seen.Add(lane);break;
+     result.Add(new DividerTarget{Lane=lane,Node=node,Curve=joined,Arc=new Geometry.Arc(joined),Offset=t.Offset,Reverse=t.Reverse,Default=t.Default,MergeTransition=t.MergeTransition});seen.Add(lane);break;
     }
    }
   }
   return result;
  }
  bool DividerOverride(Entity road,DividerTarget target,out int style){style=0;if(!EntityManager.HasBuffer<ManualDecalChoice>(road))return false;
-  foreach(var c in EntityManager.GetBuffer<ManualDecalChoice>(road,true))if(c.Kind==7&&c.Reverse==target.Reverse&&math.abs(c.Offset-target.Offset)<.6f){style=c.Symbol==0?target.Default:c.Symbol;return true;}return false;
+  foreach(var c in EntityManager.GetBuffer<ManualDecalChoice>(road,true))if(c.Kind==7&&SolidDividerGeometry.SameLine(c.Offset,c.Reverse,target.Offset,target.Reverse)){style=c.Symbol==0?target.Default:c.Symbol;return true;}return false;
  }
- HashSet<Entity> StyledDividerSources(Entity road,List<DividerTarget> targets){var result=new HashSet<Entity>();foreach(var target in targets){bool manual=DividerOverride(road,target,out int style);if(DividerReady(manual?style:target.Default))result.Add(target.Lane);}return result;}
+ HashSet<Entity> StyledDividerSources(Entity road,List<DividerTarget> targets){var result=new HashSet<Entity>();foreach(var target in targets){bool manual=DividerOverride(road,target,out int style);if(style==DividerStylePolicy.WhiteSolid&&!OrdinarySolidDivider(target))continue;if(DividerReady(manual?style:target.Default))result.Add(target.Lane);}return result;}
  void ApplyDividerStyles(Entity road,Record record,List<Entity> lanes,List<Drive> drives){var targets=DividerTargets(road,lanes,drives);PaintAutomaticDividers(road,record,targets);var staggered=StaggeredTargets(road,targets,drives);if(S.SolidApproach||staggered.Count>0)SolidDividers(road,record,lanes,drives,StyledDividerSources(road,targets),staggered);TraceStaggeredApplied(road,staggered);}
  void PaintAutomaticDividers(Entity road,Record record,List<DividerTarget> targets){
   foreach(var t in targets){if(DividerOverride(road,t,out _)||!DividerReady(t.Default))continue;PaintDivider(road,record,assets.Get(DividerStylePolicy.Assets[t.Default]),t.Curve);Hide(t.Lane,record);}
  }
  void PaintManualDividers(Entity road,Record record,List<ManualDecalChoice> choices){
   if(!choices.Exists(c=>c.Kind==7))return;var lanes=Lanes(road);var drives=RoadDrives(road,lanes);FindStops(road,lanes,drives);
-  foreach(var t in DividerTargets(road,lanes,drives)){if(!DividerOverride(road,t,out int style)||!DividerReady(style))continue;PaintDivider(road,record,assets.Get(DividerStylePolicy.Assets[style]),t.Curve);Hide(t.Lane,record);}
+  var targets=DividerTargets(road,lanes,drives);
+  foreach(var t in targets){
+   if(!DividerOverride(road,t,out int style)||!DividerReady(style))continue;
+   if(style==DividerStylePolicy.WhiteSolid){
+    if(!OrdinarySolidDivider(t)||t.Node!=Entity.Null)continue;
+    PaintSolidDivider(road,record,t);
+   }else {
+    PaintDivider(road,record,assets.Get(DividerStylePolicy.Assets[style]),t.Curve);
+    Hide(t.Lane,record);
+   }
+  }
+  PaintSolidDividerJoins(road,record,targets);
  }
  void RefreshDividerStyles(Entity road){manualDirty.Add(road);RequestApproachStops(road);if(active)EnqueueMarkings(road);InvalidateToolPreview();}
  internal bool DividerTool(Entity road,float3 hit,int group,Game.Rendering.OverlayRenderSystem.Buffer overlay,bool apply,bool reset){

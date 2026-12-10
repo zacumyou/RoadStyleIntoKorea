@@ -52,17 +52,21 @@ namespace RoadStyleIntoKorea
         public Game.UI.Localization.LocalizedString StatusText()=>Game.UI.Localization.LocalizedString.Value(Status);
         public Game.UI.Localization.LocalizedString AllRoadProgressText()=>Game.UI.Localization.LocalizedString.Value(RoadStyleIntoKorea.StatusText.Get("RSIK.Status.AllRoadStyles")+AllRoadProgress);
         [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool AutoStyleNewRoads { get; set; } = true;
-        [SettingsUISection("Apply", "Actions")] public bool KoreanDivider { get; set; }
+        [SettingsUISection("Apply", "Actions")] public bool KoreanDivider { get; set; } = true;
         [SettingsUISection("Apply", "Actions"),SettingsUIDisableByCondition(typeof(Settings),nameof(TLIKUnavailable))]
         public bool TLIKCompatibility { get; set; } = true;
         public bool TLIKUnavailable()=>FillBusy()||!TrafficLightCompatibility.Available;
         public bool FillBusy()=>Mod.Runtime?.FillInputLocked==true;
+        public bool HideBulkCenter()=>BulkCategory!=ReplaceCategory.Center;
+        public bool HideBulkEdge()=>BulkCategory!=ReplaceCategory.Edge;
+        public bool HideBulkCrosswalk()=>BulkCategory!=ReplaceCategory.Crosswalk;
+        public bool HideBulkPaving()=>BulkCategory!=ReplaceCategory.Paving;
         public bool CannotApply() => FillBusy()|| Mod.Runtime==null||Mod.Runtime.CannotReplaceAll;
         [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public ReplaceCategory BulkCategory { get; set; }
-        [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public CenterStyle BulkCenter { get; set; }=CenterStyle.YellowDouble;
-        [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public EdgeStyle BulkEdge { get; set; }=EdgeStyle.YellowSolid;
-        [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public CrosswalkSize BulkCrosswalk { get; set; }=CrosswalkSize.Two;
-        [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public PavingStyle BulkPaving { get; set; }=PavingStyle.Brick01;
+        [SettingsUISection("Apply", "Actions"), SettingsUIHideByCondition(typeof(Settings),nameof(HideBulkCenter)),SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public CenterStyle BulkCenter { get; set; }=CenterStyle.YellowDouble;
+        [SettingsUISection("Apply", "Actions"), SettingsUIHideByCondition(typeof(Settings),nameof(HideBulkEdge)),SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public EdgeStyle BulkEdge { get; set; }=EdgeStyle.YellowSolid;
+        [SettingsUISection("Apply", "Actions"), SettingsUIHideByCondition(typeof(Settings),nameof(HideBulkCrosswalk)),SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public CrosswalkSize BulkCrosswalk { get; set; }=CrosswalkSize.Two;
+        [SettingsUISection("Apply", "Actions"), SettingsUIHideByCondition(typeof(Settings),nameof(HideBulkPaving)),SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public PavingStyle BulkPaving { get; set; }=PavingStyle.Brick01;
         [SettingsUISection("Apply", "Actions"),SettingsUIButton,SettingsUIDisableByCondition(typeof(Settings),nameof(CannotApply))]
         public bool ReplaceCategoryAll {set {if(value)Mod.Runtime?.RequestBulk();}}
         [SettingsUISection("Crosswalk", "Crossings"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool SyncTraffic { get; set; } = true;
@@ -103,7 +107,7 @@ namespace RoadStyleIntoKorea
         [SettingsUISection("Edges", "EdgeLines"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public ToolSide Side { get; set; } = ToolSide.ClickedSide;
         [SettingsUISection("Edges", "EdgeLines"), SettingsUISlider(min=0,max=1,step=0.05f,unit="floatTwoFractions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public float EdgeLaneGap { get; set; } = 0;
-        [SettingsUIHidden] public EdgeStyle CenterBrush { get; set; } = EdgeStyle.YellowDouble;
+        [SettingsUIHidden] public CenterStyle CenterBrush { get; set; } = CenterStyle.YellowDouble;
         [SettingsUISection("Edges", "EdgeLines"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public ToolSide CenterSide { get; set; } = ToolSide.ClickedSide;
         [SettingsUIHidden] public float EdgeInset { get; set; }
         [SettingsUISection("Directions", "Arrows"), SettingsUISlider(min=4,max=15,step=.5f,unit="floatSingleFraction"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
@@ -121,7 +125,7 @@ namespace RoadStyleIntoKorea
         public float GuideGap { get; set; } = .5f;
         [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool HideTransportColor { get; set; } = true;
         [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool HideTransportText { get; set; } = true;
-        [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool Paving { get; set; } = true;
+        [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool AutoPaving { get; set; }
         [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool HighwayPaving { get; set; } = false;
         [SettingsUISection("Surface", "Wear"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool HighwayCurbs { get; set; } = false;
         [SettingsUIHidden] public bool HighwayGutters { get; set; } = false;
@@ -141,12 +145,12 @@ namespace RoadStyleIntoKorea
             TLIKCompatibility=true;
             BulkCategory=ReplaceCategory.Center;BulkCenter=CenterStyle.YellowDouble;BulkEdge=EdgeStyle.YellowSolid;BulkCrosswalk=CrosswalkSize.Two;BulkPaving=PavingStyle.Brick01;
             DefaultCenter=CenterStyle.YellowDouble;DefaultPaving=PavingStyle.Brick01;
-            HighwayPaving=HighwayCurbs=HighwayGutters=false;
-            CenterBrush=EdgeStyle.YellowDouble;CenterSide=ToolSide.ClickedSide;
+            AutoPaving=HighwayPaving=HighwayCurbs=HighwayGutters=false;
+            CenterBrush=CenterStyle.YellowDouble;CenterSide=ToolSide.ClickedSide;
             HideTransportColor=HideTransportText=true;
-            Paving=true;PavingSurfaceId="";PavingWorldLocked=false;PavingBrush=PavingStyle.Brick01;LaneBoundaryCracks=false;
+            PavingSurfaceId="";PavingWorldLocked=false;PavingBrush=PavingStyle.Brick01;LaneBoundaryCracks=false;
             UTurnZones=false;UTurnZoneLength=8;
-            KoreanDivider=false;AutoStyleNewRoads=true;Enabled=true;SpeedSigns=true;SyncTraffic=true;AutoCrosswalkSize=true;ArrowStopDistance=5; Crosswalks=StopLines=SolidApproach=Diamonds=EdgeLines=Arrows=LeftGuides=UpdateEditedRoads=true;
+            KoreanDivider=true;AutoStyleNewRoads=true;Enabled=true;SpeedSigns=true;SyncTraffic=true;AutoCrosswalkSize=true;ArrowStopDistance=5; Crosswalks=StopLines=SolidApproach=Diamonds=EdgeLines=Arrows=LeftGuides=UpdateEditedRoads=true;
             StopGap=3;CrosswalkClearance=14;HideJunctionLines=false;PlacementVersion=10;DefaultCrosswalk=CrosswalkBrush=CrosswalkSize.Three;PaintClearance=1; SolidPercent=25; SolidMinimum=10; SolidMaximum=50; DiamondDistance=20; DiamondCount=1; DiamondSpacing=15;
             DefaultEdge=EdgeStyle.Original; Brush=EdgeStyle.YellowSolid; Side=ToolSide.ClickedSide; EdgeLaneGap=0; EdgeInset=0;
             TurnAngle=45; GuideLeftOffset=1.5f; GuideDash=.4f;GuideGap=.5f; Milliseconds=2; RoadsPerFrame=8;
@@ -181,6 +185,7 @@ namespace RoadStyleIntoKorea
             Add(d,"AllRoadProgress","모든 도로 교체 진행","All road replacement progress","도로 구간 기준 완료·처리 중·실패·제외 수입니다. 도로 구간 처리 후 교차로를 모아서 마무리합니다.","Completed, active, failed and skipped road segments. Junction work is grouped into a final phase after road segments.");
             Add(d,"DefaultCenter","기본 중앙선 스타일","Default center line style","모든 도로 스타일 교체에 사용할 중앙선입니다.","Center style used by Replace all road styles.");
             Add(d,"DefaultPaving","기본 보도블록 스타일","Default paving style","모든 도로 스타일 교체에 사용할 보도블록입니다.","Paving style used by Replace all road styles.");
+            Add(d,"AutoPaving","보도블록 자동 적용","Apply sidewalk paving automatically","","");
             Add(d,"HighwayPaving","고속도로에도 보도블록 일괄 추가","Include highway paving","모두 추가·새 도로 자동 적용·전체 교체에서 고속도로 보도블록을 포함합니다. 수동 배치는 제한하지 않습니다.","Include highway paving in bulk and automatic styles. Manual placement remains available.");
             Add(d,"HighwayCurbs","고속도로에도 경계석 일괄 추가","Include highway curbs","모두 추가·새 도로 자동 적용·전체 교체에서 고속도로 경계석을 포함합니다.","Include highway curbs in bulk and automatic styles.");
             Add(d,"RestoreAll","원래 표지로 모두 복원","Restore original markings","작업을 취소하고 원래 표시를 복원합니다. 도로별 가장자리 선택은 보존됩니다.","Cancels work and restores original visuals. Per-road edge choices are retained.");
@@ -227,7 +232,7 @@ namespace RoadStyleIntoKorea
             Add(d,"GuideGap","유도선 빈 간격 (m)","Guide gap length (m)","곡선을 따라 측정합니다.","Measured along the curve.");
             Add(d,"Milliseconds","프레임당 작업 시간 목표 (ms)","Work time target per frame (ms)","도로 하나를 처리한 뒤 시간을 확인합니다. 복잡한 교차로 하나는 목표 시간을 넘을 수 있습니다.","Checked after each road. A complex junction can exceed this soft time budget.");
             Add(d,"RoadsPerFrame","프레임당 최대 도로 수","Maximum roads per frame","작게 설정하면 교체가 느려지는 대신 순간 부하가 줄어듭니다.","Lower values spread application over more frames.");
-            Add(d,"UpdateEditedRoads","적용 후 편집된 도로 갱신","Refresh edited roads after application","이미 스타일이 적용된 도로를 편집하면 해당 스타일을 다시 맞춥니다. 새로 건설한 도로에는 이 옵션과 관계없이 기본 스타일을 자동 적용합니다.","Refreshes styles on edited, styled roads. Newly built roads always receive the configured defaults.");
+            Add(d,"UpdateEditedRoads","적용 후 편집된 도로 갱신","Refresh edited roads after application","이미 스타일이 적용된 도로를 편집하면 해당 스타일을 다시 맞춥니다.","Refreshes styles on edited, styled roads.");
             foreach(CrosswalkSize v in System.Enum.GetValues(typeof(CrosswalkSize)))d[s.GetEnumValueLocaleID(v)]=CrosswalkStylePolicy.Label((int)v,ko);
             d["Assets.NAME[RSIKCrosswalkTool]"]=ko?"한국식 횡단보도 크기":"Korean crosswalk sizes";
             d["Assets.DESCRIPTION[RSIKCrosswalkTool]"]=ko?"횡단보도 근처 클릭: 선택한 크기 적용. Shift+R: 두 줄 2·3·4m / 한 줄 3m 순환. 우클릭: 기본 크기 복원.":"Click near a crossing to apply size. Shift+R: cycle double-row 2/3/4 m and single-row 3 m. Right-click: reset to default.";
@@ -236,7 +241,6 @@ namespace RoadStyleIntoKorea
             d[s.GetEnumValueLocaleID(ToolSide.BothSides)]=ko?"양쪽":"Both sides";
             d["Assets.NAME[RSIKRoadEdgeTool]"]=ko?"한국식 도로 가장자리":"Korean road edges";
             d["Assets.DESCRIPTION[RSIKRoadEdgeTool]"]=ko?"적용 허용 → 강조된 도로 한쪽 클릭. Shift+R: 선 종류 순환. 우클릭: 개별 선택 해제.":"Enable, then click a highlighted road side. Shift+R: cycle styles. Right-click: clear override.";
-            Add(d,"Paving","보도·갓길 보도블록 사용","Enable sidewalk/shoulder paving","도로 메뉴의 보도블록 도구로 강조된 부분을 클릭하세요. Shift+R: 01–05 전환, 우클릭: 해당 부분 복원. 설정을 끈 뒤 모두 교체하면 보도블록만 제거합니다.","Click the highlighted region with the paving tool in Roads. Shift+R cycles 01–05; right-click restores that region. Disable and Replace all to remove paving.");
             Add(d,"PavingBrush","보도블록 종류","Paving brush","선택한 종류를 클릭한 구간에만 적용합니다.","Applies the selected style only to the clicked region.");
             foreach(PavingStyle v in System.Enum.GetValues(typeof(PavingStyle)))d[s.GetEnumValueLocaleID(v)]=(ko?"보도블록 ":"Brick paving ")+((int)v).ToString("00");
             d["Assets.NAME[RSIKPavingTool]"]=ko?"한국식 보도·갓길 보도블록":"Korean sidewalk / shoulder paving";
@@ -245,7 +249,7 @@ namespace RoadStyleIntoKorea
             foreach(var entry in ToolText.Entries(ko))d[entry.Key]=entry.Value;
             foreach(var entry in UiCatalog.Entries(ko))d[entry.Key]=entry.Value;
             foreach(ReplaceCategory v in System.Enum.GetValues(typeof(ReplaceCategory)))d[s.GetEnumValueLocaleID(v)]=ko?new[]{"중앙선","가장자리","횡단보도","보도블록"}[(int)v]:v.ToString();
-            foreach(CenterStyle v in System.Enum.GetValues(typeof(CenterStyle)))d[s.GetEnumValueLocaleID(v)]=ko?new[]{"원래 표지 유지","표시 없음","흰색 실선","황색 실선","황색 이중선"}[(int)v]:v.ToString();
+            foreach(CenterStyle v in System.Enum.GetValues(typeof(CenterStyle)))d[s.GetEnumValueLocaleID(v)]=v==CenterStyle.WhiteDotted?(ko?"흰색 점선":"White dashed line"):ko?new[]{"원래 표지 유지","표시 없음","흰색 실선","황색 실선","황색 이중선"}[(int)v]:v.ToString();
             d["RSIK.Menu.Language"]=ko?"ko":"en";
             d["RSIK.UTurn.Help"]=ko?"유턴 점선 표시만 변경 · 우클릭: 제거":"Paint only; native traffic routes unchanged · Right-click: remove";
             d["Assets.NAME[RSIKUTurnTool]"]=ko?"유턴 점선":"U-turn zone";

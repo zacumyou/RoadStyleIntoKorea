@@ -12,24 +12,34 @@ namespace RoadStyleIntoKorea {public partial class EdgeStyleTool {
   float halfHeight=camera.orthographic?camera.orthographicSize:camera.WorldToScreenPoint((UnityEngine.Vector3)position).z*math.tan(math.radians(camera.fieldOfView)*.5f);
   return math.max(.001f,2f*halfHeight/camera.pixelHeight);
  }
- void CacheParallelMeshBounds(){
-  if(UnityEngine.Time.realtimeSinceStartup<parallelPickUntil)return;parallelPickUntil=UnityEngine.Time.realtimeSinceStartup+.4f;parallelPickBoxes.Clear();parallelPickGroups.Clear();parallelProfiles.Clear();
-  var style=World.GetExistingSystemManaged<StyleSystem>();
-  style?.ResetParallelEndIndex();
-  using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<ParallelLaneMember>(),ComponentType.ReadOnly<Curve>(),ComponentType.ReadOnly<Edge>()))using(var items=q.ToEntityArray(Allocator.Temp))foreach(var e in items){
-   if(!OwnedParallel(e))continue;var prefab=EntityManager.GetComponentData<Game.Tools.EditorContainer>(e).m_Prefab;
-   var road=EntityManager.HasComponent<ParallelSourceRoad>(e)?EntityManager.GetComponentData<ParallelSourceRoad>(e).Road:Entity.Null;
-   style?.IndexParallelEnds(e,prefab,road,EntityManager.GetComponentData<Curve>(e).m_Bezier);
+ bool TryParallelPrefabBounds(Entity prefab,out Bounds3 bounds){
    float3 min=new float3(float.MaxValue),max=new float3(float.MinValue);
    if(EntityManager.HasBuffer<SubMesh>(prefab))foreach(var mesh in EntityManager.GetBuffer<SubMesh>(prefab,true))if(EntityManager.HasComponent<MeshData>(mesh.m_SubMesh)){
     var b=EntityManager.GetComponentData<MeshData>(mesh.m_SubMesh).m_Bounds;
     for(int k=0;k<8;k++){var p=math.rotate(mesh.m_Rotation,new float3((k&1)==0?b.min.x:b.max.x,(k&2)==0?b.min.y:b.max.y,(k&4)==0?b.min.z:b.max.z))+mesh.m_Position;min=math.min(min,p);max=math.max(max,p);}
    }
-   if(min.x>max.x){if(!EntityManager.HasComponent<NetLaneGeometryData>(prefab))continue;var size=EntityManager.GetComponentData<NetLaneGeometryData>(prefab).m_Size;min=new float3(-size.x*.5f,0,0);max=new float3(size.x*.5f,size.y,0);}
+   if(min.x>max.x){if(!EntityManager.HasComponent<NetLaneGeometryData>(prefab)){bounds=default;return false;}var size=EntityManager.GetComponentData<NetLaneGeometryData>(prefab).m_Size;min=new float3(-size.x*.5f,0,0);max=new float3(size.x*.5f,size.y,0);}
+   bounds=new Bounds3(min,max);return true;
+ }
+ void CacheParallelMeshBounds(){
+  if(UnityEngine.Time.realtimeSinceStartup<parallelPickUntil)return;parallelPickUntil=UnityEngine.Time.realtimeSinceStartup+.4f;parallelPickBoxes.Clear();parallelPickGroups.Clear();parallelProfiles.Clear();
+  var style=World.GetExistingSystemManaged<StyleSystem>();
+  style?.ResetParallelEndIndex();
+  var prefabBounds=new Dictionary<Entity,Bounds3>();
+  using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<ParallelLaneMember>(),ComponentType.ReadOnly<Curve>(),ComponentType.ReadOnly<Edge>()))using(var items=q.ToEntityArray(Allocator.Temp))foreach(var e in items){
+   if(!OwnedParallel(e))continue;var prefab=EntityManager.GetComponentData<Game.Tools.EditorContainer>(e).m_Prefab;
+   var road=EntityManager.HasComponent<ParallelSourceRoad>(e)?EntityManager.GetComponentData<ParallelSourceRoad>(e).Road:Entity.Null;
+   style?.IndexParallelEnds(e,prefab,road,EntityManager.GetComponentData<Curve>(e).m_Bezier);
+   if(!prefabBounds.TryGetValue(prefab,out var bounds)){
+    if(!TryParallelPrefabBounds(prefab,out bounds))continue;
+    prefabBounds.Add(prefab,bounds);
+   }
+   var min=bounds.min;var max=bounds.max;
    parallelProfiles[e]=new float3(min.x,max.x,max.y);
    var curve=EntityManager.GetComponentData<Curve>(e);int first=parallelPickBoxes.Count;var controls=curve.m_Bezier;float expand=math.max(math.cmax(math.abs(min)),math.cmax(math.abs(max)))+.1f;
    var overall=new Bounds3(math.min(math.min(controls.a,controls.b),math.min(controls.c,controls.d))-expand,math.max(math.max(controls.a,controls.b),math.max(controls.c,controls.d))+expand);int count=math.clamp((int)math.ceil(curve.m_Length/2),1,128);
-   for(int i=0;i<count;i++){var a=Geometry.Position(curve.m_Bezier,(float)i/count);var b=Geometry.Position(curve.m_Bezier,(float)(i+1)/count);float length=math.distance(a,b);if(length<.001f)continue;
+   var next=Geometry.Position(controls,0);
+   for(int i=0;i<count;i++){var a=next;var b=next=Geometry.Position(controls,(float)(i+1)/count);float length=math.distance(a,b);if(length<.001f)continue;
     var rotation=quaternion.LookRotationSafe(b-a,new float3(0,1,0));parallelPickBoxes.Add(new ParallelPickBox{Owner=e,Origin=a,Inverse=math.inverse(rotation),Local=new Bounds3(new float3(min.x,min.y,0),new float3(max.x,max.y,length))});
    }
    parallelPickGroups.Add(new ParallelPickGroup{Owner=e,Bounds=overall,Start=first,End=parallelPickBoxes.Count});

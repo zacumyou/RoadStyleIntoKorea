@@ -103,12 +103,47 @@ namespace RoadStyleIntoKorea
                 shape.m_Start.m_Left,shape.m_Start.m_Right,shape.m_End.m_Left,shape.m_End.m_Right,uvA,uvB,clipMax-clipMin,0,default,null,ramps,cells,lift,PatternKey(identity,scale,world,region.PaintMin+region.PaintMax<0));
             if(QueueCachedPaving(record,style,key,lift))yield break;
             if(!ReadPavingResult(key,out var vertices,out var indices,out var uv)){
-                using(TestTrace.Measure("Paving.BuildRoad"))PavingMeshGeometry.Build(template.Vertices,template.Indices,offset,sign,p.m_Size.z,region.RoadWidth,clipMin,clipMax,
-                    shape.m_Start.m_Left,shape.m_Start.m_Right,shape.m_End.m_Left,shape.m_End.m_Right,out vertices,out indices,out uv);
-                if(indices.Count==0)yield break;
-                yield return 0;
-                using(TestTrace.Measure("Paving.Subdivide"))PavingUVPolicy.Subdivide(ref vertices,ref indices,ref uv);
-                yield return 0;
+                PavingRoadGeometry.Result result=null;
+                // The owner iterator may be disposed on an edit or world change.
+                // A late worker only completes its private managed result.
+                if(progressiveLoad&&LoadingThroughput&&ownerWork.ContainsKey(edge)&&record.HoverPreview==null&&!ramped&&cells==null&&
+                   PavingRoadGeometry.CanOffload(template.Vertices.Length,template.Indices.Length)){
+                    var geometry=new PavingRoadGeometry{
+                        Source=template.Vertices,Faces=template.Indices,Offset=offset,Sign=sign,Length=p.m_Size.z,
+                        Width=region.RoadWidth,Min=clipMin,Max=clipMax,StartLeft=shape.m_Start.m_Left,StartRight=shape.m_Start.m_Right,
+                        EndLeft=shape.m_End.m_Left,EndRight=shape.m_End.m_Right
+                    };
+                    var composition=EntityManager.GetComponentData<Composition>(edge);
+                    var worker=geometry.TrySchedule();
+                    if(worker!=null){
+                        TestTrace.Count("paving.roadGeometryWorkers");
+                        while(!worker.IsCompleted)yield return -1;
+                        // Recheck before publishing any result from another frame.
+                        if(!IsRoad(edge)||!EntityManager.HasComponent<Composition>(edge)||
+                           !EntityManager.HasComponent<EdgeGeometry>(edge)||
+                           !composition.Equals(EntityManager.GetComponentData<Composition>(edge))||
+                           !shape.Equals(EntityManager.GetComponentData<EdgeGeometry>(edge))){
+                            EnqueuePaving(edge);yield break;
+                        }
+                        var outcome=worker.Result;
+                        if(outcome.Error==null){
+                            result=outcome;
+                            TestTrace.Sample("Paving.RoadGeometryWorkerBuild",result.BuildTicks);
+                            TestTrace.Sample("Paving.RoadGeometryWorkerSubdivide",result.SubdivideTicks);
+                        }else TestTrace.Event("PAVING_CACHE","road geometry worker fallback: "+outcome.Error.Message);
+                    }
+                }
+                if(result==null){
+                    using(TestTrace.Measure("Paving.BuildRoad"))PavingMeshGeometry.Build(template.Vertices,template.Indices,offset,sign,p.m_Size.z,region.RoadWidth,clipMin,clipMax,
+                        shape.m_Start.m_Left,shape.m_Start.m_Right,shape.m_End.m_Left,shape.m_End.m_Right,out vertices,out indices,out uv);
+                    if(indices.Count==0)yield break;
+                    yield return 0;
+                    using(TestTrace.Measure("Paving.Subdivide"))PavingUVPolicy.Subdivide(ref vertices,ref indices,ref uv);
+                    yield return 0;
+                }else{
+                    if(result.Indices.Count==0)yield break;
+                    vertices=result.Vertices;indices=result.Indices;uv=result.UV;
+                }
                 if(record.HoverPreview==null){foreach(var step in MapPavingUVSteps(vertices,uv,uvA,uvB,clipMax-clipMin))yield return step;
                 bool reversePattern=region.PaintMin+region.PaintMax<0;
                 PavingPattern.Map(vertices,uv,PavingPattern.CurbAnchor(uvA.a,Geometry.Tangent(uvA,0),clipMax-clipMin,reversePattern),PavingPattern.CurbAnchor(uvB.d,Geometry.Tangent(uvB,1),clipMax-clipMin,reversePattern),new Geometry.Arc(uvA).Length+new Geometry.Arc(uvB).Length,0,clipMax-clipMin,reversePattern,scale,world);}

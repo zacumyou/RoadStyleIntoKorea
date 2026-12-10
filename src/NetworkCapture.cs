@@ -153,7 +153,8 @@ namespace RoadStyleIntoKorea
                         captureText.AppendLine($"LANE {lane} prefab={assets.Name(Prefab(lane))} width={Width(lane)} hidden={EntityManager.HasComponent<Game.Tools.Hidden>(lane)}");
                         CaptureCurve("SOURCE",CurveOf(lane));CaptureCurve("CURRENT",EntityManager.GetComponentData<Curve>(lane).m_Bezier);
                         if(EntityManager.HasComponent<Lane>(lane)){var link=EntityManager.GetComponentData<Lane>(lane);captureText.AppendLine($"LANE_OWNERS start={link.m_StartNode.GetOwnerIndex()} end={link.m_EndNode.GetOwnerIndex()}");}
-                        CaptureComponent<Lane>(lane);CaptureComponent<Game.Net.CarLane>(lane);CaptureComponent<LaneSignal>(lane);
+                        CaptureComponent<Game.Net.MasterLane>(lane);CaptureComponent<Game.Net.TrackLane>(lane);
+                        CaptureComponent<Lane>(lane);CaptureComponent<Game.Net.CarLane>(lane);CaptureComponent<Game.Net.NodeLane>(lane);CaptureComponent<LaneSignal>(lane);
                         CaptureComponent<Game.Net.PedestrianLane>(lane);CaptureComponent<Game.Net.ParkingLane>(lane);
                         if(EntityManager.HasComponent<Game.Net.PedestrianLane>(lane)){
                             var current=EntityManager.GetComponentData<Curve>(lane).m_Bezier;
@@ -174,7 +175,7 @@ namespace RoadStyleIntoKorea
                     if(IsRoad(owner))
                     {
                         var drives=Drives(lanes);FindStops(owner,lanes,drives);
-                        foreach(var centerPath in CenterPaths(owner,lanes,S.CenterBrush))CaptureCurve("CENTER_CANDIDATE left="+centerPath.Left,centerPath.Curve);
+                        foreach(var centerPath in CenterPaths(owner,lanes,(EdgeStyle)S.CenterBrush))CaptureCurve("CENTER_CANDIDATE left="+centerPath.Left,centerPath.Curve);
                         AlignStopLines(owner,new Record(),drives,false);
                         foreach(var drive in drives)if(drive.Stop>=0)captureText.AppendLine($"STOP lane={drive.Entity} node={drive.End} sourceEnd={drive.Curve.d} desired={drive.Arc.At(drive.Stop)} distance={drive.Stop}");
                         var candidates=new List<EdgeBoundary>();
@@ -197,7 +198,7 @@ namespace RoadStyleIntoKorea
                         ClearLinePlans();
                     }
                     captureText.AppendLine($"TRANSPORT_VISUALS colorHidden={S.HideTransportColor} textHidden={S.HideTransportText} patchedMaterials={transportMaterials.Count}");
-                    if(EntityManager.HasComponent<Node>(owner)){captureText.AppendLine("SMALL_JUNCTION_GUIDES_BLOCKED="+SmallRoadJunction(owner));var autoCandidates=GuideCandidates(owner);int autoEligible=0;foreach(var candidate in autoCandidates){float angle=Geometry.LeftAngle(candidate.Source);bool eligible=AutomaticGuideAllowed(candidate);if(eligible)autoEligible++;captureText.AppendLine($"AUTO_GUIDE_CANDIDATE sourceLanes={candidate.SourceLanes} flags={candidate.Flags} angle={angle} eligible={eligible} sourceStart={candidate.Source.a} sourceEnd={candidate.Source.d} pickStart={candidate.Paint.a} pickEnd={candidate.Paint.d}");}captureText.AppendLine($"AUTO_GUIDE_CONTEXT junction={IsGuideJunction(owner)} candidates={autoCandidates.Count} eligible={autoEligible} saved={(EntityManager.HasBuffer<GuideChoice>(owner)?EntityManager.GetBuffer<GuideChoice>(owner,true).Length:0)}");}
+                    if(EntityManager.HasComponent<Node>(owner)){captureText.AppendLine("SMALL_JUNCTION_GUIDES_BLOCKED="+SmallRoadJunction(owner));var autoCandidates=GuideCandidates(owner);int autoEligible=0;foreach(var candidate in autoCandidates){float angle=Geometry.LeftAngle(candidate.Source);bool eligible=AutomaticGuideAllowed(candidate);if(eligible)autoEligible++;captureText.AppendLine($"AUTO_GUIDE_CANDIDATE sourceLanes={candidate.SourceLanes} flags={candidate.Flags} angle={angle} eligible={eligible} sourceStart={candidate.Source.a} sourceEnd={candidate.Source.d} pickStart={candidate.Paint.a} pickEnd={candidate.Paint.d}");}if(EntityManager.HasBuffer<GuideChoice>(owner))foreach(var savedGuide in EntityManager.GetBuffer<GuideChoice>(owner,true))captureText.AppendLine($"GUIDE_SAVED cleanupOnly={savedGuide.CleanupOnly} start={savedGuide.Start} end={savedGuide.End}");captureText.AppendLine($"AUTO_GUIDE_CONTEXT junction={IsGuideJunction(owner)} candidates={autoCandidates.Count} eligible={autoEligible} saved={(EntityManager.HasBuffer<GuideChoice>(owner)?EntityManager.GetBuffer<GuideChoice>(owner,true).Length:0)}");}
                     if(EntityManager.HasComponent<Node>(owner)){JoinEdgeLines(owner,new Record(),true);JoinCenterEnds(owner,new Record(),true);}
                     if(records.TryGetValue(owner,out var record))foreach(var paint in record.Paint)
                         if(Live(paint)&&EntityManager.HasComponent<Curve>(paint))CaptureCurve("GENERATED "+assets.Name(Prefab(paint)),EntityManager.GetComponentData<Curve>(paint).m_Bezier);

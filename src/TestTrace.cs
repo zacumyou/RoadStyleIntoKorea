@@ -11,7 +11,8 @@ namespace RoadStyleIntoKorea {
  internal static class TestTrace {
   sealed class Metric {internal long Count,Ticks,Max,Over2,Over8;}
   sealed class Session {
-   internal StreamWriter CrossingWriter;
+   internal StreamWriter CrossingWriter,RetireWriter;
+   internal bool RetireWriterFailed;
    internal bool CrossingWriterFailed;
    internal readonly BlockingCollection<string> Lines=new BlockingCollection<string>(20000);
    internal readonly Dictionary<string,Metric> Metrics=new Dictionary<string,Metric>();
@@ -38,6 +39,21 @@ namespace RoadStyleIntoKorea {
     session.CrossingWriterFailed=true;Event("ERROR","Crosswalk diagnostic writer: "+error.Message);
    }
   }
+  // Synchronous batch journal: a native crash can prevent the general trace queue draining.
+  internal static bool RetirementActive=>current!=null&&!current.RetireWriterFailed;
+  internal static void RetirementJournal(StringBuilder entries){
+   var s=current;if(s==null||s.RetireWriterFailed)return;
+   try{
+    var path=Path.ChangeExtension(LastPath,"paint-retire.log");
+    if(s.RetireWriter!=null&&s.RetireWriter.BaseStream.Position>=8L*1024*1024){
+     s.RetireWriter.Dispose();s.RetireWriter=null;
+     var previous=path+".previous";if(File.Exists(previous))File.Delete(previous);File.Move(path,previous);
+    }
+    if(s.RetireWriter==null)s.RetireWriter=new StreamWriter(new FileStream(path,FileMode.Append,FileAccess.Write,FileShare.ReadWrite),new UTF8Encoding(false));
+    s.RetireWriter.WriteLine(DateTime.UtcNow.ToString("O")+" PAINT_RETIRE_BEGIN");
+    s.RetireWriter.Write(entries.ToString());s.RetireWriter.Flush();
+   }catch(Exception error){s.RetireWriterFailed=true;Event("ERROR","Paint retirement journal: "+error.Message);}
+  }
   static string N(double n)=>n.ToString("0.###",CultureInfo.InvariantCulture);
   internal static bool Active=>current!=null&&!current.Failed;
   internal static void Configure(bool enabled,string reason,bool fresh=false){
@@ -57,7 +73,9 @@ namespace RoadStyleIntoKorea {
      long bytes=0;var flush=Stopwatch.StartNew();
      try{using(writer){
       while(!session.Lines.IsCompleted){
-       if(session.Lines.TryTake(out var line,500)){writer.WriteLine(line);bytes+=Encoding.UTF8.GetByteCount(line)+2;}
+       if(session.Lines.TryTake(out var line,500)){writer.WriteLine(line);
+        if(line.IndexOf(" [NETLANE_",System.StringComparison.Ordinal)>=0||line.IndexOf(" [PARALLEL_BEGIN]",System.StringComparison.Ordinal)>=0||line.IndexOf(" [PARALLEL_REMOVE_BEGIN]",System.StringComparison.Ordinal)>=0||line.IndexOf(" [PARALLEL_REJECT]",System.StringComparison.Ordinal)>=0)writer.Flush();
+        bytes+=Encoding.UTF8.GetByteCount(line)+2;}
        if(flush.ElapsedMilliseconds>=2000){writer.Flush();flush.Restart();}
        if(bytes>=256L*1024*1024){writer.WriteLine("LIMIT 256 MiB reached; capture stopped. Restart game for a new capture.");session.Failed=true;break;}
       }
@@ -101,7 +119,7 @@ namespace RoadStyleIntoKorea {
    double now=Stopwatch.GetTimestamp()/(double)Stopwatch.Frequency;if(now<s.Next)return;s.Next=now+2;
    Metrics(s);Event("STATE","queue="+queue+" records="+records+" loading="+loading+" lastFrameMs="+N(delta*1000)+" managedBytes="+GC.GetTotalMemory(false)+" gc="+GC.CollectionCount(0)+","+GC.CollectionCount(1)+","+GC.CollectionCount(2)+" logQueue="+s.Lines.Count+" dropped="+Interlocked.Read(ref s.Dropped)+" detailSuppressed="+Interlocked.Read(ref s.Suppressed));
   }
-  internal static void Stop(){var s=current;if(s==null)return;Metrics(s);Event("STOP","capture finished");current=null;try{s.CrossingWriter?.Dispose();}catch(IOException){}s.Lines.CompleteAdding();s.Thread.Join(2000);}
+  internal static void Stop(){var s=current;if(s==null)return;Metrics(s);Event("STOP","capture finished");current=null;try{s.RetireWriter?.Dispose();s.CrossingWriter?.Dispose();}catch(IOException){}s.Lines.CompleteAdding();s.Thread.Join(2000);}
   internal static void UnityLog(string message,string stack,UnityEngine.LogType type){if(!Active)return;if((message??"").IndexOf("RoadStyleIntoKorea",StringComparison.OrdinalIgnoreCase)<0&&(message??"").IndexOf("RSIK",StringComparison.OrdinalIgnoreCase)<0&&(stack??"").IndexOf("RoadStyleIntoKorea",StringComparison.Ordinal)<0)return;Event("UNITY_"+type,message+" "+stack);}
  }
 }

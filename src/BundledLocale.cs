@@ -64,6 +64,7 @@ namespace RoadStyleIntoKorea {
                             if (result.ContainsKey(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value)) result[pair.Key] = pair.Value;
                     }
                 }
+                CityRestoreHints.AddTranslations(result,id);
                 entries = result;
                 cachedLocale = id;
             }

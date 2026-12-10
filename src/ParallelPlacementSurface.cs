@@ -25,14 +25,23 @@ namespace RoadStyleIntoKorea {
    return new Bezier4x3(a,a+(18*u-9*v+2*w)/6,a+(-9*u+18*v-5*w)/6,a+w);
   }
 
-  void CollectParallelSurface(Entity owner){
-   parallelSurfaces.Clear();
-   void Pieces(Entity composition,Segment first,Segment second,float origin,float width,bool node,NodeSurfaceSync sync){
+  HashSet<Entity> CarriagewayPiecePrefabs(Entity composition){
+   var result=new HashSet<Entity>();
+   if(EntityManager.HasBuffer<NetCompositionPiece>(composition))
+    foreach(var piece in EntityManager.GetBuffer<NetCompositionPiece>(composition,true))
+     if(ParallelSurfacePiece(piece)&&(piece.m_PieceFlags&NetPieceFlags.HasRoadLanes)!=0)result.Add(piece.m_Piece);
+   return result;
+  }
+
+  void CollectPlacementSurface(Entity owner,List<SidewalkFootprint> surfaces,bool carriagewayOnly){
+   void Pieces(Entity composition,Segment first,Segment second,float origin,float width,bool node,NodeSurfaceSync sync,HashSet<Entity> approachPieces=null){
     if(width<.1f||!EntityManager.HasBuffer<NetCompositionPiece>(composition))return;
     foreach(var piece in EntityManager.GetBuffer<NetCompositionPiece>(composition,true)){
      if(!ParallelSurfacePiece(piece)||piece.m_Size.z<.01f)continue;
+     bool roadPiece=(piece.m_PieceFlags&NetPieceFlags.HasRoadLanes)!=0||approachPieces?.Contains(piece.m_Piece)==true;
+     if(carriagewayOnly&&!roadPiece)continue;
      var name=PieceName(piece.m_Piece);
-     if((piece.m_PieceFlags&NetPieceFlags.HasRoadLanes)==0&&(piece.m_SectionFlags&NetSectionFlags.Median)==0&&PavingPolicy.Kind(name)==0&&!SideRoadUV.AsphaltSource(name))continue;
+     if(!roadPiece&&(piece.m_SectionFlags&NetSectionFlags.Median)==0&&PavingPolicy.Kind(name)==0&&!SideRoadUV.AsphaltSource(name))continue;
      var template=NativePavingTemplate(piece.m_Piece);
      if(template==null||template.AllIndices.Length==0)continue;
      var offset=piece.m_Offset;offset.x-=origin+width*.5f;
@@ -40,7 +49,7 @@ namespace RoadStyleIntoKorea {
      if((piece.m_SectionFlags&NetSectionFlags.HalfLength)!=0){sign.y*=2;offset.z+=piece.m_Size.z*.5f;}
      var mesh=sidewalkMaskCache.Get(template.Vertices,template.AllIndices,template.Rims,offset,sign,piece.m_Size.z,width,
       first.m_Left,first.m_Right,second.m_Left,second.m_Right,node,sync,out _);
-     parallelSurfaces.Add(mesh);
+     surfaces.Add(mesh);
     }
    }
    if(EntityManager.HasComponent<EdgeGeometry>(owner)&&EntityManager.HasComponent<Composition>(owner)){
@@ -58,8 +67,10 @@ namespace RoadStyleIntoKorea {
      var data=EntityManager.GetComponentData<NetCompositionData>(composition);
      var g=start?EntityManager.GetComponentData<StartNodeGeometry>(road).m_Geometry:EntityManager.GetComponentData<EndNodeGeometry>(road).m_Geometry;
      if(g.m_MiddleRadius>0)continue;
-     Pieces(composition,g.m_Left,g.m_Left,-data.m_Width*.5f,data.m_Width*.5f+data.m_MiddleOffset,true,new NodeSurfaceSync{Enabled=true,Source=data.m_SyncVertexOffsetsLeft,Target=g.m_SyncVertexTargetsLeft});
-     Pieces(composition,g.m_Right,g.m_Right,data.m_MiddleOffset,data.m_Width*.5f-data.m_MiddleOffset,true,new NodeSurfaceSync{Enabled=true,Source=data.m_SyncVertexOffsetsRight,Target=g.m_SyncVertexTargetsRight});
+     // The same drive mesh can lose HasRoadLanes in the node composition.
+     var approachPieces=carriagewayOnly?CarriagewayPiecePrefabs(cp.m_Edge):null;
+     Pieces(composition,g.m_Left,g.m_Left,-data.m_Width*.5f,data.m_Width*.5f+data.m_MiddleOffset,true,new NodeSurfaceSync{Enabled=true,Source=data.m_SyncVertexOffsetsLeft,Target=g.m_SyncVertexTargetsLeft},approachPieces);
+     Pieces(composition,g.m_Right,g.m_Right,data.m_MiddleOffset,data.m_Width*.5f-data.m_MiddleOffset,true,new NodeSurfaceSync{Enabled=true,Source=data.m_SyncVertexOffsetsRight,Target=g.m_SyncVertexTargetsRight},approachPieces);
     }
    }
   }
@@ -84,7 +95,8 @@ namespace RoadStyleIntoKorea {
    if(parallelFittedPath==path&&parallelFittedOffset==ParallelOffset&&parallelFittedHeight==ParallelHeight&&parallelFittedReverse==ParallelReverse)return parallelPlacement;
    if(parallelSurfaceOwner!=path.Owner){
     parallelSurfaceOwner=path.Owner;
-    if(!ParallelDrawn)CollectParallelSurface(owner);else parallelSurfaces.Clear();
+    parallelSurfaces.Clear();
+    if(!ParallelDrawn)CollectPlacementSurface(owner,parallelSurfaces,false);
    }
    float SurfaceTop(float3 p){
     float top=float.NegativeInfinity;

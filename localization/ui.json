@@ -55,6 +55,10 @@
     "en": "Bus divider",
     "ko": "버스 구분선"
   },
+  "RSIK.UI.Tool.SolidDivider": {
+    "en": "Solid lane divider",
+    "ko": "실선으로 바꾸기"
+  },
   "RSIK.UI.Tool.UTurn": {
     "en": "U-turn zone",
     "ko": "유턴 점선"
@@ -582,6 +586,10 @@
   "RSIK.UI.ClickPedestrianArrows": {
     "en": "Click: pedestrian arrows",
     "ko": "클릭: 보행 화살표"
+  },
+  "RSIK.UI.ClickCrosswalkWithoutArrows": {
+    "en": "Click: crosswalk only",
+    "ko": "클릭: 횡단보도만"
   },
   "RSIK.UI.ShiftClickBothDirections": {
     "en": "Shift+click: both directions",
@@ -1311,6 +1319,10 @@
     "en": "C · V chevrons",
     "ko": "C · V자 꺾새"
   },
+  "RSIK.Fill.StrokeWidth": {
+    "en": "Line thickness",
+    "ko": "선 굵기"
+  },
   "RSIK.Fill.Spacing": {
     "en": "Spacing",
     "ko": "간격"
@@ -1372,8 +1384,8 @@
     "ko": "자동 영역 인식"
   },
   "RSIK.Fill.ManualHelp": {
-    "en": "Place vertices, then click the first to close. Right-click undoes a point. Edit saved fills in Automatic mode.",
-    "ko": "꼭짓점을 찍고 시작점을 클릭해 닫으세요. 우클릭: 마지막 점 취소. 기존 채우기는 자동 모드에서 편집합니다."
+    "en": "Place points, then click the first to close. Right-click to undo the last point.",
+    "ko": "꼭짓점을 찍고 첫 점을 눌러 닫으세요. 우클릭하면 마지막 점을 취소합니다."
   },
   "RSIK.Fill.ManualInvalid": {
     "en": "Select a non-crossing area (up to 64 points, 128m width/length).",
@@ -1480,8 +1492,8 @@
     "en": "Edit fill"
   },
   "RSIK.Fill.Change": {
-    "ko": "변경",
-    "en": "Change"
+    "ko": "색상 변경",
+    "en": "Change color"
   },
   "RSIK.Fill.Close": {
     "ko": "닫기",
@@ -1542,5 +1554,49 @@
   "RSIK.UI.ResizeToolPanel": {
     "ko": "하단 패널 높이 조절",
     "en": "Resize tool panel"
+  },
+  "RSIK.UI.Tool.BridgeJoint": {
+    "en": "Bridge expansion joint",
+    "ko": "교량 신축이음"
+  },
+  "RSIK.UI.ClearSearch": {
+    "en": "Clear search",
+    "ko": "검색어 지우기"
+  },
+  "RSIK.Fill.White": {
+    "en": "White",
+    "ko": "흰색"
+  },
+  "RSIK.Fill.Yellow": {
+    "en": "Yellow",
+    "ko": "주황색"
+  },
+  "RSIK.Fill.Blue": {
+    "en": "Blue",
+    "ko": "파란색"
+  },
+  "RSIK.UI.CollapsePanel": {
+    "en": "Collapse panel",
+    "ko": "패널 접기"
+  },
+  "RSIK.UI.ExpandPanel": {
+    "en": "Expand panel",
+    "ko": "패널 펼치기"
+  },
+  "RSIK.Fill.Range": {
+    "en": "Gap detection range",
+    "ko": "경계 틈 인식 범위"
+  },
+  "RSIK.Fill.Range.Narrow": {
+    "en": "Narrow",
+    "ko": "좁게"
+  },
+  "RSIK.Fill.Range.Normal": {
+    "en": "Standard",
+    "ko": "기본"
+  },
+  "RSIK.Fill.Range.Wide": {
+    "en": "Wide",
+    "ko": "넓게"
   }
 }

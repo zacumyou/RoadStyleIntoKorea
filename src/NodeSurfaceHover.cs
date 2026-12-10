@@ -39,6 +39,11 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
     var shape=EntityManager.GetComponentData<EdgeGeometry>(road);
     nodeSurfaceStamps.Add(new SurfaceHoverStamp{Edge=road,Shape=shape,Composition=EntityManager.GetComponentData<Composition>(road),Start=start,Node=start?EntityManager.GetComponentData<StartNodeGeometry>(road).m_Geometry:EntityManager.GetComponentData<EndNodeGeometry>(road).m_Geometry});
     foreach(var region in PavingRegions(road)){
+     if(mode==3){
+      if(!DetailRegionAllowed(road,region))continue;
+      if(DetailCorner(node,road,region,(region.PaintMin+region.PaintMax)*.5f,out var corner))
+       nodeSurfaceCandidates.Add(new SurfaceHoverCandidate{Edge=road,Arc=new Geometry.Arc(corner),PickArc=start?region.FirstArc:region.SecondArc});
+     }
      if(mode==2){GutterLimits(region,out float min,out _);if(math.abs(region.Min-min)>.01f)continue;foreach(var curve in GutterEdgeCurves(road,region)){var arc=new Geometry.Arc(curve);nodeSurfaceCandidates.Add(new SurfaceHoverCandidate{Edge=road,Arc=arc,PickArc=arc});}}
      else for(int part=0;part<2;part++){
       var pick=part==0?region.FirstArc:region.SecondArc;var arc=pick;
@@ -47,7 +52,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
      }
     }
    }
-   if(mode==0&&RoundaboutNode(node)){
+   if((mode==0||mode==3)&&RoundaboutNode(node)){
     var sources=new List<SurfaceHoverCandidate>(nodeSurfaceCandidates);
     foreach(var lane in Lanes(node)){
      if(!EntityManager.HasComponent<PedestrianLane>(lane)||IsCrosswalk(lane))continue;
@@ -60,6 +65,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   float best=float.MaxValue;
   foreach(var candidate in nodeSurfaceCandidates){
    if(!NodeSurfaceHoverPolicy.Nearer(candidate.Arc,hit,best,out var point,out float distance))continue;
+   if(mode==3&&distance>16f)continue;
    best=distance;edge=candidate.Edge;pickHit=Geometry.Position(candidate.PickArc.Curve,candidate.PickArc.Nearest(point));
   }
   return edge!=Entity.Null;

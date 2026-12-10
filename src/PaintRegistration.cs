@@ -30,14 +30,14 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    var e=paintRegistration.Dequeue();paintRegistrationPending.Remove(e);
    if(!Live(e)||!EntityManager.HasComponent<GeneratedPaint>(e))continue;
    if(removedPaint.Contains(e)||suppressedWarnings.Contains(e)||hiddenOwners.Contains(e))continue;
-   if(EntityManager.HasComponent<Owner>(e)){var owner=EntityManager.GetComponentData<Owner>(e).m_Owner;if(EntityManager.HasComponent<Game.Tools.Hidden>(owner)&&!previewVisibleOwners.Contains(owner))continue;}
+   if(EntityManager.HasComponent<Owner>(e)){var owner=EntityManager.GetComponentData<Owner>(e).m_Owner;if(!Live(owner)||EntityManager.HasComponent<Game.Tools.Hidden>(owner)&&!previewVisibleOwners.Contains(owner))continue;}
    var prefab=Prefab(e);bool lane=EntityManager.HasComponent<Lane>(e);
    Bounds3 bounds;int lod;BoundsMask mask=BoundsMask.Debug|BoundsMask.NotOverridden;
-   if(lane&&EntityManager.HasComponent<NetLaneGeometryData>(prefab)){
+   if(lane&&EntityManager.HasComponent<Curve>(e)&&EntityManager.HasComponent<NetLaneGeometryData>(prefab)){
     var data=EntityManager.GetComponentData<NetLaneGeometryData>(prefab);var curve=EntityManager.GetComponentData<Curve>(e);
     bounds=MathUtils.Expand(MathUtils.Bounds(curve.m_Bezier),data.m_Size.xyx*.5f);lod=data.m_MinLod;
     if(curve.m_Length>.1f)mask|=CommonUtils.GetBoundsMask(data.m_GameLayers);
-   }else if(!lane&&EntityManager.HasComponent<ObjectGeometryData>(prefab)){
+   }else if(!lane&&EntityManager.HasComponent<Game.Objects.Transform>(e)&&EntityManager.HasComponent<ObjectGeometryData>(prefab)){
     var data=EntityManager.GetComponentData<ObjectGeometryData>(prefab);var transform=EntityManager.GetComponentData<Game.Objects.Transform>(e);
     bounds=Game.Objects.ObjectUtils.CalculateBounds(transform.m_Position,transform.m_Rotation,data);lod=data.m_MinLod;
     mask|=CommonUtils.GetBoundsMask(data.m_Layers);

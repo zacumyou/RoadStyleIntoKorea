@@ -5,7 +5,7 @@ using UnityEngine;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  internal bool FillManualMode;
  readonly List<(Entity Owner,float3 Point)> manualFillPoints=new List<(Entity,float3)>();
- internal void SetFillManual(bool value){if(FillInputLocked||FillEditing)return;manualFillPoints.Clear();FillManualMode=value;LineFillHint=value?"RSIK.Fill.ManualHelp":"RSIK.Fill.Help";}
+ internal void SetFillManual(bool value){if(FillInputLocked||FillEditing)return;manualFillPoints.Clear();FillManualMode=value;fillRevision=-1;LineFillHint=value?"RSIK.Fill.ManualHelp":"RSIK.Fill.Help";}
  void ManualFillTool(Entity target,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer buffer,bool apply,bool remove){
   if(remove){if(manualFillPoints.Count>0){manualFillPoints.RemoveAt(manualFillPoints.Count-1);PlayStyleSound(StyleSound.Cancel);}return;}
   LineFillHint="RSIK.Fill.ManualHelp";
@@ -33,6 +33,6 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!PolygonFillGeometry.Valid(region.Boundary)){LineFillHint="RSIK.Fill.ManualInvalid";return;}
   region.ChevronTip=PolygonFillGeometry.HasChevronTip(region.Boundary);
   fillCommandPending=true;
-  localStyleCommands.Enqueue(()=>{fillCommandPending=false;if(!FillManualMode||FillEditing||manualFillPoints.Count==0||!FillRegionCurrent(region))return;manualFillPoints.Clear();LineFillDecal=0;fillEdit=region;LineFillHint="RSIK.Fill.Editing";QueueFillPreview();});
+  localStyleCommands.Enqueue(()=>{fillCommandPending=false;if(!FillManualMode||FillEditing||manualFillPoints.Count==0||!FillRegionCurrent(region))return;manualFillPoints.Clear();LineFillDecal=fillBrushDecal;fillEdit=region;LineFillHint="RSIK.Fill.Editing";QueueFillPreview();});
  }
 }}

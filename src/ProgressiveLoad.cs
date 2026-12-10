@@ -10,7 +10,17 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  int loadScanFrame=-1,loadScanWaves;
  bool progressiveLoad,loadBatchActive,admittingLoad;float loadReadyAt,lastUserEdit=-100;
  float loadStartedAt;bool visibleLoadReported;
- void CancelProgressiveLoad(){Mod.CurveResults?.FinishRestoreReads();deferredLoad.Clear();loadCandidates.Clear();loadCandidateSet.Clear();loadScanFrame=-1;progressiveLoad=loadBatchActive=false;ResetLoadProgress();}
+ float pavingFingerprintWaitStarted=-1;
+ bool AwaitLoadPavingFingerprint(float now){
+  if(pavingFingerprintWaitStarted<0)return false;
+  bool pending=PavingFingerprintsPending();
+  float elapsed=now-pavingFingerprintWaitStarted;
+  if(pending&&elapsed<LoadBudgetPolicy.PavingFingerprintWaitSeconds)return true;
+  pavingFingerprintWaitStarted=-1;
+  TestTrace.Event("PAVING_CACHE",$"fingerprint admission waitMs={elapsed*1000:F3} pending={pending}");
+  return false;
+ }
+ void CancelProgressiveLoad(){pavingFingerprintWaitStarted=-1;Mod.CurveResults?.FinishRestoreReads();deferredLoad.Clear();loadCandidates.Clear();loadCandidateSet.Clear();loadScanFrame=-1;progressiveLoad=loadBatchActive=false;ResetLoadProgress();}
  internal void PrioritizeUserEdit(){lastUserEdit=UnityEngine.Time.realtimeSinceStartup;loadBatchActive=false;}
  void DeferLoad(Entity owner,int flags){if(owner==Entity.Null)return;if(deferredLoad.TryGetValue(owner,out int old)){
    if((old&flags)!=flags)deferredLoad[owner]=old|flags;
@@ -26,7 +36,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   TestTrace.Event("LOAD_FULFILLED",$"owner={owner} flags={removed} remaining={mask}");
  }
  void StageLoadWork(){
-  trafficReclipOnly.Clear();
+  pavingFingerprintWaitStarted=-1;trafficReclipOnly.Clear();
   foreach(var owner in new List<Entity>(ownerWork.Keys))CancelOwnerWork(owner);
   foreach(var e in centerOnlyPending)DeferLoad(e,1);
   foreach(var e in edgeOnlyPending)DeferLoad(e,2);
@@ -37,9 +47,9 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   foreach(var e in manualDirty)DeferLoad(e,64);manualDirty.Clear();
   foreach(var e in curbDirty)DeferLoad(e,128);curbDirty.Clear();
   queue.Clear();pending.Clear();centerOnlyPending.Clear();edgeOnlyPending.Clear();crossOnlyPending.Clear();pavingOnlyPending.Clear();approachPending.Clear();guideDirty.Clear();
-  progressiveLoad=deferredLoad.Count>0;loadBatchActive=false;
+  progressiveLoad=deferredLoad.Count>0||verifiedEarlyRoadPaint.Count>0;loadBatchActive=false;
   loadStartedAt=UnityEngine.Time.realtimeSinceStartup;visibleLoadReported=false;loadReadyAt=loadStartedAt;
-  StartLoadProgress();if(progressiveLoad)targetedActive=true;else Mod.CurveResults?.FinishRestoreReads();
+  StartLoadProgress();verifiedEarlyRoadPaint.Clear();if(progressiveLoad)targetedActive=true;else Mod.CurveResults?.FinishRestoreReads();
  }
  void QueueDerivedGuide(Entity node,Entity source=default){
   if(!Live(node)||!EntityManager.HasBuffer<GuideChoice>(node)||!DerivedEndpointAllowed(node,source))return;
@@ -86,6 +96,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!HasStyleLoadWork())loadBatchActive=false;
   if(deferredLoad.Count==0){if(loadProgressOwners.Count>0||HasStyleLoadWork()||flowPlans.Count>0||nativeCrossingRequests.Count>0||nativeCrossingWaiting.Count>0||nativePavingWaiting.Count>0)return false;FinishLoadProgress();progressiveLoad=false;loadCandidates.Clear();loadCandidateSet.Clear();return false;}
   float now=UnityEngine.Time.realtimeSinceStartup;if(now<loadReadyAt)return false;
+  bool waitingForPaving=AwaitLoadPavingFingerprint(now);
   if(!LoadBudgetPolicy.VisibleAdmission(queue.Count+approachPending.Count+manualDirty.Count+curbDirty.Count,now-lastUserEdit,LoadingThroughput))return false;
   var camera=World.GetExistingSystemManaged<Game.Rendering.CameraUpdateSystem>();if(!cityLoading&&camera?.activeCameraController==null)return false;
   // A city-sized dictionary must not be walked six times each frame as the camera moves.
@@ -109,6 +120,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if((first&7)!=0&&LoadNodeBoundaryPending(owner))continue;
    if(first==32&&GuideDependenciesPending(owner))continue;
    if(first==64&&ManualLoadDependenciesPending(owner))continue;
+   if(LoadBudgetPolicy.AwaitPavingFingerprint(first,waitingForPaving))continue;
    if(first==8&&PavingNodeDependenciesPending(owner))continue;
    float distance=cityLoading?0:LoadDistance(owner,focus);candidates.Add((owner,distance,cityLoading||LoadEligible(owner)));
   }
@@ -121,7 +133,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   // Re-evaluate camera distance before the timer so approaching promotes distant work.
   if(!LoadBudgetPolicy.VisibleAdmission(queue.Count+approachPending.Count+manualDirty.Count+curbDirty.Count,now-lastUserEdit,LoadingThroughput))break;
   int mask=deferredLoad[selected],part=LoadBudgetPolicy.First(mask);
-  if(part==32&&GuideDependenciesPending(selected))continue;
+  if(LoadBudgetPolicy.AwaitPavingFingerprint(part,waitingForPaving)||part==32&&GuideDependenciesPending(selected))continue;
   mask&=~part;
   if(mask==0)RemoveDeferredOwner(selected);else deferredLoad[selected]=mask;
   visibleLoadReported=false;loadBatchActive=true;

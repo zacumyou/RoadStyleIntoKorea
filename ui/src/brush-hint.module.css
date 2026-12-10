@@ -17,3 +17,9 @@
 .docked button:active{transform:scale(.97)}
 
 .controls button img{width:18rem;height:18rem;pointer-events:none}
+
+.card {padding:8rem 12rem}
+.actions>span {margin-inline-end:0;align-items:center}
+.actions img,.thumb {flex-shrink:0}
+.card[dir="rtl"] .thumb,.card[dir="rtl"] .actions img {margin-right:0;margin-left:6rem}
+.keys {line-height:14rem}

@@ -9,10 +9,62 @@ using Unity.Entities;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  bool loadRestorePending;
  float nextLoadAssetCheck;
- FrameSteps loadPreparation;
- void CancelLoadRestore(){loadPreparation?.Dispose();loadPreparation=null;loadRestorePending=false;CancelProgressiveLoad();}
+ FrameSteps loadPreparation,loadAssetPreparation;
+ bool earlyCatalogAttempted;
+ int earlyCatalogVersion;
+
+ void CancelLoadRestore(){
+  loadPreparation?.Dispose();loadPreparation=null;
+  loadAssetPreparation?.Dispose();loadAssetPreparation=null;
+  earlyCatalogAttempted=false;loadRestorePending=false;ResetEarlyRoadRestore();CancelProgressiveLoad();
+ }
+
+ // During native road rebuild, only read registered prefabs. Resume the same
+ // iterator after the gate opens if it could not finish in the overlap.
+ void WarmLoadAssetCatalog(){
+  if(loadAssetPreparation==null&&(earlyCatalogAttempted||assets.Named.Count>0))return;
+  if(!earlyCatalogAttempted){
+   earlyCatalogVersion=EntityManager.GetComponentOrderVersion<PrefabData>();
+   TestTrace.Event("LOAD_PREPARE","early catalog start");
+  }
+  earlyCatalogAttempted=true;
+  try{
+   var watch=System.Diagnostics.Stopwatch.StartNew();
+   if(!AdvanceLoadAssetCatalog(watch,false)&&TestTrace.Active)
+    TestTrace.Event("LOAD_PREPARE",$"early catalog complete prefabs={assets.Named.Count} dirtyRoads={dirty.CalculateEntityCount()}");
+  }catch(Exception error){
+   loadAssetPreparation=null;
+   TestTrace.Event("LOAD_PREPARE","early catalog fallback: "+error.Message);
+  }
+ }
+
+ bool AdvanceLoadAssetCatalog(System.Diagnostics.Stopwatch watch,bool loading){
+  if(loadAssetPreparation==null){
+   if(assets.Named.Count>0)return false;
+   loadAssetPreparation=new FrameSteps(RefreshLoadCatalog().GetEnumerator());
+  }
+  bool more=loadAssetPreparation.Advance(()=>watch.Elapsed.TotalMilliseconds<LoadBudgetPolicy.PreparationBudget(loading),steps=>steps.MoveNext(),loading?256:64);
+  if(!more)loadAssetPreparation=null;
+  return more;
+ }
+
+ IEnumerable<int> RefreshLoadCatalog(){
+  using(var catalog=assets.RefreshSteps(EntityManager,World.GetExistingSystemManaged<PrefabSystem>()).GetEnumerator()){
+   while(true){
+    bool more;using(TestTrace.Measure("LoadRestore.AssetCatalogStep"))more=catalog.MoveNext();
+    if(!more)yield break;
+    yield return 0;
+   }
+  }
+ }
 
  void RestoreBeforeWorldReady(){using(TestTrace.Measure("LoadRestore.RestoreBeforeWorldReady")){
+  // Prefabs may still have registered since the read-only preload snapshot.
+  if(earlyCatalogAttempted&&earlyCatalogVersion!=EntityManager.GetComponentOrderVersion<PrefabData>()){
+   loadAssetPreparation?.Dispose();loadAssetPreparation=null;
+   assets.Named.Clear();assets.Names.Clear();
+   TestTrace.Event("LOAD_PREPARE","early catalog invalidated by prefab registration");
+  }
   Mod.CurveResults?.BeginRestoreReads();ResetLoadProgress();loadRestorePending=true;nextLoadAssetCheck=0;
  }}
  // Query only saved selections; untouched roads need no restore work.
@@ -39,9 +91,13 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void BeginScheduledRestore(){using(TestTrace.Measure("LoadRestore.BeginScheduledRestore")){
   if(!loadRestorePending||restoreRequested||!S.Enabled)return;
   try{
-   if(loadPreparation==null)loadPreparation=new FrameSteps(PrepareLoadSteps().GetEnumerator());
    var watch=System.Diagnostics.Stopwatch.StartNew();
    bool loading=LoadingThroughput;
+   if(loadPreparation==null){
+    if(AdvanceLoadAssetCatalog(watch,loading))return;
+    loadPreparation=new FrameSteps(PrepareLoadSteps().GetEnumerator());
+    if(watch.Elapsed.TotalMilliseconds>=LoadBudgetPolicy.PreparationBudget(loading))return;
+   }
    bool more=loadPreparation.Advance(()=>watch.Elapsed.TotalMilliseconds<LoadBudgetPolicy.PreparationBudget(loading),steps=>{
     using(TestTrace.Measure("LoadRestore.PreparationStep"))return steps.MoveNext();
    },loading?256:64);
@@ -50,20 +106,13 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }}
  IEnumerable<int> PrepareLoadSteps(){
   TestTrace.Event("LOAD_PREPARE","start");
-  if(assets.Named.Count==0){
-   using(var catalog=assets.RefreshSteps(EntityManager,World.GetExistingSystemManaged<PrefabSystem>()).GetEnumerator()){
-    while(true){bool more;using(TestTrace.Measure("LoadRestore.AssetCatalogStep"))more=catalog.MoveNext();if(!more)break;yield return 0;}
-   }
-  }
   while(true){
    if(UnityEngine.Time.realtimeSinceStartup<nextLoadAssetCheck){yield return -1;continue;}
    bool available;using(TestTrace.Measure("LoadRestore.AssetReady"))available=assets.Named.Count>0&&assets.Missing(EntityManager,S).Count==0;
    if(available)break;
    nextLoadAssetCheck=UnityEngine.Time.realtimeSinceStartup+2;
    while(UnityEngine.Time.realtimeSinceStartup<nextLoadAssetCheck)yield return -1;
-   using(var catalog=assets.RefreshSteps(EntityManager,World.GetExistingSystemManaged<PrefabSystem>()).GetEnumerator()){
-    while(true){bool more;using(TestTrace.Measure("LoadRestore.AssetCatalogStep"))more=catalog.MoveNext();if(!more)break;yield return 0;}
-   }
+   foreach(var step in RefreshLoadCatalog())yield return step;
   }
   // Warm only styles requested by this save. On-demand lookup still handles later edits.
   using(TestTrace.Measure("LoadRestore.SyncWait"))EntityManager.CompleteAllTrackedJobs();
@@ -78,7 +127,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
     if((++visited&15)==0)yield return 0;
     if(!IsRoad(edge))continue;
     bool paving=EntityManager.HasBuffer<PavingChoice>(edge);
-    if(S.Paving&&paving){
+    if(paving){
      foreach(var choice in EntityManager.GetBuffer<PavingChoice>(edge,true))
       if(choice.Style>0&&choice.Style<=PavingPolicy.StyleCount&&warmed.Add(choice.Style))PreparePavingFingerprint(choice.Style);
     }
@@ -99,10 +148,12 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
     if(nodeMask!=0){DeferLoad(ends.m_Start,nodeMask);DeferLoad(ends.m_End,nodeMask);}
    }
    yield return 0;
-   var fingerprintWait=System.Diagnostics.Stopwatch.StartNew();
-   while(PavingFingerprintsPending()&&fingerprintWait.Elapsed.TotalSeconds<2)yield return -1;
-   TestTrace.Event("PAVING_CACHE",$"fingerprint preparation waitMs={fingerprintWait.Elapsed.TotalMilliseconds:F3} pending={PavingFingerprintsPending()}");
+   foreach(var step in ReconcileEarlyRoads())yield return step;
    using(TestTrace.Measure("LoadRestore.StageOwners")){total=deferredLoad.Count;StageLoadWork();}
+   if(progressiveLoad&&PavingFingerprintsPending()){
+    pavingFingerprintWaitStarted=UnityEngine.Time.realtimeSinceStartup;
+    TestTrace.Event("PAVING_CACHE","fingerprint pending; admission waits only for paving");
+   }
  }
  IEnumerable<int> RestoreSelectionSteps(){
   var owners=LoadOwners(EntityManager.CreateEntityQuery(ComponentType.ReadOnly<RemovedPaintChoice>()));

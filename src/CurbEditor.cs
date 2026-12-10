@@ -32,7 +32,7 @@ namespace RoadStyleIntoKorea {
     if(reset){if(index>=0)choices.RemoveAt(index);}else if(index>=0)choices[index]=choice;else choices.Add(choice);EnqueueCurb(edge);EnqueuePaving(edge);var ends=EntityManager.GetComponentData<Edge>(edge);EnqueuePaving(ends.m_Start);EnqueuePaving(ends.m_End);
    });return true;
   }
-  void ReleaseCurb(Entity owner){if(!curbRecords.TryGetValue(owner,out var r))return;foreach(var e in r.Paint)RetirePaint(e);foreach(var surface in r.PavingSurfaces)surface.Dispose();r.PavingSurfaces.Clear();r.PavingFaces.Clear();r.PavingRenderHistory="root";curbRecords.Remove(owner);}
+  void ReleaseCurb(Entity owner){if(!curbRecords.TryGetValue(owner,out var r))return;foreach(var e in r.Paint)RetirePaint(e);foreach(var surface in r.PavingSurfaces)surface.Dispose();r.PavingSurfaces.Clear();r.PavingFaces=null;r.PavingRenderHistory="root";curbRecords.Remove(owner);}
   void ClearCurbs(){curbDirty.Clear();foreach(var owner in new List<Entity>(curbRecords.Keys))ReleaseCurb(owner);}
   bool TickCurbs(){using(TestTrace.Measure("CurbEditor.TickCurbs")){{
    if(curbDirty.Count==0)return false;Entity owner=ReadyOwner(curbDirty,e=>!StagedDependencyPending(e)&&RecordRegistered(curbRecords,e));if(owner==Entity.Null)return false;

@@ -9,3 +9,11 @@
 .context button:hover {filter:brightness(1.2);}
 .context button:active {transform:scale(.97);}
 .context button:disabled {opacity:.2;filter:grayscale(1);pointer-events:none;}
+
+.context {box-sizing:border-box;width:264rem}
+.heading {justify-content:flex-start;margin-bottom:8rem}
+.heading .close {margin-inline-start:auto}
+.ink {width:14rem;height:14rem;border-radius:7rem;margin-inline-end:8rem;flex-shrink:0}
+.context .actions {gap:0;flex-wrap:wrap}
+.actions button {flex:1 1 88rem;min-width:0;margin:2rem;line-height:18rem;word-break:keep-all}
+.actions button svg,.actions button img {width:16rem;height:16rem;flex-shrink:0}

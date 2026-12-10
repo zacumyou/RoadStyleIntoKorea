@@ -49,7 +49,23 @@ namespace RoadStyleIntoKorea
             edgePaintPlans.Add(new EdgePaintPlan{Owner=owner,Style=style,Source=curve,Inset=S.EdgeLaneGap,Clearance=S.PaintClearance,Parts=parts});
             return parts;
         }
-        List<EdgeApproachPolicy.Limit> EdgeApproachLimits(Entity edge,float half)
+        bool HasNativeCenterContinuation(Entity node,Bezier4x3 source){
+            if(!SafeNode(node)||RoundaboutNode(node))return false;
+            var lanes=Lanes(node);
+            if(HasAutoGuideCleanup(node)){
+                var roads=new List<Entity>();
+                foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(IsRoad(link.m_Edge)&&!roads.Contains(link.m_Edge))roads.Add(link.m_Edge);
+                JunctionMainline(node,roads,lanes,out bool ramp);
+                if(JunctionSeamPolicy.GuideInterior(roads.Count,ramp,false,true))return false;
+            }
+            foreach(var lane in lanes){
+                if(!EntityManager.HasComponent<Game.Net.SecondaryLane>(lane)||EntityManager.HasComponent<Game.Net.CarLane>(lane)||
+                   EntityManager.HasComponent<Game.Tools.Hidden>(lane)&&!EntityManager.HasComponent<OriginalPaintHidden>(lane))continue;
+                if(UTurnPolicy.CenterLine(assets.Name(Prefab(lane)))&&JunctionSeamPolicy.NativeTipContinues(source,CurveOf(lane)))return true;
+            }
+            return false;
+        }
+        List<EdgeApproachPolicy.Limit> EdgeApproachLimits(Entity edge,float half,Bezier4x3? nativeCenter=null)
         {
             var result=new List<EdgeApproachPolicy.Limit>();
             if(!EntityManager.HasComponent<Edge>(edge)||!EntityManager.HasComponent<Curve>(edge))return result;
@@ -72,6 +88,7 @@ namespace RoadStyleIntoKorea
                     {var cp=EntityManager.GetComponentData<Composition>(other).m_Edge;if(EntityManager.HasComponent<NetCompositionData>(cp))fallback=math.max(fallback,EntityManager.GetComponentData<NetCompositionData>(cp).m_Width*.5f+3);}
                 }
                 if(count<3&&!corner)continue;
+                if(nativeCenter.HasValue&&HasNativeCenterContinuation(node,nativeCenter.Value))continue;
                 float extent=0;
                 bool geometry=start?EntityManager.HasComponent<StartNodeGeometry>(edge):EntityManager.HasComponent<EndNodeGeometry>(edge);
                 if(geometry)

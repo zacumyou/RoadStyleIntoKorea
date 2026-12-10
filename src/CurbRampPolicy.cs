@@ -44,13 +44,13 @@ namespace RoadStyleIntoKorea {internal sealed class CurbRampPolicy {
   }
   return height;
  }
- IEnumerable<float> Breaks(Zone z){yield return -z.Half-Run;yield return -z.Half;yield return z.Half;yield return z.Half+Run;}
+ static float BreakAt(Zone z,int index)=>index==0?-z.Half-Run:index==1?-z.Half:index==2?z.Half:z.Half+Run;
  internal List<float3> SplitPath(List<float3> path){
-  if(zones.Count==0)return path;var result=new List<float3>();
+  if(zones.Count==0)return path;var result=new List<float3>(path.Count);var ts=new List<float>();
   for(int i=0;i+1<path.Count;i++){
-   var a=path[i];var b=path[i+1];var ts=new List<float>{0};
+   var a=path[i];var b=path[i+1];ts.Clear();ts.Add(0);
    foreach(var z in zones){float da=math.dot(a-z.Mid,z.Normal),db=math.dot(b-z.Mid,z.Normal);if(math.abs(db-da)<.00001f)continue;
-    foreach(float at in Breaks(z)){float t=(at-da)/(db-da);if(t>.00001f&&t<.99999f)ts.Add(t);}
+    for(int kBreak=0;kBreak<4;kBreak++){float at=BreakAt(z,kBreak);float t=(at-da)/(db-da);if(t>.00001f&&t<.99999f)ts.Add(t);}
    }ts.Sort();float last=-1;foreach(float t in ts)if(t-last>.00001f){result.Add(math.lerp(a,b,t));last=t;}
   }if(path.Count>0)result.Add(path[path.Count-1]);return result;
  }
@@ -66,7 +66,7 @@ namespace RoadStyleIntoKorea {internal sealed class CurbRampPolicy {
     float lo=float.MaxValue,hi=float.MinValue,sideLo=float.MaxValue,sideHi=float.MinValue,yLo=float.MaxValue,yHi=float.MinValue;
     foreach(var v in poly){var delta=v.P-z.Mid;float d=math.dot(delta,z.Normal),side=math.dot(delta,z.Across);lo=math.min(lo,d);hi=math.max(hi,d);sideLo=math.min(sideLo,side);sideHi=math.max(sideHi,side);yLo=math.min(yLo,delta.y);yHi=math.max(yHi,delta.y);}
     if(lo>=z.Half+Run||hi<=-z.Half-Run||sideLo>z.Reach||sideHi< -z.Reach||yLo>2||yHi< -2)continue;
-    foreach(float at in Breaks(z)){
+    for(int kBreak=0;kBreak<4;kBreak++){float at=BreakAt(z,kBreak);
      var split=new List<List<Vertex>>();foreach(var part in pieces){var below=new List<Vertex>();var above=new List<Vertex>();
       for(int j=0;j<part.Count;j++){var a=part[j];var b=part[(j+1)%part.Count];float da=math.dot(a.P-z.Mid,z.Normal)-at,db=math.dot(b.P-z.Mid,z.Normal)-at;
        if(da<=.000001f)below.Add(a);if(da>=-.000001f)above.Add(a);

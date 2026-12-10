@@ -29,6 +29,7 @@ namespace RoadStyleIntoKorea
             d["Assets.NAME[RSIKCyclePathTool]"]=ko?"보도 자전거도로":"Sidewalk cycle strip";
             d["Assets.NAME[RSIKMergeDividerTool]"]=ko?"합류 구분선":"Merge divider";
             d["Assets.NAME[RSIKBusDividerTool]"]=ko?"버스 구분선":"Bus divider";
+            d["Assets.NAME[RSIKSolidDividerTool]"]=ko?"실선으로 바꾸기":"Solid lane divider";
             d["Assets.NAME[RSIKManualSpeedTool]"]=ko?"속도 표지":"Speed marking";
             d["Assets.NAME[RSIKManualTextTool]"]=ko?"글자 표지":"Text marking";
             d["Assets.NAME[RSIKAddAllTool]"]=ko?"모두 추가":"Add all";
@@ -55,10 +56,11 @@ namespace RoadStyleIntoKorea
             d["RSIK.Paving.NoTarget"]=ko?"보도 또는 빈 갓길 위에 마우스를 올리세요":"Hover over a sidewalk or empty shoulder";
             d["RSIK.Paving.Sidewalk"]=ko?"적용 부위: 강조된 보도":"Target: highlighted sidewalk";
             d["RSIK.Paving.Shoulder"]=ko?"적용 부위: 강조된 빈 갓길":"Target: highlighted empty shoulder";
-            d["RSIK.Paving.Disabled"]=ko?"설정에서 이번 도시에서 사용·보도블록 사용을 켜세요":"Enable this city session and paving in settings";
             foreach(bool next in new[]{false,true})for(int i=1;i<=2;i++)
                 d["RSIK.Tool.Paving."+(next?"Next.":"Current.")+i]=(next?(ko?"Shift+R → 다음: ":"Shift+R → Next: "):(ko?"현재 선택: ":"Selected: "))+(ko?"보도블록 ":"Brick paving ")+i.ToString("00");
             d["Assets.NAME[RSIKApproachTool]"]=ko?"데칼 자동 생성":"Auto decals";
+            d["Assets.NAME[RSIKBridgeJointTool]"]=ko?"교량 신축이음":"Bridge expansion joint";
+            d["Assets.DESCRIPTION[RSIKBridgeJointTool]"]=ko?"도로 전체 폭에 설치":"Place across the full road width";
             d["Assets.NAME[RSIKSpeedHumpTool]"]=ko?"방지턱":"Speed hump";
             d["Assets.DESCRIPTION[RSIKSpeedHumpTool]"]=ko?"클릭: 같은 방향 전체 차로. Shift+클릭: 반대 방향 포함. Shift+R: 깔끔한 도색/헤진 도색. 우클릭: 제거.":"Click: all lanes in the same direction. Shift+click: include opposing lanes. Shift+R: clean/worn. Right-click: remove.";
             d["Assets.NAME[RSIKManualStopTool]"]=ko?"정지선":"Stop line";

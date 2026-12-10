@@ -6,14 +6,26 @@ using Unity.Collections;
 using Unity.Entities;
 namespace RoadStyleIntoKorea {
 public enum ReplaceCategory { Center, Edge, Crosswalk, Paving }
-public enum CenterStyle { None=1,WhiteSolid=2,YellowSolid=3,YellowDouble=4 }
+public enum CenterStyle { None=1,WhiteSolid=2,YellowSolid=3,YellowDouble=4,WhiteDotted=6 }
 public partial class StyleSystem {
  readonly HashSet<Entity> centerOnlyPending=new HashSet<Entity>();
  readonly WorkQueue<Entity> bulkRoads=new WorkQueue<Entity>();
  ReplaceCategory bulkCategory;int bulkStyle;
- void TrackCenter(Record r,Action draw){int before=r.Paint.Count;var hidden=new HashSet<Entity>(r.Hidden);draw();for(int i=before;i<r.Paint.Count;i++)r.CenterPaint.Add(r.Paint[i]);foreach(var e in r.Hidden)if(!hidden.Contains(e))r.CenterHidden.Add(e);}
+ void TrackCenter(Record r,Action draw){
+  int before=r.Paint.Count;var hidden=new HashSet<Entity>(r.Hidden);
+  try{draw();}
+  finally{
+   for(int i=before;i<r.Paint.Count;i++)r.CenterPaint.Add(r.Paint[i]);
+   foreach(var e in r.Hidden)if(!hidden.Contains(e))r.CenterHidden.Add(e);
+  }
+ }
  void ClearCenter(Record r){
-  foreach(var e in r.CenterPaint){if(EntityManager.Exists(e)&&!EntityManager.HasComponent<Game.Common.Deleted>(e))RetirePaint(e);r.Paint.Remove(e);}r.CenterPaint.Clear();
+  if(r.CenterPaint.Count>0){
+   BeginPaintRetirement();
+   try{foreach(var e in r.CenterPaint){RetirePaint(e);r.Paint.Remove(e);}}
+   finally{EndPaintRetirement();}
+   r.CenterPaint.Clear();
+  }
   foreach(var e in r.CenterHidden){RestoreHidden(e,r);r.Hidden.Remove(e);}r.CenterHidden.Clear();
  }
  bool targetedActive;
@@ -36,7 +48,7 @@ public partial class StyleSystem {
  internal void RequestBulk(){
   if(!ready||!S.Enabled)return;
   if(assets.Named.Count==0)assets.Refresh(EntityManager,World.GetExistingSystemManaged<Game.Prefabs.PrefabSystem>());
-  if(S.BulkCategory==ReplaceCategory.Edge&&!S.EdgeLines||S.BulkCategory==ReplaceCategory.Crosswalk&&!S.Crosswalks||S.BulkCategory==ReplaceCategory.Paving&&!S.Paving){Status="해당 분야 사용 옵션을 먼저 켜세요 / Enable this category first";return;}
+  if(S.BulkCategory==ReplaceCategory.Edge&&!S.EdgeLines||S.BulkCategory==ReplaceCategory.Crosswalk&&!S.Crosswalks){Status="해당 분야 사용 옵션을 먼저 켜세요 / Enable this category first";return;}
   bulkCategory=S.BulkCategory;bulkStyle=bulkCategory==ReplaceCategory.Center?(int)S.BulkCenter:bulkCategory==ReplaceCategory.Edge?(int)S.BulkEdge:bulkCategory==ReplaceCategory.Crosswalk?(int)S.BulkCrosswalk:(int)S.BulkPaving;
   string name=bulkCategory==ReplaceCategory.Center?CenterLinePolicy.Asset(bulkStyle):bulkCategory==ReplaceCategory.Edge?AssetCatalog.Edge((EdgeStyle)bulkStyle):bulkCategory==ReplaceCategory.Crosswalk?AssetCatalog.Crosswalk(bulkStyle):"";
   if(!string.IsNullOrEmpty(name)&&assets.Get(name)==Entity.Null){Status="에셋 누락 / Missing: "+name;return;}

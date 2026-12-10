@@ -114,9 +114,22 @@ namespace RoadStyleIntoKorea {
     var ends=EntityManager.GetComponentData<Edge>(road);
     if((start?ends.m_Start:ends.m_End)==node)endpoints[road]=start;
    }
-   foreach(var endpoint in endpoints)ChooseCrosswalk(endpoint.Key,default,false,forcedStart:endpoint.Value);
+   foreach(var endpoint in endpoints){
+    var road=endpoint.Key;bool start=endpoint.Value;
+    bool? arrows=null;
+    if(EntityManager.HasComponent<CrosswalkChoice>(road)){
+     var choice=EntityManager.GetComponentData<CrosswalkChoice>(road);
+     if(CrosswalkStylePolicy.Valid(start?choice.Start:choice.End))arrows=start?choice.ForceStartArrows:choice.ForceEndArrows;
+    }
+    ChooseCrosswalk(road,default,false,pedestrianArrows:arrows,forcedStart:start);
+   }
   }
   bool HasGuide(Entity node,float3 start,float3 end){if(!EntityManager.HasBuffer<GuideChoice>(node))return false;foreach(var c in EntityManager.GetBuffer<GuideChoice>(node,true))if(GuidePolicy.Pair(c.Start,c.End,start,end))return true;return false;}
+  bool HasAutoGuideCleanup(Entity node){
+   if(!EntityManager.HasBuffer<GuideChoice>(node))return false;
+   foreach(var choice in EntityManager.GetBuffer<GuideChoice>(node,true))if(choice.CleanupOnly)return true;
+   return false;
+  }
   void ReleaseGuides(Entity node){if(!guideRecords.TryGetValue(node,out var record))return;foreach(var e in record.Paint)RetirePaint(e);foreach(var e in record.Hidden)RestoreHidden(e,record);guideRecords.Remove(node);}
   void ClearGuides(){guideCommands.Clear();guideDirty.Clear();foreach(var node in new List<Entity>(guideRecords.Keys))ReleaseGuides(node);EndGuideEdit();}
   void TickGuides(){using(TestTrace.Measure("GuideEditor.TickGuides")){{
@@ -126,6 +139,7 @@ namespace RoadStyleIntoKorea {
      var origin=EntityManager.GetComponentData<Node>(node).m_Position;var candidates=command.Kind<2?GuideCandidates(node):null;
      if(!EntityManager.HasBuffer<GuideChoice>(node))EntityManager.AddBuffer<GuideChoice>(node);
      var choices=EntityManager.GetBuffer<GuideChoice>(node);
+     bool hadCleanup=HasAutoGuideCleanup(node);
      if(command.Kind==3)choices.Clear();
      else if(command.Kind==2){for(int i=choices.Length-1;i>=0;i--)if(GuidePolicy.Pair(choices[i].Start,choices[i].End,command.Choice.Start,command.Choice.End))choices.RemoveAt(i);}
      else {
@@ -144,6 +158,11 @@ namespace RoadStyleIntoKorea {
       }
      }
      if(command.Kind==1){bool cleanup=false;foreach(var choice in choices)cleanup|=choice.CleanupOnly;if(!cleanup)choices.Add(new GuideChoice{CleanupOnly=true});TestTrace.Event("AUTO_GUIDE",$"node={node} candidates={candidates.Count} selections={choices.Length} cleanup=true");}
+     // Rebuild owned center entities and edge meshes on both apply and reset.
+     if(hadCleanup!=HasAutoGuideCleanup(node)){
+      ReleaseGuides(node);
+      QueueInheritedNodeLines(node);
+     }
      if(command.Crosswalks&&command.Kind==1)ApplyGuideCrosswalks(node);
      guideDirty.Add(node);if(EntityManager.HasBuffer<ConnectedEdge>(node))foreach(var edge in EntityManager.GetBuffer<ConnectedEdge>(node,true))QueueBoundaryGuides(edge.m_Edge);targetedActive=true;
     }
@@ -156,7 +175,7 @@ namespace RoadStyleIntoKorea {
    if(selected.Count==0)return;
    var position=EntityManager.GetComponentData<Node>(work).m_Position;bool cleanupOnly=true;foreach(var selection in selected)if(!selection.CleanupOnly)cleanupOnly=false;var available=cleanupOnly?new List<GuideCandidate>():GuideCandidates(work);var crossings=NearbyCrossings(work);var limits=CrossingBoundaries(work,S.PaintClearance+.15f,true);var record=new Record();guideRecords[work]=record;
       try{
-    if(selected.Count>0)CleanGuideInterior(work,record);
+    CleanGuideInterior(work,record);
     foreach(var choice in selected){if(choice.CleanupOnly)continue;var candidate=available.Find(x=>GuidePolicy.Pair(x.Source.a-position,x.Source.d-position,choice.Start,choice.End));if(candidate==null)continue;
     int removalFirst=record.Paint.Count;
     var batch=progressiveLoad&&currentReuse==null?new List<Curve>():null;

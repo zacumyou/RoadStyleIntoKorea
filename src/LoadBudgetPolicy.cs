@@ -13,6 +13,8 @@ namespace RoadStyleIntoKorea {internal static class LoadBudgetPolicy {
  internal static float RestoreBudget(float frameSeconds,float previousWorkMs,bool loading=false)=>
   loading?20f:math.clamp(33.3f-math.max(0,frameSeconds*1000-previousWorkMs),2f,8f);
  internal static bool ManualDependency(int mask)=>(mask&(1|2|4|16))!=0;
+ internal const float PavingFingerprintWaitSeconds=2;
+ internal static bool AwaitPavingFingerprint(int work,bool waiting)=>work==8&&waiting;
  internal static bool PavingDependency(int mask,bool queued,bool preparing)=>queued||preparing||(mask&8)!=0;
  internal static float Delay(float distanceSquared,float frameSeconds){
   float delay=distanceSquared<=150*150?.02f:distanceSquared<=500*500?.15f:5f;

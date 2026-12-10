@@ -8,6 +8,8 @@ namespace RoadStyleIntoKorea {
  public partial class StyleSystem {
   const string StyleLoadTask="RoadStyleIntoKorea.Restore";
   readonly CityLoadGate cityLoad=new CityLoadGate();
+  readonly CityRestoreHints restoreHints=new CityRestoreHints();
+  bool hintFailed;
   bool cityLoadTask;float cityLoadReportAt;bool cityLoading;
   bool LoadingThroughput=>cityLoadTask&&cityLoad.UseLoadingLimits(cityLoading,GameManager.instance!=null&&GameManager.instance.isGameLoading);
   void BeginCityLoading(Purpose purpose,GameMode mode){
@@ -18,7 +20,7 @@ namespace RoadStyleIntoKorea {
     // Add exactly one task, preserving tasks scheduled by the game/other mods.
     if(!tasks.taskGroups.TryGetValue(ProgressTracker.Group.Group3,out int count)||count<1){TestTrace.Event("LOAD_PIPELINE","fallback=no-loading-group");return;}
     tasks.ScheduleGroup(ProgressTracker.Group.Group3,count+1);
-    cityLoadTask=true;cityLoad.Begin(UnityEngine.Time.realtimeSinceStartup);cityLoadReportAt=0;
+    cityLoadTask=true;cityLoad.Begin(UnityEngine.Time.realtimeSinceStartup);cityLoadReportAt=0;hintFailed=false;restoreHints.Begin(cityLoad.BeganAt);
     ReportCityLoading(0);TestTrace.Event("LOAD_PIPELINE","begin mode=loading-phase policy=loading20-on-start registration=Modification5");
    }catch(Exception error){ReleaseCityLoading("setup-error");TestTrace.Event("LOAD_PIPELINE","fallback="+error.Message);}
   }
@@ -27,10 +29,16 @@ namespace RoadStyleIntoKorea {
    if(cityLoad.Held)TestTrace.Event("LOAD_PIPELINE","deserialized awaiting=native-road-registration");
   }
   void TryBeginCityRestore(){
-   if(!cityLoad.Held||!cityLoad.Deserialized||cityLoad.Attempted)return;
-   // Initial road reconstruction must finish before taking saved input snapshots.
-   // This runs in normal Modification5, never from the serialization callback.
-   if(!cityLoad.CanStart(dirty.IsEmptyIgnoreFilter))return;
+   if(!cityLoad.AwaitingNative)return;
+   // A verified local corridor can place its saved center paint in Modification5.
+   // Complex styles and the complete selection pass still use the native gate.
+   if(!cityLoad.CanStart(dirty.IsEmptyIgnoreFilter)){
+    if(!saving&&S!=null&&S.Enabled&&!restoreRequested){
+     if(assets.Named.Count==0||loadAssetPreparation!=null)WarmLoadAssetCatalog();
+     else TryRestoreLocalRoads();
+    }
+    return;
+   }
    cityLoad.Start();ready=true;active=false;
    TestTrace.Event("LOAD_LIMITS",$"loading={LoadingThroughput} budgetMs=20 backlog=32 admission=8 active=16");
    RestoreBeforeWorldReady();TestTrace.Event("LOAD_PIPELINE",$"restore-start afterDeserializeSeconds={UnityEngine.Time.realtimeSinceStartup-cityLoad.DeserializedAt:F3}");
@@ -50,13 +58,24 @@ namespace RoadStyleIntoKorea {
     if(now>=cityLoadReportAt){cityLoadReportAt=now+.25f;
      float value=cityLoad.Started?(loadRestorePending?.02f:loadProgressTotal>0?.05f+.9f*loadProgressDone/loadProgressTotal:.05f):0;
      ReportCityLoading(Mathf.Min(value,.95f));
+     if(!hintFailed)UpdateRestoreHint(now,false);
     }
    }catch(Exception error){ReleaseCityLoading("watch-error");TestTrace.Event("LOAD_PIPELINE","watch fallback="+error.Message);}
+  }
+  void UpdateRestoreHint(float now,bool release){
+   try{
+    var overlay=GameManager.instance?.userInterface?.overlayBindings;
+    var current=overlay?.hintMessages;
+    var replacement=release||overlay==null||overlay.currentlyActiveScreen!=OverlayScreen.Loading
+     ?restoreHints.Restore(current)
+     :restoreHints.Tick(now,current,loadProgressDone,cityLoad.Started&&!loadRestorePending?loadProgressTotal:0);
+    if(overlay!=null&&!ReferenceEquals(replacement,current))overlay.hintMessages=replacement;
+   }catch(Exception error){hintFailed=true;TestTrace.Event("LOAD_HINT","disabled="+error.Message);}
   }
   internal void EndCityLoading()=>ReleaseCityLoading("dispose");
   void ReleaseCityLoading(string reason){
    if(!cityLoadTask){cityLoad.Release();return;}
-   cityLoadTask=false;cityLoad.Release();
+   UpdateRestoreHint(0,true);cityLoadTask=false;cityLoad.Release();
    TestTrace.Event("LOAD_LIMITS",$"loading=False reason={reason} budgetMs=2..8 backlog=12 admission=4 active=8 userActive=9");
    try{TaskManager.instance.progress.Report(new ProgressTracker(StyleLoadTask,ProgressTracker.Group.Group3){progress=1});}
    catch(Exception error){TestTrace.Event("LOAD_PIPELINE","release error="+error.Message);}

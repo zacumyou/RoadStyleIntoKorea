@@ -6,7 +6,7 @@ Copy-Item ui/mod.json package -Force
 Copy-Item ui/mod.json package -Force
 node tools/generate-localization.cjs
 if ($LASTEXITCODE) { throw 'Localization generation failed' }
-npm --prefix ui run build
+Push-Location ui; try { npm run build } finally { Pop-Location }
 if ($LASTEXITCODE) { throw 'UI build failed' }
 dotnet build src/RoadStyleIntoKorea.csproj -c Release --nologo -p:RSIKDiagnostics=false
 if ($LASTEXITCODE) { throw 'SDK build failed' }

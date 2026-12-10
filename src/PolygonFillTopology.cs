@@ -43,7 +43,7 @@ namespace RoadStyleIntoKorea {
    }
   }
 
-  static List<FillRegion> FillRegions(List<FillEdge> edges){
+  static List<FillRegion> FillRegions(List<FillEdge> edges,int range=DefaultFillRange){
    var result=new List<FillRegion>();
    // Boundary color does not change enclosure. Trace saved and unpainted strokes
    // separately so a neighbouring fill can never take a saved boundary away.
@@ -58,7 +58,10 @@ namespace RoadStyleIntoKorea {
     savedBoundaries=new List<FillSpan>();
     foreach(var edge in edges)if(edge.Fill!=0)savedBoundaries.Add(new FillSpan(null,null,edge,edge.Curve));
    }
-   foreach(var group in groups)TraceFillGroup(group.Value,result,group.Key==0?savedBoundaries:null);
+   foreach(var group in groups){
+    bool unsaved=group.Key==0;
+    TraceFillGroup(group.Value,result,unsaved?savedBoundaries:null,FillOpeningLimit(unsaved?range:DefaultFillRange));
+   }
    return result;
   }
 
@@ -162,7 +165,8 @@ namespace RoadStyleIntoKorea {
   }
   // A cap is only a picking/rendering boundary. Never turn two disconnected
   // strokes into a polygon just because they face each other.
-  const float MaxOpening=24f;
+  const int DefaultFillRange=1;
+  static float FillOpeningLimit(int range)=>range==0?8f:range==2?48f:24f;
   static bool BlocksOpening(FillSpan span,FillVertex start,FillVertex end){
    var a=start.Position;var b=end.Position;
    if(math.any(span.Max<math.min(a,b)-new float3(.2f,.45f,.2f))||
@@ -200,7 +204,7 @@ namespace RoadStyleIntoKorea {
    if(saved!=null)foreach(var span in saved)if(BlocksOpening(span,start,end))return true;
    return false;
   }
-  static void CloseOpenChains(List<FillVertex> vertices,List<FillSpan> spans,List<FillSpan> saved){
+  static void CloseOpenChains(List<FillVertex> vertices,List<FillSpan> spans,List<FillSpan> saved,float openingLimit){
    var walked=new HashSet<FillSpan>();
    var caps=new List<FillSpan>();
    foreach(var start in vertices){
@@ -215,7 +219,7 @@ namespace RoadStyleIntoKorea {
     }
     if(at==start||at.Links.Count!=1||start.AmbiguousEnd||at.AmbiguousEnd)continue;
     float gap=math.distance(start.Position.xz,at.Position.xz);
-    if(gap<.2f||gap>MaxOpening||gap>length*.8f||math.abs(start.Position.y-at.Position.y)>.45f+.18f*gap)continue;
+    if(gap<.2f||gap>openingLimit||gap>length*.8f||math.abs(start.Position.y-at.Position.y)>.45f+.18f*math.min(gap,FillOpeningLimit(DefaultFillRange)))continue;
     bool stored=start.Links[0].Source.Fill!=0;
     if(stored){
      // Saved groups without an explicit closing side predate open fills. Do not
@@ -243,7 +247,7 @@ namespace RoadStyleIntoKorea {
     cap.Start.Links.Add(cap);cap.End.Links.Add(cap);spans.Add(cap);
    }
   }
-  static void TraceFillGroup(List<FillEdge> edges,List<FillRegion> result,List<FillSpan> saved){
+  static void TraceFillGroup(List<FillEdge> edges,List<FillRegion> result,List<FillSpan> saved,float openingLimit){
    var vertices=new List<FillVertex>();
    var buckets=edges.Count>=24?new Dictionary<int2,List<FillVertex>>():null;
    FillVertex Vertex(float3 p){
@@ -298,7 +302,7 @@ namespace RoadStyleIntoKorea {
    }
 
    CloseSmallGaps(vertices,spans,saved);
-   CloseOpenChains(vertices,spans,saved);
+   CloseOpenChains(vertices,spans,saved,openingLimit);
    // Strip dangling continuations first. What remains is independent of the
    // drawing order and of which endpoint was drawn first.
    var leaves=new List<FillVertex>();

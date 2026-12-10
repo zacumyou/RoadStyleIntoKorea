@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Colossal.Mathematics;
 using Unity.Mathematics;
 namespace RoadStyleIntoKorea {internal static class RenderReusePolicy {
+ internal static bool WideIndices(int vertexCount)=>vertexCount>ushort.MaxValue;
  internal static Bezier4x3 Raise(Bezier4x3 c,float dy){var d=new float3(0,dy,0);return new Bezier4x3(c.a+d,c.b+d,c.c+d,c.d+d);}
  internal static bool VerticalShift(Bezier4x3 a,Bezier4x3 b,float dy)=>Geometry.SameCurve(Raise(a,dy),b);
  internal static bool SameIndices(List<int> a,List<int> b){if(a==null||a.Count!=b.Count)return false;for(int i=0;i<a.Count;i++)if(a[i]!=b[i])return false;return true;}

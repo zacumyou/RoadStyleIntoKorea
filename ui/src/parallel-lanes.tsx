@@ -1,3 +1,4 @@
+import {SearchField} from "./search-field";
 import {useSurfaceMotion} from "./surface-motion";
 import plusIcon from './plus.svg';
 import minusIcon from './minus.svg';
@@ -6,7 +7,7 @@ import {bindValue,useValue,trigger} from 'cs2/api';
 import {Tooltip,Scrollable} from "cs2/ui";
 import {Button} from "./controls";
 import {useLocalization} from 'cs2/l10n';
-import {localize} from './localization';
+import {localeAttributes,localize} from './localization';
 import styles from './menu.module.css';
 import fallback from './parallel-lane.svg';
 import connectIcon from './connect-ends.svg';
@@ -66,6 +67,7 @@ export function ParallelLanes(){
  const {translate}=useLocalization();const t=localize(translate,translate('RSIK.Menu.Language','en')==='ko');
  const connect=useValue(connect$),raw=useValue(catalog$),selected=useValue(asset$),status=useValue(status$),reverse=useValue(reverse$),busy=useValue(busy$),offset=useValue(offset$),height=useValue(height$);
  const [query,setQuery]=React.useState(''),[onlyCSKR,setOnlyCSKR]=React.useState(true),[rows,setRows]=React.useState({first:0,end:5});
+ const start=localeAttributes(translate).dir==='rtl'?'right':'left';
  const history=useValue(history$);
  const [sort,setSort]=React.useState<typeof sortModes[number]>('Recent');
  const rank=React.useMemo(()=>new Map(history.split('\n').map((id,i)=>[id,i])),[history]);
@@ -104,12 +106,11 @@ export function ParallelLanes(){
   <div ref={frame} className={styles.parallelBrowser} onScrollCapture={e=>{scroll.current=e.target as HTMLElement;measure();}}>
   <Scrollable className={styles.parallelViewport} vertical horizontal={false} trackVisibility="scrollable" smooth={false}>
   <div className={styles.modeButtons}><Button disabled={busy} selected={connect} aria-pressed={connect} onSelect={()=>set('parallelConnect',!connect)}><img className={styles.parallelConnectIcon} src={connectIcon}/>{t('RSIK.Parallel.Connect')}</Button></div>
-  {connect&&<div className={styles.hint}>{t('RSIK.Parallel.ConnectHelp')}</div>}
-  <div className={styles.parallelSearch}><input disabled={busy} aria-label={t('RSIK.Parallel.Search')} placeholder={t('RSIK.Parallel.Search')} value={query} onChange={e=>{setQuery(e.target.value);}} onFocus={()=>set('menuSearchFocus',true)} onBlur={()=>set('menuSearchFocus',false)} onKeyDown={e=>e.stopPropagation()}/></div><div className={styles.parallelFilterRow}><Button className={styles.parallelToggle} role="switch" aria-checked={onlyCSKR} disabled={busy} selected={onlyCSKR} aria-pressed={onlyCSKR} onSelect={()=>{setOnlyCSKR(!onlyCSKR);}}><span className={styles.parallelToggleTrack}><span/></span>{t('RSIK.Parallel.CSKR')}</Button>
+  <div className={styles.searchRow}><SearchField value={query} onChange={setQuery} disabled={busy} label={t('RSIK.Parallel.Search')} clearLabel={t('RSIK.UI.ClearSearch')}/></div><div className={styles.parallelFilterRow}><Button className={styles.parallelToggle} role="switch" aria-checked={onlyCSKR} disabled={busy} selected={onlyCSKR} aria-pressed={onlyCSKR} onSelect={()=>{setOnlyCSKR(!onlyCSKR);}}><span className={styles.parallelToggleTrack}><span/></span>{t('RSIK.Parallel.CSKR')}</Button>
    <SortPicker value={sort} disabled={busy} label={mode=>t('RSIK.Parallel.Sort'+mode)} onChange={setSort}/></div>
   {active&&<div className={styles.parallelSelectionBar}><img src={active.icon||fallback} onError={e=>{e.currentTarget.onerror=null;e.currentTarget.src=fallback;}}/><div className={styles.parallelSelectionText}><div className={styles.parallelSelectionLabel}>{t('RSIK.UI.Selected')}</div><div className={styles.parallelSelectionName}>{label(active)}</div></div></div>}
-   <div ref={spacer} style={{height:Math.ceil(visible.length/3)*104+'rem',flexShrink:0,position:'relative'}}>{visible.slice(rows.first*3,rows.end*3).map((a,n)=>{const index=rows.first*3+n;return <div key={a.id} className={styles.parallelVirtualCard} style={{top:Math.floor(index/3)*104+'rem',left:index%3*33.333+'%'}}><Tooltip tooltip={label(a)+' · '+a.id}><Button disabled={busy} selected={selected===a.id} aria-pressed={selected===a.id} onSelect={()=>set('parallelAsset',a.id)}><img src={a.icon||fallback} onError={e=>{if(e.currentTarget.getAttribute('src')!==fallback)e.currentTarget.src=fallback;}}/><span>{label(a)}</span></Button></Tooltip></div>;})}</div>
-   {visible.length===0&&<div className={styles.hint}>{t('RSIK.UI.NoMatchingTools')}</div>}
+   <div ref={spacer} style={{height:Math.ceil(visible.length/3)*104+'rem',flexShrink:0,position:'relative'}}>{visible.slice(rows.first*3,rows.end*3).map((a,n)=>{const index=rows.first*3+n;return <div key={a.id} className={styles.parallelVirtualCard} style={{top:Math.floor(index/3)*104+'rem',[start]:index%3*33.333+'%'}}><Tooltip tooltip={label(a)===a.id?a.id:label(a)+' · '+a.id}><Button disabled={busy} selected={selected===a.id} aria-pressed={selected===a.id} onSelect={()=>set('parallelAsset',a.id)}><img src={a.icon||fallback} onError={e=>{if(e.currentTarget.getAttribute('src')!==fallback)e.currentTarget.src=fallback;}}/><span>{label(a)}</span></Button></Tooltip></div>;})}</div>
+   {visible.length===0&&<div className={styles.hint}>{t('RSIK.UI.NoResults')}</div>}
   </Scrollable></div>
   <div className={styles.parallelFooter}>
   <div className={styles.parallelAdjustments}>
@@ -124,7 +125,7 @@ export function ParallelLanes(){
     </div>)}
   </div>
   <div className={styles.modeButtons}><Button disabled={busy} selected={reverse} aria-pressed={reverse} onSelect={()=>set('parallelReverse',!reverse)}>{t('RSIK.Parallel.Reverse')}</Button></div>
-  <div className={styles.hint}>{t(status)}</div>
+  <div className={styles.hint}>{t(connect&&(status==='RSIK.Parallel.Pick'||status==='RSIK.Parallel.Place')?'RSIK.Parallel.ConnectHelp':status)}</div>
   </div>
  </div>;
 }

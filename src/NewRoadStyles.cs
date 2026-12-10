@@ -96,7 +96,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   if(!reverse){CopyChoiceBuffer(road,old.Paving);CopyChoiceBuffer(road,old.Curb);CopyChoiceBuffer(road,old.Gutter);copied|=old.Paving!=null||old.Curb!=null||old.Gutter!=null;}
   if(old.Manual!=null&&!EntityManager.HasBuffer<ManualDecalChoice>(road)){
    var target=EntityManager.AddBuffer<ManualDecalChoice>(road);
-   foreach(var item in old.Manual)if(item.Kind==9||item.Kind==10||InPiece(piece,old.Arc,item.T)){
+   foreach(var item in old.Manual)if(item.Kind==9||item.Kind==10||item.Kind==7&&item.Symbol==DividerStylePolicy.WhiteSolid||InPiece(piece,old.Arc,item.T)){
     var c=item;c.T=piece.Nearest(old.Arc.At(old.Arc.Length*item.T));if(reverse){c.Offset=-c.Offset;c.Reverse=!c.Reverse;}target.Add(c);copied=true;
    }
   }

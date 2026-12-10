@@ -29,6 +29,7 @@ namespace RoadStyleIntoKorea {
             TraceCrossingEntity("created",owner,e,prefab);
 #endif
 
+            EntityManager.SetComponentData(e,new GeneratedPaint{CreationOwner=owner});
             EntityManager.SetComponentData(e,new Owner(owner));
             EntityManager.SetComponentData(e,new PrefabRef{m_Prefab=prefab});
             EntityManager.SetComponentData(e,new Curve{m_Bezier=curve,m_Length=length});
@@ -53,6 +54,7 @@ namespace RoadStyleIntoKorea {
                     TraceCrossingEntity("created",owner,e,prefab);
 #endif
 
+                    EntityManager.SetComponentData(e,new GeneratedPaint{CreationOwner=owner});
                     EntityManager.SetComponentData(e,new Owner(owner));
                     EntityManager.SetComponentData(e,new PrefabRef{m_Prefab=prefab});
                     EntityManager.SetComponentData(e,curves[i]);

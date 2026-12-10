@@ -23,6 +23,15 @@ namespace RoadStyleIntoKorea
             float y=PavingTopHeight!=null?PavingTopHeight(p):NativeHeight==null?float.NaN:NativeHeight(p);
             return math.isfinite(y)?y:Geometry.Position(Road.Curve,Road.Nearest(p)).y+Top;
         }
+        float UncutHeight(float3 point,float roadY,float depth){
+            float y=roadY+math.lerp(Bottom,Top,math.smoothstep(0,Ramp,depth));
+            if(FlushApron||!HeightsPrepared||depth<-.001f)return y;
+            float native=NativeHeight?.Invoke(point)??float.NaN;
+            float paving=PavingTopHeight?.Invoke(point)??float.NaN;
+            if(math.isfinite(native))y=math.max(y,native);
+            if(math.isfinite(paving))y=math.max(y,paving);
+            return y;
+        }
         float CutHeight(float along,float depth){
             // Clipping changes the footprint, not the vertical placement.
             // Match the established uncut apron instead of descending to terrain
@@ -69,7 +78,7 @@ namespace RoadStyleIntoKorea
         internal float SurfaceHeight(float3 point){
             float t=Road.Nearest(point);var center=Geometry.Position(Road.Curve,t);
             float depth=math.dot(point-center,Geometry.Left(Geometry.Tangent(Road.Curve,t)))*Side-Inner;
-            return CutSurface?CutHeight(Road.Distance(t)-Distance,depth):center.y+math.lerp(Bottom,Top,math.smoothstep(0,Ramp,depth));
+            return CutSurface?CutHeight(Road.Distance(t)-Distance,depth):UncutHeight(point,center.y,depth);
         }
         internal float HalfSpan(float depth)=>Width*.5f+Radius-math.sqrt(math.max(0,Radius*Radius-math.pow(Radius-math.clamp(depth,0,Radius),2)));
         // Same piecewise boundary as the native clipping cells, including the
@@ -83,7 +92,7 @@ namespace RoadStyleIntoKorea
         internal float3 Point(float along,float depth)
         {
             var p=RawPoint(along,depth);
-            p.y=CutSurface?CutHeight(along,depth):p.y+math.lerp(Bottom,Top,math.smoothstep(0,Ramp,depth));
+            p.y=CutSurface?CutHeight(along,depth):UncutHeight(p,p.y,depth);
             return p;
         }
         internal Bezier4x3 Bend(int end,float inset)
@@ -156,7 +165,8 @@ namespace RoadStyleIntoKorea
              name.StartsWith("Highway Drive Piece ",System.StringComparison.OrdinalIgnoreCase)||
              name.StartsWith("Alley Drive Piece ",System.StringComparison.OrdinalIgnoreCase));
         internal float2 Origin,DX,DZ,Anchor;
-        internal float MinX,MaxX;
+        internal float MinX,MaxX,WorldScale;
+        internal float2 TopUV(float3 position,float2 coordinates)=>WorldScale>0?position.xz*WorldScale:Map(coordinates);
         internal float2 Map(float2 metres){
             float width=MaxX-MinX;
             float phase=math.frac((metres.x-MinX)/(2*width))*2;

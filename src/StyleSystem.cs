@@ -27,7 +27,7 @@ namespace RoadStyleIntoKorea
         public void Serialize<T>(T w) where T:IWriter {w.Write(1);w.Write(Left);w.Write(Right);}
         public void Deserialize<T>(T r) where T:IReader {r.Read(out int version);r.Read(out Left);r.Read(out Right);if(version!=1){Left=Right=0;}}
     }
-    public struct GeneratedPaint : IComponentData, ISerializable { public void Serialize<T>(T w) where T:IWriter {w.Write(1);} public void Deserialize<T>(T r) where T:IReader {r.Read(out int version);} }
+    public struct GeneratedPaint : IComponentData, ISerializable { internal Entity CreationOwner; public void Serialize<T>(T w) where T:IWriter {w.Write(1);} public void Deserialize<T>(T r) where T:IReader {r.Read(out int version);} }
     public struct OriginalPaintHidden : IComponentData, ISerializable { public void Serialize<T>(T w) where T:IWriter {w.Write(1);} public void Deserialize<T>(T r) where T:IReader {r.Read(out int version);} }
     public partial class StyleSystem : GameSystemBase
     {
@@ -37,6 +37,7 @@ namespace RoadStyleIntoKorea
             internal readonly List<FillVisual> Fills=new List<FillVisual>();
             internal readonly List<Entity> Paint=new List<Entity>();
             internal int RegistrationHint=-1;
+            internal long AuditId;
             internal readonly List<Entity> CrossPaint=new List<Entity>();
             internal readonly HashSet<Entity> CrossHidden=new HashSet<Entity>();
             internal bool FullMarkings;
@@ -45,7 +46,7 @@ namespace RoadStyleIntoKorea
             internal readonly HashSet<Entity> CenterHidden=new HashSet<Entity>();
             internal readonly List<Entity> EdgeJoins=new List<Entity>();
             internal readonly List<Entity> PavingPaint=new List<Entity>();
-            internal readonly HashSet<PavingFaceKey> PavingFaces=new HashSet<PavingFaceKey>();
+            internal HashSet<PavingFaceKey> PavingFaces;
             internal string PavingRenderHistory="root";
             internal bool StagePavingUploads;internal readonly WorkQueue<PavingBatch> PavingUploads=new WorkQueue<PavingBatch>();
             internal bool BatchPaving;internal readonly List<PavingBatch> PavingBatches=new List<PavingBatch>();
@@ -161,7 +162,7 @@ namespace RoadStyleIntoKorea
 #if RSIK_DIAGNOSTICS
             PruneCrossingWatches();
 #endif
-            var updateWatch=Stopwatch.StartNew();try{TickBridgeCommands();UpdateWithTrace();}finally{TickLoadProgress();previousStyleWorkMs=(float)updateWatch.Elapsed.TotalMilliseconds;TestTrace.Tick(queue.Count,records.Count,loadRestorePending||progressiveLoad,UnityEngine.Time.unscaledDeltaTime);TestTrace.State("pending",pending.Count);TestTrace.State("deferredLoad",deferredLoad.Count);TestTrace.State("curbs",curbDirty.Count);TestTrace.State("manual",manualDirty.Count);TestTrace.State("guides",guideDirty.Count);TestTrace.State("approaches",approachPending.Count);TestTrace.State("topology",topologyDirty.Count);}
+            var updateWatch=FrameTimer.StartNew();try{TickBridgeCommands();UpdateWithTrace();}finally{TickLoadProgress();previousStyleWorkMs=(float)updateWatch.Milliseconds;TestTrace.Tick(queue.Count,records.Count,loadRestorePending||progressiveLoad,UnityEngine.Time.unscaledDeltaTime);TestTrace.State("pending",pending.Count);TestTrace.State("deferredLoad",deferredLoad.Count);TestTrace.State("curbs",curbDirty.Count);TestTrace.State("manual",manualDirty.Count);TestTrace.State("guides",guideDirty.Count);TestTrace.State("approaches",approachPending.Count);TestTrace.State("topology",topologyDirty.Count);}
         }}
         void UpdateWithTrace()
         {using(TestTrace.Measure("StyleSystem.UpdateWithTrace")){
@@ -170,22 +171,23 @@ namespace RoadStyleIntoKorea
             TickFillEditor();
             FlushSideRoadEdgesAfterPaving();
             ReleaseDeletedStyleOwners();if(!cityLoading&&!loadRestorePending)CollectNewRoadStyles();
-            var frameWork=Stopwatch.StartNew();double bulkBudget=defaultsReplacing?DefaultFrameBudget():ApplyAllPolicy.FrameMilliseconds;
+            var frameWork=FrameTimer.StartNew();double bulkBudget=defaultsReplacing?DefaultFrameBudget():ApplyAllPolicy.FrameMilliseconds;
             BeginScheduledRestore();
             // Do not consume or replace an incomplete initial selection snapshot.
             if(loadRestorePending&&!restoreRequested&&S.Enabled)return;
             PruneRefreshScopes();CollectTopology();
             AdmitLoadWork();
-            AuditPaint();
+            // Leave deletion, topology and load work active. Only defer optional background repairs.
+            if(!NativeLaneBusy()||loadBatchActive)AuditPaint();
             CheckNativeCrossings();
             double restoreBudget=LoadBudgetPolicy.RestoreBudget(UnityEngine.Time.unscaledDeltaTime,previousStyleWorkMs,LoadingThroughput);
-            bool LoadTimeRemaining()=>!loadBatchActive||frameWork.Elapsed.TotalMilliseconds<restoreBudget;
+            bool LoadTimeRemaining()=>!loadBatchActive||frameWork.Milliseconds<restoreBudget;
             bool localFrame=!restoreRequested&&S.Enabled&&TickLocalStyles();
             PromoteUserWork();
             bool guideFrame=!restoreRequested&&(guideCommands.Count>0||guideDirty.Count>0);
             if(!restoreRequested&&S.Enabled&&(guideCommands.Count>0||!localFrame&&LoadTimeRemaining()&&WorkSchedulingPolicy.GuidesFirst(UnityEngine.Time.frameCount,queue.Count>0)))TickGuides();
             if(defaultsReplacing&&defaultsFinalizing&&!restoreRequested&&S.Enabled)
-                for(int step=1;step<16&&frameWork.Elapsed.TotalMilliseconds<bulkBudget;step++){
+                for(int step=1;step<16&&frameWork.Milliseconds<bulkBudget;step++){
                     int before=guideDirty.Count+guideCommands.Count;if(before==0)break;
                     TickGuides();if(guideDirty.Count+guideCommands.Count>=before)break;
                 }
@@ -195,14 +197,14 @@ namespace RoadStyleIntoKorea
                     TickGuides();if(guideDirty.Count+guideCommands.Count>=before)break;
                     TestTrace.Count("load.guidesBatched");
                 }
-            if(loadBatchActive&&guideFrame&&frameWork.Elapsed.TotalMilliseconds>=restoreBudget)return;
+            if(loadBatchActive&&guideFrame&&frameWork.Milliseconds>=restoreBudget)return;
             bool auxiliaryFrame=WorkSchedulingPolicy.AuxiliaryFirst(UnityEngine.Time.frameCount,queue.Count>0);
             if(!localFrame&&auxiliaryFrame&&crossingDistancePriority.Count==0&&LoadTimeRemaining()&&!restoreRequested&&S.Enabled)TickAuxiliary();
             // Advance cheap iterator stages in the same frame, within the shared budget.
             if(defaultsReplacing&&!localFrame&&!restoreRequested&&S.Enabled&&crossingDistancePriority.Count==0){
                 // Bulk application can spend more time per frame than live editing.
                 // Each tick retains its native Created/ownership guards; stop if blocked.
-                for(int step=1;step<ApplyAllPolicy.StageLimit&&frameWork.Elapsed.TotalMilliseconds<bulkBudget;step++)
+                for(int step=1;step<ApplyAllPolicy.StageLimit&&frameWork.Milliseconds<bulkBudget;step++)
                     if(!(TickAuxiliary()))break;
             }else if(loadBatchActive&&!localFrame&&auxiliaryFrame&&!restoreRequested&&S.Enabled)
                 for(int step=1;step<64&&LoadTimeRemaining();step++){
@@ -220,8 +222,8 @@ namespace RoadStyleIntoKorea
             }
             if(restoring)
             {
-                var timer=Stopwatch.StartNew();int n=0;
-                while(queue.Count>0&&n++<math.clamp(S.RoadsPerFrame,1,64)&&timer.Elapsed.TotalMilliseconds<math.clamp(S.Milliseconds,1,8))Release(queue.Dequeue());
+                var timer=FrameTimer.StartNew();int n=0;
+                while(queue.Count>0&&n++<math.clamp(S.RoadsPerFrame,1,64)&&timer.Milliseconds<math.clamp(S.Milliseconds,1,8))Release(queue.Dequeue());
                 Status=queue.Count==0?"원래 표지 복원 완료 / Originals restored":"복원 중 / Restoring: "+queue.Count;
                 if(queue.Count==0){restoring=false;pending.Clear();}return;
             }
@@ -237,7 +239,7 @@ namespace RoadStyleIntoKorea
             int attempts=queue.Count;
             // Avoid waiting on all game jobs when this frame cannot execute work.
             bool workSynchronized=false;
-            while(count<ownerLimit&&watch.Elapsed.TotalMilliseconds<timeLimit)
+            while(count<ownerLimit&&watch.Milliseconds<timeLimit)
             {
                 if(queue.Count==0||attempts<=0){
                     // Refill only within the existing shared budget. Each admission
@@ -327,7 +329,7 @@ namespace RoadStyleIntoKorea
                 if(!loadBatchActive&&!defaultsReplacing)break;
             }
             if(loadBatchActive){
-                TestTrace.Count(watch.Elapsed.TotalMilliseconds>=timeLimit?"load.frameBudgetStop":queue.Count>0?"load.frameBlockedOrQuotaStop":"load.frameMainDrained");
+                TestTrace.Count(watch.Milliseconds>=timeLimit?"load.frameBudgetStop":queue.Count>0?"load.frameBlockedOrQuotaStop":"load.frameMainDrained");
                 TestTrace.Sample("Budget.RestoreAvailable",(long)(timeLimit*Stopwatch.Frequency/1000));
                 TestTrace.Sample("Budget.RestoreUsedBeforeTail",watch.ElapsedTicks);
             }
@@ -857,7 +859,9 @@ namespace RoadStyleIntoKorea
             if(!records.TryGetValue(owner,out var r))return;
             ClearSideRoadMarks(r);ClearEdgeBundle(r,false);ClearEdgeBundle(r,true);
             foreach(var entity in r.Hidden)RestoreHidden(entity,r);
-            foreach(var entity in r.Paint)if(!r.PavingPaint.Contains(entity)&&EntityManager.Exists(entity)&&!EntityManager.HasComponent<Deleted>(entity))RetirePaint(entity);
+            BeginPaintRetirement();
+            try{foreach(var entity in r.Paint)if(!r.PavingPaint.Contains(entity))RetirePaint(entity);}
+            finally{EndPaintRetirement();}
             r.CrossPaint.Clear();r.CrossHidden.Clear();r.CenterPaint.Clear();r.CenterHidden.Clear();r.Paint.Clear();r.Paint.AddRange(r.PavingPaint);r.Hidden.Clear();r.EdgeHidden.Clear();r.EdgePaint.Clear();r.EdgeJoins.Clear();
         }
         void Release(Entity owner)
@@ -876,9 +880,9 @@ namespace RoadStyleIntoKorea
         {
             invisiblePrefabNames.Clear();lastFillGroupOwners.Clear();currentFillGroupOwners.Clear();
             foreach(var workOwner in new List<Entity>(ownerWork.Keys))CancelOwnerWork(workOwner);crossRefreshWindows.Clear();using(TestTrace.Measure("StyleSystem.Clear")){
-            CancelFillEditNow();fillCommandPending=false;fillRestoreOwners.Clear();fillSurfaceQueue.Clear();ClearRenderReuse();hiddenBundleOwners.Clear();RestorePreviewAttachments();previewVisibleOwners.Clear();nextAssetRefresh=0;crossingDistanceEdits.Clear();crossingDistancePriority.Clear();
+            CancelFillEditNow();fillCommandPending=false;fillRestoreOwners.Clear();fillSurfaceQueue.Clear();fillPreviewSurfaces=0;ClearRenderReuse();hiddenBundleOwners.Clear();RestorePreviewAttachments();previewVisibleOwners.Clear();nextAssetRefresh=0;crossingDistanceEdits.Clear();crossingDistancePriority.Clear();
             EntityManager.CompleteAllTrackedJobs();
-            nodeSurfaceCandidates.Clear();nodeSurfaceStamps.Clear();nodeSurfaceRevision=-1;ClearDriveways();
+            junctionTrafficCache.Clear();nodeSurfaceCandidates.Clear();nodeSurfaceStamps.Clear();nodeSurfaceRevision=-1;ClearDriveways();
             RestoreWalkHeights();removedPaint.Clear();paintAudit.Clear();nextPaintAudit=0;localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();restoreRequested=false;laneRefreshStamps.Clear();ownerShapes.Clear();nativeCrossingRequests.Clear();nativeCrossingWaiting.Clear();
             CancelDefaultReplacement();dragStyleCommands.Clear();newRoadStyles.Clear();targetedActive=false;bulkRoads.Clear();crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();RestoreDividerMeshes();RestoreTransportMaterials();transportScanned=false;transportSettingsSeen=false;ClearNewRoadStyles();renderRepair.Clear();renderRepairPending.Clear();
             captureOwners.Clear();
@@ -909,6 +913,8 @@ namespace RoadStyleIntoKorea
             if(ownerShapes.TryGetValue(owner,out var shape))foreach(var neighbor in shape.Connections)NoteTopology(neighbor);
             foreach(var neighbor in DirectRefreshNeighbors(owner))NoteTopology(neighbor);
             NoteTopology(owner);topologyUrgent=topologyDirty.Count>0;
+            CancelApproachWork(owner);
+            approachPending.Remove(owner);approachStopsPending.Remove(owner);approachVisualOnly.Remove(owner);
             Release(owner);ReleaseGuides(owner);ReleaseApproach(owner);ReleaseManual(owner);ReleaseCurb(owner);
             ownerShapes.Remove(owner);
         }

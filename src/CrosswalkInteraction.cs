@@ -10,7 +10,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   var roads=new System.Collections.Generic.HashSet<Entity>();foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(target,true))if(IsRoad(c.m_Edge))roads.Add(c.m_Edge);
   return roads.Count>=3?target:Entity.Null;
  }
- internal void JunctionCrosswalkTool(Entity node,Game.Rendering.OverlayRenderSystem.Buffer draw,bool apply,bool forceArrows){
+ internal void JunctionCrosswalkTool(Entity node,Game.Rendering.OverlayRenderSystem.Buffer draw,bool apply,bool? pedestrianArrows){
   if(!SafeNode(node))return;
   var roads=new System.Collections.Generic.HashSet<Entity>();foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(IsRoad(c.m_Edge))roads.Add(c.m_Edge);
   foreach(var road in roads){
@@ -18,10 +18,21 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    foreach(var lane in NearbyCrossings(road))if(CrossingRoad(lane,out bool side)==road&&side==start){curve=CrosswalkCurve(lane);exists=true;draw.DrawCurve(new UnityEngine.Color(.1f,.85f,1,.65f),curve,CrosswalkStylePolicy.Width((int)S.CrosswalkBrush),new float2(0));}
    if(!exists){if(!TryNewCrosswalkPreview(road,start,out curve))continue;draw.DrawCurve(new UnityEngine.Color(.1f,.85f,1,.65f),curve,CrosswalkStylePolicy.Width((int)S.CrosswalkBrush),new float2(0));}
    if(apply){var owner=road;var atStart=start;var point=Geometry.Position(curve,.5f);int size=(int)S.CrosswalkBrush;
-    localStyleCommands.Enqueue(()=>{if(!IsRoad(owner))return;var ends=EntityManager.GetComponentData<Edge>(owner);if((atStart?ends.m_Start:ends.m_End)!=node)return;var previous=S.CrosswalkBrush;try{S.CrosswalkBrush=(CrosswalkSize)size;PrepareToolTarget(owner);ChooseCrosswalk(owner,point,false,forceArrows,atStart);}finally{S.CrosswalkBrush=previous;}});
+    localStyleCommands.Enqueue(()=>{if(!IsRoad(owner))return;var ends=EntityManager.GetComponentData<Edge>(owner);if((atStart?ends.m_Start:ends.m_End)!=node)return;var previous=S.CrosswalkBrush;try{S.CrosswalkBrush=(CrosswalkSize)size;PrepareToolTarget(owner);ChooseCrosswalk(owner,point,false,pedestrianArrows,atStart);}finally{S.CrosswalkBrush=previous;}});
    }
   }
   if(apply){targetedActive=true;PrioritizeUserEdit();}
+ }
+ float CrosswalkRoadWidth(Entity road){
+  if(EntityManager.HasComponent<Composition>(road)){
+   var composition=EntityManager.GetComponentData<Composition>(road).m_Edge;
+   if(EntityManager.HasComponent<NetCompositionData>(composition)){
+    float width=EntityManager.GetComponentData<NetCompositionData>(composition).m_Width;
+    if(width>0&&math.isfinite(width))return width;
+   }
+  }
+  var prefab=Prefab(road);
+  return EntityManager.HasComponent<NetGeometryData>(prefab)?EntityManager.GetComponentData<NetGeometryData>(prefab).m_DefaultWidth:0;
  }
  bool ForceCrosswalkArrows(Entity lane){
   var road=CrossingRoad(lane,out bool start);if(road==Entity.Null||!EntityManager.HasComponent<CrosswalkChoice>(road))return false;

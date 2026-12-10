@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Serialization.Entities;
 using Colossal.Mathematics;
 using Game.Net;
@@ -43,11 +43,22 @@ public partial class StyleSystem {
    HideCenterOriginals(path,lanes,record);
   }
  }
+ void RefreshUTurnMarkings(Entity edge){
+  ClearLinePlans();
+  EnqueueCenterOnly(edge);
+  var ends=EntityManager.GetComponentData<Edge>(edge);
+  void RefreshNode(Entity node){
+   if(!SafeNode(node))return;
+   EnqueueCenterOnly(node);EnqueueEdgeOnly(node);QueueDerivedGuide(node,edge);
+  }
+  RefreshNode(ends.m_Start);
+  if(ends.m_End!=ends.m_Start)RefreshNode(ends.m_End);
+ }
  internal void AdjustUTurnLength(Entity edge,int delta){
   int previous=S.UTurnZoneLength;
   S.UTurnZoneLength=(int)UTurnRoutePolicy.ClampLength(S.UTurnZoneLength+delta);
   if(ManualUTurnAllowed(edge)&&EntityManager.HasComponent<UTurnChoice>(edge)){
-   var c=EntityManager.GetComponentData<UTurnChoice>(edge);c.Length=UTurnRoutePolicy.ClampLength(c.Length+delta);S.UTurnZoneLength=(int)c.Length;EntityManager.SetComponentData(edge,c);EnqueueCenterOnly(edge);
+   var c=EntityManager.GetComponentData<UTurnChoice>(edge);c.Length=UTurnRoutePolicy.ClampLength(c.Length+delta);S.UTurnZoneLength=(int)c.Length;EntityManager.SetComponentData(edge,c);RefreshUTurnMarkings(edge);
   }
   if(previous!=S.UTurnZoneLength)PlayStyleSound(StyleSound.Point);
   InvalidateToolPreview();Status="유턴 점선 길이 / U-turn length: "+S.UTurnZoneLength+"m (4–24m)";
@@ -56,7 +67,7 @@ public partial class StyleSystem {
  Geometry.Arc uturnRoad;
  readonly List<Geometry.Arc> uturnPreview=new List<Geometry.Arc>();
  internal void UTurnTool(Entity edge,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer buffer,bool apply,bool reset){
-  if(reset&&S.Enabled){if(EntityManager.HasComponent<UTurnChoice>(edge)){EntityManager.RemoveComponent<UTurnChoice>(edge);EnqueueCenterOnly(edge);}return;}
+  if(reset&&S.Enabled){if(EntityManager.HasComponent<UTurnChoice>(edge)){EntityManager.RemoveComponent<UTurnChoice>(edge);RefreshUTurnMarkings(edge);}return;}
   if(!ManualUTurnAllowed(edge)){Status="유턴 점선: 왕복 3차로 이상, 중앙분리대 없는 도로 / Requires opposing traffic, 3+ lanes, no median";return;}
   if(uturnPreviewEdge!=edge||uturnPreviewRevision!=toolRevision){
    uturnPreviewEdge=edge;uturnPreviewRevision=toolRevision;uturnRoad=new Geometry.Arc(CurveOf(edge));uturnPreview.Clear();var lanes=Lanes(edge);
@@ -75,7 +86,7 @@ public partial class StyleSystem {
    if(!EntityManager.HasComponent<UTurnChoice>(edge))EntityManager.AddComponent<UTurnChoice>(edge);
    EntityManager.SetComponentData(edge,new UTurnChoice{Position=position,Length=UTurnRoutePolicy.ClampLength(S.UTurnZoneLength),Reverse=math.dot(hit-Geometry.Position(uturnRoad.Curve,position),Geometry.Left(Geometry.Tangent(uturnRoad.Curve,position)))>0});
   }
-  EnqueueCenterOnly(edge);Status="유턴 점선 변경 대기 / U-turn zone queued";
+  RefreshUTurnMarkings(edge);Status="유턴 점선 변경 대기 / U-turn zone queued";
  }
 }}
 

@@ -15,7 +15,7 @@ namespace RoadStyleIntoKorea
             foreach(var connection in EntityManager.GetBuffer<ConnectedEdge>(node,true)){
                 var road=connection.m_Edge;if(!IsRoad(road))continue;
                 hasCenter|=EntityManager.HasComponent<CenterChoice>(road)||EntityManager.HasComponent<UTurnChoice>(road);
-                hasEdge|=EntityManager.HasComponent<EdgeChoice>(road);
+                hasEdge|=HasJunctionEdgeStyle(road)||EntityManager.HasComponent<EdgeChoice>(road);
             }
             if(center&&hasCenter)EnqueueCenterOnly(node);
             if(edge&&hasEdge)EnqueueEdgeOnly(node);

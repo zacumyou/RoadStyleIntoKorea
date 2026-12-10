@@ -47,7 +47,9 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   while(list.Count>0){var e=list.Dequeue();reuse.Held.Remove(e);reuse.Eligible.Remove(e);
    // The old record already handed this entity to the pool. If it changed
    // between work slices, retirement still owns the native buffer detach.
-   if(!Live(e)||EntityManager.HasComponent<Created>(e)){RetirePaint(e);continue;}
+   var parent=PaintParent(e);
+   if(!Live(e)||!EntityManager.HasComponent<GeneratedPaint>(e)||EntityManager.HasComponent<Created>(e)||
+      (lane||parent!=Entity.Null)&&parent!=owner){RetirePaint(e,owner);continue;}
    if(EntityManager.HasComponent<PaintRemovalGroup>(e))EntityManager.RemoveComponent<PaintRemovalGroup>(e);
 
 #if RSIK_DIAGNOSTICS
@@ -77,7 +79,12 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void FinishRenderReuse(RenderReuse reuse){
   if(reuse==null)return;
   var active=currentReuse;currentReuse=null;
-  try{foreach(var e in reuse.Held)RetirePaint(e);foreach(var surface in reuse.Surfaces)surface.Dispose();}
+  try{
+   BeginPaintRetirement();
+   try{foreach(var e in reuse.Held)RetirePaint(e,reuse.Owner);}
+   finally{EndPaintRetirement();}
+   foreach(var surface in reuse.Surfaces)surface.Dispose();
+  }
   finally{if(active!=reuse)currentReuse=active;}
  }
  void ClearRenderReuse(){foreach(var owner in new List<Entity>(renderReuse.Keys))FinishRenderReuse(owner);currentReuse=null;}

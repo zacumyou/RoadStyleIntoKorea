@@ -27,14 +27,17 @@ namespace RoadStyleIntoKorea {
         internal bool Contains(PavingRegion part)=>Regions.Exists(r=>r.Section==part.Section&&r.Kind==part.Kind&&r.Min==part.Min&&r.Max==part.Max);
         internal void Add(List<float3> positions,List<int> indices,float lift){
             if(indices.Count==0)return;
-            var mesh=new Mesh{hideFlags=HideFlags.HideAndDontSave,indexFormat=IndexFormat.UInt32};
             var points=new List<Vector3>(positions.Count);
             foreach(var p in positions)points.Add((Vector3)(p+new float3(0,lift+.035f,0)));
             for(int i=0;i+2<indices.Count;i+=3){
                 float3 a=points[indices[i]],b=points[indices[i+1]],c=points[indices[i+2]];
                 Boundary(a,b);Boundary(b,c);Boundary(c,a);
             }
-            mesh.SetVertices(points);mesh.SetTriangles(indices,0);mesh.UploadMeshData(true);Meshes.Add(mesh);
+            var mesh=new Mesh{hideFlags=HideFlags.HideAndDontSave};
+            try{
+                if(RenderReusePolicy.WideIndices(points.Count))mesh.indexFormat=IndexFormat.UInt32;
+                mesh.SetVertices(points);mesh.SetTriangles(indices,0);mesh.UploadMeshData(true);Meshes.Add(mesh);
+            }catch{UnityEngine.Object.Destroy(mesh);throw;}
         }
     }
     PavingHover pavingHover;
@@ -68,7 +71,7 @@ namespace RoadStyleIntoKorea {
         }
         if(pavingHover.Work==null&&pavingHover.Outline.Count>0){
             var overlay=World.GetOrCreateSystemManaged<OverlayRenderSystem>();var buffer=overlay.GetBuffer(out var writer);writer.Complete();
-            var outline=S.Paving&&S.Enabled?new Color(.28f,.85f,1,.85f):new Color(1,.3f,.2f,.85f);
+            var outline=S.Enabled?new Color(.28f,.85f,1,.85f):new Color(1,.3f,.2f,.85f);
             foreach(var line in pavingHover.Outline.Values)buffer.DrawLine(outline,line,.065f);
             overlay.AddBufferWriter(default);
         }
@@ -79,7 +82,7 @@ namespace RoadStyleIntoKorea {
             pavingHighlight.SetFloat("_TransparentZWrite",0);pavingHighlight.renderQueue=(int)RenderQueue.Transparent;
             HDMaterial.ValidateMaterial(pavingHighlight);
         }
-        pavingHighlight.SetColor("_UnlitColor",S.Enabled&&S.Paving?new Color(.10f,.76f,1,.48f):new Color(1,.22f,.12f,.45f));
+        pavingHighlight.SetColor("_UnlitColor",S.Enabled?new Color(.10f,.76f,1,.48f):new Color(1,.22f,.12f,.45f));
         foreach(var mesh in pavingHover.Meshes)Graphics.DrawMesh(mesh,Matrix4x4.identity,pavingHighlight,0,null,0,null,ShadowCastingMode.Off,false);
     }
  }

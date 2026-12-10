@@ -13,7 +13,7 @@ namespace RoadStyleIntoKorea {
   sealed class NodeCutBinding {internal Entity Road,Node,Original;internal bool Start;internal NativeSideRoadCut Cut;internal List<SideRoadOpening> Openings;}
   readonly Dictionary<Entity,List<NodeCutBinding>> nodeSideRoadCuts=new Dictionary<Entity,List<NodeCutBinding>>();
   sealed class NodeOpeningTarget {
-   internal Entity Road,Node,Composition;internal NodeSideRoadChoice Choice;internal Segment Segment;internal NodeSurfaceSync Sync;internal float Origin,Width;internal SideRoadOpening Opening;internal Geometry.Arc HoverArc;
+   internal Entity Road,Node,Composition;internal NodeSideRoadChoice Choice;internal Segment Segment;internal NodeSurfaceSync Sync;internal float Origin,Width;internal SideRoadOpening Opening;internal Geometry.Arc HoverArc;internal NodeOpeningTarget Peer;internal bool Secondary;
   }
   bool NodeOpening(Entity road,NodeSideRoadChoice choice,out NodeOpeningTarget target,bool probeOnly=false){
    target=null;if(choice.Width<3||!StyleRoad(road)||!EntityManager.HasComponent<Composition>(road))return false;
@@ -35,7 +35,7 @@ namespace RoadStyleIntoKorea {
    if(!NodeSideRoadPolicy.Exterior(strips,choice.Right,choice.Right?origin+width:origin,out lo,out hi,out top))return false;
    float inner=choice.Right?lo:hi,outer=choice.Right?hi:lo;
    var curve=Between(segment.m_Left,segment.m_Right,(inner-origin)/width,0);var arc=new Geometry.Arc(curve);float distance=arc.Distance(choice.T);
-   if(arc.Length<choice.Width+2||!probeOnly&&(distance<choice.Width*.5f+1||arc.Length-distance<choice.Width*.5f+1))return false;
+   if(arc.Length<.2f)return false;
    var at=Geometry.Position(curve,choice.T);var outAt=Geometry.Position(Between(segment.m_Left,segment.m_Right,(outer-origin)/width,0),choice.T);float lateral=math.dot(outAt-at,Geometry.Left(Geometry.Tangent(curve,choice.T)));
    if(math.abs(lateral)<.5f||math.abs(lateral)>16)return false;
    float bottom=data.m_SurfaceHeight.min;
@@ -50,7 +50,32 @@ namespace RoadStyleIntoKorea {
    float radiusLimit=math.max(0,math.min(distance,arc.Length-distance)-choice.Width*.5f);
    bool flush=math.abs(top-bottom)<.005f;
    var opening=new SideRoadOpening{Road=arc,Distance=distance,Width=choice.Width,RadiusLimit=radiusLimit,Side=lateral>=0?1:-1,Inner=0,Outer=math.abs(lateral),Top=top,Bottom=bottom,FlushApron=flush,CutSurface=true,HeightsPrepared=true};
-   target=new NodeOpeningTarget{Road=road,Node=node,Composition=composition,Choice=choice,Segment=segment,Origin=origin,Width=width,Opening=opening,HoverArc=new Geometry.Arc(Between(segment.m_Left,segment.m_Right,(outer-origin)/width,0)),Sync=new NodeSurfaceSync{Enabled=true,Source=choice.Right?data.m_SyncVertexOffsetsRight:data.m_SyncVertexOffsetsLeft,Target=choice.Right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft}};return true;
+   target=new NodeOpeningTarget{Road=road,Node=node,Composition=composition,Choice=choice,Segment=segment,Origin=origin,Width=width,Opening=opening,HoverArc=new Geometry.Arc(Between(segment.m_Left,segment.m_Right,(outer-origin)/width,0)),Sync=new NodeSurfaceSync{Enabled=true,Source=choice.Right?data.m_SyncVertexOffsetsRight:data.m_SyncVertexOffsetsLeft,Target=choice.Right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft}};
+   if(probeOnly)return true;
+   if(choice.Joined){
+    foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true)){
+     var other=link.m_Edge;if(other==road||!StyleRoad(other))continue;
+     for(int side=0;side<2;side++){
+      var c=new NodeSideRoadChoice{Width=choice.Width,T=.5f,Right=side==1,Start=EntityManager.GetComponentData<Edge>(other).m_Start==node};
+      if(NodeOpening(other,c,out var peer,true)&&JoinOpening(target,peer))return PositionOpening(target,choice.T,choice.Width);
+     }
+    }
+    return false;
+   }
+   return PositionOpening(target,choice.T,choice.Width);
+  }
+  static bool JoinOpening(NodeOpeningTarget a,NodeOpeningTarget b){
+   if(a.Node!=b.Node||a.Road==b.Road||math.abs(a.Opening.Top-b.Opening.Top)>.12f||math.abs(a.Opening.Bottom-b.Opening.Bottom)>.12f||
+     !NodeSideRoadPolicy.Combine(a.Opening.Road,b.Opening.Road,a.HoverArc,b.HoverArc,out var inner,out var outer))return false;
+   a.Opening.Road=inner;a.HoverArc=outer;a.Choice.Joined=true;a.Peer=b;b.Secondary=true;b.Opening=a.Opening;return true;
+  }
+  static bool PositionOpening(NodeOpeningTarget target,float t,float width){
+   var o=target.Opening;var arc=o.Road;float d=arc.Distance(t),remaining=math.min(d,arc.Length-d)-width*.5f;
+   if(remaining<.349f)return false;
+   float depth=math.dot(Geometry.Position(target.HoverArc.Curve,t)-Geometry.Position(arc.Curve,t),Geometry.Left(Geometry.Tangent(arc.Curve,t)));
+   if(!math.isfinite(depth)||math.abs(depth)<.5f||math.abs(depth)>16)return false;
+   target.Choice.T=t;target.Choice.Width=width;o.Width=width;o.Distance=d;o.RadiusLimit=remaining;o.Outer=math.abs(depth);o.Side=depth>=0?1:-1;
+   return true;
   }
   readonly Dictionary<Entity,Record> nodeEntranceNativeLines=new Dictionary<Entity,Record>();
   void RestoreNodeEntranceLines(Entity node){
@@ -83,7 +108,7 @@ namespace RoadStyleIntoKorea {
    if(!S.Enabled||!Live(owner))return false;
    bool edgeTarget=StyleRoad(owner)&&EntityManager.HasComponent<Edge>(owner);
    if(!edgeTarget&&!SafeNode(owner))return false;
-   NodeOpeningTarget best=null;float nearest=9;
+   NodeOpeningTarget best=null;float nearest=float.MaxValue;
    if(nodeOpeningHover!=owner||nodeOpeningRevision!=toolRevision||UnityEngine.Time.realtimeSinceStartup>=nodeOpeningNext){
     nodeOpeningHover=owner;nodeOpeningRevision=toolRevision;nodeOpeningNext=UnityEngine.Time.realtimeSinceStartup+.25f;nodeOpeningCandidates.Clear();
     var ends=edgeTarget?EntityManager.GetComponentData<Edge>(owner):default;
@@ -95,16 +120,19 @@ namespace RoadStyleIntoKorea {
     }
    }
    
+   // Resolve saved owners before matching the current brush. A joined opening
+   // may be stored on either approach after entity indices change on reload.
+   if(reset){
+    var ends=edgeTarget?EntityManager.GetComponentData<Edge>(owner):default;
+    best=SavedOpening(edgeTarget?ends.m_Start:owner,hit,ref nearest);
+    if(edgeTarget&&ends.m_End!=ends.m_Start)best=SavedOpening(ends.m_End,hit,ref nearest)??best;
+    if(best==null)return false;
+   }
+   if(!reset)
    foreach(var probe in nodeOpeningCandidates){
-    var arc=probe.HoverArc;if(!arc.MayBeNear(hit,3f,2))continue;
-    float t=arc.Nearest(hit);var point=Geometry.Position(arc.Curve,t);
-    float d=math.distancesq(point.xz,hit.xz);float radius=3f;
-    if(d>radius*radius||math.abs(point.y-hit.y)>2)continue;
-    float score=d/(radius*radius);if(score>=nearest)continue;
-    var candidate=probe.Choice;candidate.T=t;candidate.Width=SideRoadWidth;
-    // A rejected nearer endpoint must not hide another valid sidewalk half.
-    if(!NodeOpening(probe.Road,candidate,out var valid))continue;
-    nearest=score;best=valid;
+    if(!NodeSideRoadPolicy.Pick(probe.Opening.Road,probe.HoverArc,hit,SideRoadWidth,out float t,out float score)||score>=nearest)continue;
+    if(!PositionOpening(probe,t,SideRoadWidth))continue;
+    nearest=score;best=probe;
    }
    if(best==null)return false;
    var node=best.Node;
@@ -112,22 +140,54 @@ namespace RoadStyleIntoKorea {
    draw.DrawCurve(new Color(.1f,.7f,1,.65f),middle,2.8f);
    draw.DrawCircle(new Color(.1f,.85f,1,.95f),border.At(at)+new float3(0,.05f,0),.35f);
    if(!apply&&!reset)return true;
-   var selected=best;localStyleCommands.Enqueue(()=>{
-    if(!NodeOpening(selected.Road,selected.Choice,out var valid)||valid.Node!=node)return;
+   var selected=best;var picked=best.Choice;var chosenWidth=opening.Width;var chosenPoint=opening.Point(0,0);
+   localStyleCommands.Enqueue(()=>{
+    if(!NodeOpening(selected.Road,picked,out var valid)||valid.Node!=node||math.distance(chosenPoint,valid.Opening.Point(0,0))>.25f)return;
+    if(!reset){
+     float limit=chosenWidth*.5f;
+     var prior=SavedOpening(node,chosenPoint,ref limit);
+     if(prior!=null&&prior.Road!=selected.Road)return;
+    }
     if(!EntityManager.HasBuffer<NodeSideRoadChoice>(selected.Road)){if(reset)return;EntityManager.AddBuffer<NodeSideRoadChoice>(selected.Road);}
     var choices=EntityManager.GetBuffer<NodeSideRoadChoice>(selected.Road);int found=-1;
-    for(int i=0;i<choices.Length;i++)if(choices[i].Start==selected.Choice.Start&&choices[i].Right==selected.Choice.Right&&math.abs(choices[i].T-selected.Choice.T)*opening.Road.Length<opening.Width){found=i;break;}
-    if(reset){if(found<0)return;choices.RemoveAt(found);ToolResetHandled=true;}else if(found>=0)choices[found]=selected.Choice;else if(choices.Length<8)choices.Add(selected.Choice);else return;
+    for(int i=0;i<choices.Length;i++)if(reset?choices[i].Equals(picked):choices[i].Start==picked.Start&&choices[i].Right==picked.Right&&NodeOpening(selected.Road,choices[i],out var old)&&math.distance(old.Opening.Point(0,0),chosenPoint)<math.max(old.Opening.Width,chosenWidth)*.65f){found=i;break;}
+    if(reset){if(found<0)return;choices.RemoveAt(found);ToolResetHandled=true;}else if(found>=0)choices[found]=picked;else if(choices.Length<8)choices.Add(picked);else return;
     nodeSideRoadRevision++;nodeOpeningRevision=-1;pavingActive=true;EnqueuePaving(node);targetedActive=true;TestTrace.Event("NODE_SIDE_ROAD_CHOICE","node="+node+" road="+selected.Road+" remove="+reset);
    });targetedActive=true;return true;
+  }
+  NodeOpeningTarget SavedOpening(Entity node,float3 hit,ref float nearest){
+   if(!SafeNode(node))return null;
+   NodeOpeningTarget best=null;
+   foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true)){
+    var road=link.m_Edge;if(!EntityManager.HasBuffer<NodeSideRoadChoice>(road))continue;
+    foreach(var choice in EntityManager.GetBuffer<NodeSideRoadChoice>(road,true)){
+     if(!NodeOpening(road,choice,out var saved)||saved.Node!=node)continue;
+     var o=saved.Opening;var a=o.Road.At(o.Distance);var b=saved.HoverArc.At(saved.HoverArc.Distance(choice.T));
+     float f=math.saturate(math.dot(hit.xz-a.xz,b.xz-a.xz)/math.max(.001f,math.distancesq(a.xz,b.xz)));
+     var q=math.lerp(a,b,f);float distance=math.distance(q.xz,hit.xz);
+     if(distance>=nearest||distance>choice.Width*.5f+.5f||math.abs(q.y-hit.y)>2)continue;
+     best=saved;nearest=distance;
+    }
+   }
+   return best;
   }
   Entity nodeOpeningLogOwner;int nodeOpeningLogCount=-1;
   void AddNodeOpeningCandidates(Entity node){
    if(!SafeNode(node))return;
+   int first=nodeOpeningCandidates.Count;
    foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true)){
     var road=link.m_Edge;if(!StyleRoad(road))continue;var ends=EntityManager.GetComponentData<Edge>(road);
     for(int side=0;side<2;side++)if(NodeOpening(road,new NodeSideRoadChoice{Start=ends.m_Start==node,Right=side==1,T=.5f,Width=SideRoadWidth},out var probe,true))nodeOpeningCandidates.Add(probe);
    }
+   int last=nodeOpeningCandidates.Count;
+   if(last-first>24)return;
+   for(int i=first;i<last;i++)for(int j=i+1;j<last;j++){
+    var a=nodeOpeningCandidates[i];var b=nodeOpeningCandidates[j];
+    if(a.Peer!=null||b.Peer!=null||a.Secondary||b.Secondary)continue;
+    if(a.Road.Index>b.Road.Index){var swap=a;a=b;b=swap;}
+    JoinOpening(a,b);
+   }
+   for(int i=last-1;i>=first;i--)if(nodeOpeningCandidates[i].Secondary)nodeOpeningCandidates.RemoveAt(i);
   }
   void SetNodeCutBinding(NodeCutBinding binding,bool restore){
    if(!EntityManager.Exists(binding.Road)||!EntityManager.HasComponent<Composition>(binding.Road))return;
@@ -158,7 +218,7 @@ namespace RoadStyleIntoKorea {
    if(!SafeNode(node)||!EntityManager.HasBuffer<ConnectedEdge>(node)||retiredSideRoadCuts.Count>=32)yield break;
    if(nodeSideRoadCuts.TryGetValue(node,out var previous))ReleaseNodeCutGroup(node,previous);
    var targets=new List<NodeOpeningTarget>();
-   foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(EntityManager.HasBuffer<NodeSideRoadChoice>(link.m_Edge))foreach(var choice in EntityManager.GetBuffer<NodeSideRoadChoice>(link.m_Edge,true))if(NodeOpening(link.m_Edge,choice,out var target)&&target.Node==node&&targets.Count<8)targets.Add(target);
+   foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(EntityManager.HasBuffer<NodeSideRoadChoice>(link.m_Edge))foreach(var choice in EntityManager.GetBuffer<NodeSideRoadChoice>(link.m_Edge,true))if(NodeOpening(link.m_Edge,choice,out var target)&&target.Node==node&&targets.Count<16){targets.Add(target);if(target.Peer!=null)targets.Add(target.Peer);}
    if(targets.Count==0)yield break;
    foreach(var target in targets)if(SideRoadMaterial(target.Road)==null){Status="노드 샛길의 도로 재질을 찾지 못했습니다 / Node entrance road material unavailable";yield break;}
    int inputRevision=nodeSideRoadRevision;int preparedVertices=0;var bindings=new List<NodeCutBinding>();var builds=new List<(NodeCutBinding Binding,List<NetCompositionPiece> Parts,List<(int Slot,PreparedCutPiece Data)> Prepared)>();bool committed=false,completed=false;
@@ -186,14 +246,19 @@ namespace RoadStyleIntoKorea {
      builds.Add((binding,parts,prepared));yield return 0;
     }
     if(nodeSideRoadCuts.ContainsKey(node)||!NodeCutInputsValid(targets,inputRevision))yield break;
+    foreach(var t in targets)if(!t.Secondary){
+     if(!NodeOpening(t.Road,t.Choice,out var currentTarget)||currentTarget.Node!=node||currentTarget.Peer?.Road!=t.Peer?.Road||
+        !Geometry.SameCurve(currentTarget.Opening.Road.Curve,t.Opening.Road.Curve)||!Geometry.SameCurve(currentTarget.HoverArc.Curve,t.HoverArc.Curve)||
+        currentTarget.Opening.Top!=t.Opening.Top||currentTarget.Opening.Bottom!=t.Opening.Bottom)yield break;
+    }
     // No yield or save boundary while transient render aliases are unregistered.
     foreach(var build in builds){foreach(var p in build.Prepared){var part=build.Parts[p.Slot];part.m_Piece=MakeCutPiece(p.Data,build.Binding.Cut);build.Parts[p.Slot]=part;}CommitNodeCutMesh(build.Binding.Original,build.Binding.Cut,build.Parts);}
     nodeSideRoadCuts.Add(node,bindings);committed=true;
     foreach(var b in bindings){nodeCutsByRoad.Add(b.Road,node);SetNodeCutBinding(b,false);}
     TestTrace.Event("NODE_SIDE_ROAD_COMMIT","node="+node+" openings="+targets.Count+" bindings="+bindings.Count);
-    foreach(var t in targets){if(!Live(node)||!Live(t.Road))yield break;foreach(var step in PaintSideRoadApronSteps(t.Road,record,new List<SideRoadOpening>{t.Opening}))yield return step;}
+    foreach(var t in targets){if(t.Secondary)continue;if(!Live(node)||!Live(t.Road))yield break;foreach(var step in PaintSideRoadApronSteps(t.Road,record,new List<SideRoadOpening>{t.Opening}))yield return step;}
     foreach(var t in targets){
-     var style=JunctionEdgeStyle(t.Road,t.Opening.Point(0,0));
+     if(t.Secondary)continue;var style=JunctionEdgeStyle(t.Road,t.Opening.Point(0,0));
      if(style==EdgeStyle.None||t.Opening.Width<6)continue;
      style=style==EdgeStyle.Original||!S.EdgeLines?EdgeStyle.WhiteSolid:style;
      if(!Live(assets.Get(AssetCatalog.Edge(style))))continue;
@@ -208,7 +273,23 @@ namespace RoadStyleIntoKorea {
    return false;
   }
   List<SideRoadCutGeometry.Cell> NodeSideRoadCells(Entity node){if(!nodeSideRoadCuts.TryGetValue(node,out var bindings))return null;var cells=new List<SideRoadCutGeometry.Cell>();foreach(var b in bindings)if(b.Cut.Cells!=null)cells.AddRange(b.Cut.Cells);return cells;}
-  bool NodeCutInputsValid(List<NodeOpeningTarget> targets,int revision){if(revision!=nodeSideRoadRevision)return false;foreach(var t in targets){if(!NodeOpening(t.Road,t.Choice,out var now)||now.Node!=t.Node||now.Composition!=t.Composition||!now.Segment.Equals(t.Segment)||!now.Sync.Equals(t.Sync))return false;}return true;}
+  bool NodeCutInputsValid(List<NodeOpeningTarget> targets,int revision){
+   if(revision!=nodeSideRoadRevision||targets.Count==0||!SafeNode(targets[0].Node))return false;
+   foreach(var t in targets){
+    if(!StyleRoad(t.Road)||!EntityManager.HasComponent<Composition>(t.Road))return false;
+    bool start=t.Choice.Start,right=t.Choice.Right;
+    var edge=EntityManager.GetComponentData<Edge>(t.Road);
+    var cp=EntityManager.GetComponentData<Composition>(t.Road);
+    if((start?edge.m_Start:edge.m_End)!=t.Node||(start?cp.m_StartNode:cp.m_EndNode)!=t.Composition||
+       !EntityManager.HasComponent<NetCompositionData>(t.Composition)||!EntityManager.HasBuffer<NetCompositionPiece>(t.Composition))return false;
+    if(start?!EntityManager.HasComponent<StartNodeGeometry>(t.Road):!EntityManager.HasComponent<EndNodeGeometry>(t.Road))return false;
+    var shape=start?EntityManager.GetComponentData<StartNodeGeometry>(t.Road).m_Geometry:EntityManager.GetComponentData<EndNodeGeometry>(t.Road).m_Geometry;
+    var data=EntityManager.GetComponentData<NetCompositionData>(t.Composition);
+    if(shape.m_MiddleRadius>0||!SameSegment(right?shape.m_Right:shape.m_Left,t.Segment)||
+       !math.all((right?shape.m_SyncVertexTargetsRight:shape.m_SyncVertexTargetsLeft)==t.Sync.Target)||
+       !math.all((right?data.m_SyncVertexOffsetsRight:data.m_SyncVertexOffsetsLeft)==t.Sync.Source))return false;
+   }
+   return true;
+  }
  }
 }
-

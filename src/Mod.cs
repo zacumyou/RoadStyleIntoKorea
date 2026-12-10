@@ -68,6 +68,9 @@ namespace RoadStyleIntoKorea
             updates.UpdateAt<PavingWarmupSystem>(SystemUpdatePhase.MainLoop);
             updates.UpdateAt<StyleLoadingWatchdog>(SystemUpdatePhase.MainLoop);
             updates.UpdateAt<EdtAssetMenuSystem>(SystemUpdatePhase.Modification5);
+#if RSIK_DIAGNOSTICS
+            updates.UpdateBefore<NativeLaneTraceSystem,Game.Tools.ApplyNetSystem>(SystemUpdatePhase.ApplyTool);
+#endif
             updates.UpdateBefore<ParallelElevationSystem,Game.Tools.GenerateNodesSystem>(SystemUpdatePhase.Modification1);
             updates.UpdateAt<NativeCrossingSystem>(SystemUpdatePhase.Modification1);
             updates.UpdateBefore<UTurnRoutingSystem,Game.Net.LaneReferencesSystem>(SystemUpdatePhase.Modification4B);

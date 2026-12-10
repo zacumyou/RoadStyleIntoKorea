@@ -21,6 +21,9 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   ResetLoadProgress();unadmittedProgressOwners.UnionWith(deferredLoad.Keys);
   StartCrossingTrace();loadArcHits=Geometry.Arc.CacheHits;loadArcMisses=Geometry.Arc.CacheMisses;
   loadProgressTotal=unadmittedProgressOwners.Count;
+  foreach(var owner in verifiedEarlyRoadPaint)if(!unadmittedProgressOwners.Contains(owner)){
+   loadProgressOwners.Enqueue(owner);loadProgressTotal++;
+  }
   TestTrace.Event("LOAD_PROGRESS",$"start owners={loadProgressTotal}");
  }
  void TickLoadProgress(){

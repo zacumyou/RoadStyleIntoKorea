@@ -36,13 +36,19 @@ namespace RoadStyleIntoKorea
             if(!EntityManager.HasComponent<NetCompositionData>(composition))return false;
             float half=EntityManager.GetComponentData<NetCompositionData>(composition).m_Width*.5f;
             var arc=SideRoadHoverArc(road);
-            if(arc.Length<SideRoadWidth+10)return false;
+            if(arc.Length<SideRoadWidth+12)return false;
             float t=arc.Nearest(hit);var center=Geometry.Position(arc.Curve,t);
             var left=Geometry.Left(Geometry.Tangent(arc.Curve,t));
             float lateral=math.dot(hit-center,left),along=math.dot(hit-center,Geometry.Tangent(arc.Curve,t));
             if(math.abs(math.abs(lateral)-half)>3f||math.abs(along)>3f||math.abs(hit.y-center.y)>2f)return false;
             float distance=arc.Distance(t);
-            if(distance<SideRoadWidth*.5f+6||arc.Length-distance<SideRoadWidth*.5f+6)return false;
+            float margin=SideRoadWidth*.5f+6;
+            float valid=math.clamp(distance,margin,arc.Length-margin);
+            if(math.abs(valid-distance)>SideRoadWidth*.5f+1.5f)return false;
+            if(valid!=distance){
+                t=arc.T(valid);center=Geometry.Position(arc.Curve,t);left=Geometry.Left(Geometry.Tangent(arc.Curve,t));
+                if(math.abs(hit.y-center.y)>2f)return false;
+            }
             choice=new SideRoadChoice{T=t,Width=SideRoadWidth,Side=lateral>=0?1:-1};
             point=center+left*choice.Side*half;
             return true;
@@ -122,25 +128,42 @@ namespace RoadStyleIntoKorea
                     (part.m_PieceFlags&(NetPieceFlags.Side|NetPieceFlags.Bottom|NetPieceFlags.HasRoadLanes))!=NetPieceFlags.HasRoadLanes)continue;
                 if(sideRoadMaterials.TryGetValue(part.m_Piece,out var cached))return cached;
                 var surface=PavingSurfaceAsset(part.m_Piece);var shader=Shader.Find("HDRP/Lit");
-                if(surface==null||shader==null||!SideRoadNativeUV(part.m_Piece,out var nativeUV))continue;
+                if(surface==null||shader==null)continue;
                 Material material=null;
                 var acquired=new List<TextureAsset>();
                 bool loaded=false;
                 try{
-                    surface.LoadProperties(false);loaded=true;
+                    loaded=!surface.isDataLoaded;
+                    if(loaded)surface.LoadProperties(false);
+                    SideRoadUV nativeUV=default;
+                    if(!surface.TryGetFloatProperty("_WorldspaceUVScale",out nativeUV.WorldScale))
+                        nativeUV.WorldScale=Value(surface.GetTemplateMaterial(),"_WorldspaceUVScale",0);
+                    bool world=surface.TryGetTexture("_WorldspaceAlbedo",out var worldColor)&&worldColor!=null&&
+                        math.isfinite(nativeUV.WorldScale)&&nativeUV.WorldScale>0;
+                    if(!world&&!SideRoadNativeUV(part.m_Piece,out nativeUV))continue;
                     // NetCompositionMeshLitShader expects the game's packed net
                     // vertices. Our world mesh must use an ordinary mesh shader.
                     material=new Material(shader){name="RSIK road asphalt",hideFlags=HideFlags.HideAndDontSave};
-                    foreach(var key in new[]{"_BaseColorMap","_NormalMap"})if(surface.TryGetTexture(key,out var asset)&&asset!=null){material.SetTexture(key,asset.Load());acquired.Add(asset);}
+                    var sourceMaps=world?new[]{"_WorldspaceAlbedo","_WorldspaceNormalMap","_WorldspaceMaskMap"}:finishMaps;
+                    for(int i=0;i<sourceMaps.Length;i++){
+                        if(!surface.TryGetTexture(sourceMaps[i],out var asset)||asset==null)continue;
+                        var texture=asset.Load();acquired.Add(asset);material.SetTexture(finishMaps[i],texture);
+                    }
                     if(material.GetTexture("_BaseColorMap")==null){UnityEngine.Object.Destroy(material);foreach(var a in acquired)a.Unload();continue;}
                     material.SetColor("_BaseColor",surface.TryGetColorProperty("_BaseColor",out var color)?color:Color.white);
                     material.SetFloat("_Metallic",0);material.SetFloat("_Smoothness",.08f);
                     material.SetFloat("_SmoothnessRemapMin",.04f);material.SetFloat("_SmoothnessRemapMax",.12f);
-                    material.SetFloat("_NormalScale",.6f);
+                    material.SetFloat("_NormalScale",world?1f:.6f);
+                    if(world){
+                        material.SetFloat("_SmoothnessRemapMin",0);material.SetFloat("_SmoothnessRemapMax",1);
+                        foreach(var property in new[]{"_NormalScale","_Metallic","_Smoothness","_SmoothnessRemapMin","_SmoothnessRemapMax","_AORemapMin","_AORemapMax"})
+                            if(surface.TryGetFloatProperty(property,out var value))material.SetFloat(property,value);
+                    }
                     material.SetFloat("_SupportDecals",0);
                     HDMaterial.ValidateMaterial(material);
                     pavingTextures.AddRange(acquired);sideRoadMaterials.Add(part.m_Piece,material);
                     sideRoadUVs.Add(material,nativeUV);
+                    TestTrace.Event("SIDE_ROAD_MATERIAL",$"piece={name} surface={surface.name} world={world} scale={nativeUV.WorldScale}");
                     return material;
                 }catch(Exception traceError){TestTrace.Event("ERROR", "SideRoad.cs "+traceError);foreach(var a in acquired)a.Unload();if(material!=null)UnityEngine.Object.Destroy(material);}
                 finally{if(loaded)surface.Unload();}
@@ -228,7 +251,7 @@ namespace RoadStyleIntoKorea
                     // Never bridge the carriageway when assembling an outer entrance.
                     if(!AutomaticPavingRegion(road,region)||SideRoadRegionSide(roadArc,region)!=choice.Side)continue;
                     bool positiveOffset=region.Min+region.Max>=0;
-                    float inner=positiveOffset?region.PaintMin:region.PaintMax;
+                    float inner=positiveOffset?region.Min:region.Max;
                     float outer=positiveOffset?region.Max:region.Min;
                     float topHeight=CurbHeight(region)+(region.Kind==2&&CurbSelected(road,region)?NativeCurbGeometry.Rise:0);
                     float best=float.MaxValue;
@@ -263,8 +286,8 @@ namespace RoadStyleIntoKorea
                 using(TestTrace.Measure("SideRoad.ApronTopBuild")){opening.Mesh(out vertices,out indices,out uv);}
                 yield return 0;
                 using(TestTrace.Measure("SideRoad.ApronWallBuild")){opening.Skirt(vertices,uv,out wallVertices,out wallIndices,out wallUV);}
-                for(int i=0;i<uv.Count;i++)uv[i]=mapping.Map(uv[i]);
-                for(int i=0;i<wallUV.Count;i++)wallUV[i]=mapping.Map(wallUV[i]);
+                for(int i=0;i<uv.Count;i++)uv[i]=mapping.TopUV(vertices[i],uv[i]);
+                for(int i=0;i<wallUV.Count;i++)wallUV[i]=mapping.WorldScale>0?wallUV[i]*mapping.WorldScale:mapping.Map(wallUV[i]);
                 float lift=opening.FlushApron?.002f:.018f;
                 if(TestTrace.Active){
                     float minY=float.MaxValue,maxY=float.MinValue;foreach(var vertex in vertices){minY=math.min(minY,vertex.y);maxY=math.max(maxY,vertex.y);}

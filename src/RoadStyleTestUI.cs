@@ -12,7 +12,9 @@ namespace RoadStyleIntoKorea {
   TriggerBinding<T,U> Tracked<T,U>(string group,string name,Action<T,U> handler)=>new TriggerBinding<T,U>(group,name,(v,w)=>TraceInput(name,()=>handler(v,w)));
   void TraceInput(string name,Action handler){
    var system=World.GetExistingSystemManaged<StyleSystem>();
-   if(system?.FillInputLocked==true)return;
+   // Navigation stays usable during a background rebuild. Keep the write guard for fill and preset edits.
+   if(system?.FillMenuLocked==true)return;
+   if(system?.FillInputLocked==true&&(name.StartsWith("fill",StringComparison.Ordinal)||name=="lineFill"||name=="presetCommand"))return;
    MeasureHandler(name,()=>{if(system==null)handler();else system.RunMenuAction(handler);});
   }
   void MeasureHandler(string name,Action handler){var watch=Stopwatch.StartNew();try{handler();}finally{if(inputTimes.Count>=128)inputTimes.RemoveAt(0);inputTimes.Add(new{name,handlerMs=watch.Elapsed.TotalMilliseconds,utc=DateTime.UtcNow});}}
