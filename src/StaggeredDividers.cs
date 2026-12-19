@@ -11,12 +11,12 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   var center=new Geometry.Arc(CurveOf(road));var forward=Geometry.Tangent(center.Curve,.5f);
   foreach(bool reverse in new[]{false,true}){
    int count=0;foreach(var drive in drives){drive.Arc.Nearest(Geometry.Position(center.Curve,.5f),out var p,out var f);if(math.dot(f,forward)*(reverse?-1:1)>.8f)count++;}
-   if(count<3)continue;
+   if(count<2)continue;
    var group=targets.FindAll(t=>t.Reverse==reverse&&EntityManager.HasComponent<Game.Common.Owner>(t.Lane)&&EntityManager.GetComponentData<Game.Common.Owner>(t.Lane).m_Owner==road);
    group.Sort((a,b)=>(reverse?1:-1)*a.Offset.CompareTo(b.Offset));
-   if(group.Count<2)continue;
+   if(group.Count==0)continue;
    var slots=StaggeredDashPolicy.BoundarySlots(group.ConvertAll(t=>t.Offset).ToArray());
-   int boundaries=slots[slots.Length-1]+1;if(boundaries<2)continue;
+   int boundaries=slots[slots.Length-1]+1;if(count>2&&boundaries<2)continue;
    int selected=0,mergeSkipped=0,styleSkipped=0,manualSkipped=0;
    for(int i=0;i<group.Count;i++){
     var t=group[i];

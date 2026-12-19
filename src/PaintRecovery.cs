@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Game.Common;
 using Unity.Entities;
 using Unity.Collections;
@@ -11,6 +11,29 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(record.AuditId==0)record.AuditId=++lastAuditId;
    paintAudit.Enqueue((pair.Key,record.AuditId,kind));
   }
+ }
+ // Keep the main road/node audit in insertion order. Each sweep ends at the
+ // generation present when it began, even if an owner is removed and recreated.
+ readonly LinkedList<(Entity Owner,long Id)> mainAuditOwners=new LinkedList<(Entity,long)>();
+ LinkedListNode<(Entity Owner,long Id)> mainAuditCursor;
+ long mainAuditLimit;
+ Record AddMainRecord(Entity owner){
+  var record=new Record{AuditId=++lastAuditId};
+  records.Add(owner,record);
+  record.AuditNode=mainAuditOwners.AddLast((owner,record.AuditId));
+  return record;
+ }
+ void RemoveMainRecord(Entity owner,Record record){
+  var node=record.AuditNode;
+  if(mainAuditCursor==node)mainAuditCursor=node.Next;
+  mainAuditOwners.Remove(node);record.AuditNode=null;
+  records.Remove(owner);
+ }
+ void BeginMainAudit(){mainAuditLimit=lastAuditId;mainAuditCursor=mainAuditOwners.First;}
+ bool NextMainAudit(out (Entity Owner,long RecordId,int Kind) item){
+  var node=mainAuditCursor;
+  if(node==null||node.Value.Id>mainAuditLimit){mainAuditCursor=null;item=default;return false;}
+  item=(node.Value.Owner,node.Value.Id,0);mainAuditCursor=node.Next;return true;
  }
  float nextPaintAudit;
  readonly WorkQueue<Entity> renderRepair=new WorkQueue<Entity>();
@@ -31,19 +54,22 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!S.Enabled||restoreRequested||restoring||loadRestorePending)return;
   RepairRenderBatches();
   float now=UnityEngine.Time.realtimeSinceStartup;
-  if(paintAudit.Count==0){
+  if(mainAuditCursor==null&&paintAudit.Count==0){
    if(now<nextPaintAudit)return;nextPaintAudit=now+30;
-   QueueAudit(records,0);QueueAudit(approachRecords,1);QueueAudit(approachStopRecords,2);
+   BeginMainAudit();QueueAudit(approachRecords,1);QueueAudit(approachStopRecords,2);
    QueueAudit(manualRecords,3);QueueAudit(curbRecords,5);QueueAudit(guideRecords,4);
   }
-  if(paintAudit.Count==0)return;
-  var item=paintAudit.Dequeue();if(!Live(item.Owner)){
+  if(!NextMainAudit(out var item)){if(paintAudit.Count==0)return;item=paintAudit.Dequeue();}
+  if(!Live(item.Owner)){
    if(TrackedStyleOwner(item.Owner)){using(TestTrace.Measure("Sync.PaintRecovery"))EntityManager.CompleteAllTrackedJobs();BeginPaintRetirement();try{var groups=new HashSet<long>();CollectDeletedFillGroups(item.Owner,groups);DirtyFillGroups(groups);FinishRenderReuse(item.Owner);ReleaseDeletedStyleOwner(item.Owner);}finally{EndPaintRetirement();}}
    return;
   }
   if(pending.Contains(item.Owner)||manualDirty.Contains(item.Owner)||curbDirty.Contains(item.Owner)||guideDirty.Contains(item.Owner)||approachPending.Contains(item.Owner)||approachStopsPending.Contains(item.Owner)||(approachWork!=null&&approachOwner==item.Owner))return;
   var dictionary=item.Kind==0?records:item.Kind==1?approachRecords:item.Kind==2?approachStopRecords:item.Kind==3?manualRecords:item.Kind==5?curbRecords:guideRecords;
   if(!dictionary.TryGetValue(item.Owner,out var current)||current.AuditId!=item.RecordId)return;
+  if(item.Kind==3&&current.Sockets!=null&&IsRoad(item.Owner)&&SocketChanged(item.Owner,current.Sockets)){
+   manualDirty.Add(item.Owner);return;
+  }
   bool near=current.Paint.Count!=0&&LoadVisible(item.Owner);
   // Updated events repair normal changes immediately. A slow fallback sweep is
   // still needed for graphics resets that clear native indexes without Updated.

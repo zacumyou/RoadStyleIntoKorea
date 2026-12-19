@@ -1,7 +1,7 @@
 # Road Style Into Korea [Beta]
 
-한국식 차선·횡단보도·노면 표지와 보도를 꾸미는 Cities: Skylines II 모드입니다.
-A Cities: Skylines II mod for Korean-style lane markings, crosswalks, road decals and sidewalk details.
+한국식 차선·횡단보도·교통표지판·노면 표지와 보도를 꾸미는 Cities: Skylines II 모드입니다.
+A Cities: Skylines II mod for Korean-style lane markings, crosswalks, traffic signs, road decals and sidewalk details.
 
 ## 지원 언어 / Supported languages (24)
 
@@ -20,9 +20,20 @@ The mod follows your game language. To choose another, open **Mod Settings → R
 **Beta: back up your save files before use. / 사용 전 세이브 파일을 백업하세요.**
 
 - [Paradox Mods](https://mods.paradoxplaza.com/mods/163083)
-- Required assets: [CS KR Road Netlane and Decal Pack](https://mods.paradoxplaza.com/mods/163071)
+- 필수 에셋 두 팩을 모두 구독하고 같은 플레이셋에서 켜 주세요. / Subscribe to both required packs and enable them in the same playset.
+  - [CS KR Road Netlane and Decal Pack](https://mods.paradoxplaza.com/mods/163071/Windows)
+  - [CS KR Modular Road Signs](https://mods.paradoxplaza.com/mods/172898/Windows)
+
 - [Feedback and bug reports](https://forum.paradoxplaza.com/forum/threads/road-style-into-korea-beta-feedback-bug-reports-and-suggestions.1945378/)
 - [Community translations / 번역 안내](docs/TRANSLATING.md)
+
+## 교통표지 설치 / Traffic signs
+
+**시설 → 교통표지 설치**에서 도로를 가리키면 추천 표지가 표시됩니다. **Shift + 클릭**으로 최대 세 장을 고른 뒤 막대나 램프에 달거나 **부착하기**로 기존 가로등과 신호등에 설치하세요.
+
+Open **Road facilities → Traffic signs** and hover over a road for suggestions. **Shift-click** up to three signs, then place them on a post or lamp arm. Use **Attach** to mount them on an existing streetlight or signal pole.
+
+[사용법 / User guide](docs/MOD_DESCRIPTION.md) · [변경 내역 / Changelog](CHANGELOG.md)
 
 ## Features
 
@@ -42,17 +53,19 @@ The mod follows your game language. To choose another, open **Mod Settings → R
 
 ## Build
 
-This source snapshot corresponds to 0.1.469. The asset pack is maintained separately.
+This source snapshot corresponds to 0.1.566. Both asset packs are maintained separately.
 
 Requires Windows, the official Cities: Skylines II modding toolchain (with its CSII_* environment variables), .NET SDK, .NET Framework 4.8 targeting support, and Node.js 18+.
 
 ```powershell
-npm --prefix ui install
+Push-Location ui
+npm install
+Pop-Location
 ./build.ps1
 ```
 
-Output is placed in `package/`. The script does not install or publish it. Game assemblies and the required road asset pack are not included. UI build configuration uses this repository's own `ui/node_modules` instead of the private workspace's shared dependency directory.
+Output is placed in `package/`. The script does not install or publish it. Game assemblies and the required asset packs are not included. UI build configuration uses this repository's own `ui/node_modules` instead of the private workspace's shared dependency directory.
 
 The source is available for inspection and translation contributions. No additional reuse license is granted by this initial source publication.
 
-Public builds use `-p:RSIKDiagnostics=false`; local instrumented builds can use `-p:RSIKDiagnostics=true`. The road diagnostic tool remains available in public builds.
+The road diagnostic tool is available in this build.

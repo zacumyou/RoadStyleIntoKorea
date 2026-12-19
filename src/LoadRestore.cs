@@ -126,7 +126,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    int visited=0;foreach(var edge in saved){
     if((++visited&15)==0)yield return 0;
     if(!IsRoad(edge))continue;
-    bool paving=EntityManager.HasBuffer<PavingChoice>(edge);
+    bool paving=HasPavingSelection(edge);
     if(paving){
      foreach(var choice in EntityManager.GetBuffer<PavingChoice>(edge,true))
       if(choice.Style>0&&choice.Style<=PavingPolicy.StyleCount&&warmed.Add(choice.Style))PreparePavingFingerprint(choice.Style);

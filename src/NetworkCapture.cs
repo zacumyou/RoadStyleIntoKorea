@@ -208,6 +208,8 @@ namespace RoadStyleIntoKorea
                     else if(Live(paint)&&EntityManager.HasComponent<Game.Objects.Transform>(paint))captureText.AppendLine("APPROACH_DECAL "+assets.Name(Prefab(paint))+" "+CaptureFields.Fields(EntityManager.GetComponentData<Game.Objects.Transform>(paint)));
                 foreach(var collection in new[]{guideRecords,manualRecords})if(collection.TryGetValue(owner,out var extra))foreach(var paint in extra.Paint)
                     if(Live(paint)&&EntityManager.HasComponent<Curve>(paint))CaptureCurve("AUX_GENERATED "+assets.Name(Prefab(paint)),EntityManager.GetComponentData<Curve>(paint).m_Bezier);
+                    else if(Live(paint)&&EntityManager.HasComponent<Game.Objects.Transform>(paint))
+                        captureText.AppendLine($"AUX_OBJECT entity={paint} prefab={assets.Name(Prefab(paint))} actual={EntityManager.GetComponentData<Game.Objects.Transform>(paint).m_Position} anchor={DecalPose(paint).m_Position} removed={removedPaint.Contains(paint)}");
                 if(records.TryGetValue(owner,out var pavingRecord))foreach(var surface in pavingRecord.PavingSurfaces)
                 {
                     var mesh=surface.Mesh;var go=surface.Object;

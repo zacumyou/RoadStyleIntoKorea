@@ -59,7 +59,7 @@ namespace RoadStyleIntoKorea
                 var joined=new List<Geometry.Arc>();
                 bool guideInterior=JunctionSeamPolicy.GuideInterior(roads.Count,normalRamp,roundabout,HasAutoGuideCleanup(node));
                 foreach(var step in JoinJunctionEdges(node,record,roads,inspect,traffic,joined,guideInterior,normalRamp))yield return step;
-                foreach(var step in ClipNativeNodeEdges(node,record,nodeLanes,traffic,inspect,joined,normalRamp,guideInterior))yield return step;
+                foreach(var step in ClipNativeNodeEdges(node,record,nodeLanes,traffic,inspect,joined,normalRamp,guideInterior,roads))yield return step;
                 yield break;
             }
             foreach(var step in ClipNativeNodeEdges(node,record,nodeLanes,traffic,inspect))yield return step;
@@ -209,10 +209,10 @@ namespace RoadStyleIntoKorea
             internal bool Published;
         }
 
-        IEnumerable<int> ClipNativeNodeEdges(Entity node,Record record,List<Entity> lanes,JunctionObstacleIndex traffic,bool inspect,List<Geometry.Arc> joins=null,bool finishTips=false,bool guideInterior=false){
+        IEnumerable<int> ClipNativeNodeEdges(Entity node,Record record,List<Entity> lanes,JunctionObstacleIndex traffic,bool inspect,List<Geometry.Arc> joins=null,bool finishTips=false,bool guideInterior=false,List<Entity> arms=null){
             // Only ramps need to compare paired markings. Else publish each
             // independent result directly, as in the ordinary edge path.
-            var plans=finishTips&&!EntityManager.HasBuffer<RemovedPaintChoice>(node)?new List<NativeNodeEdge>():null;
+            var plans=finishTips||arms?.Count==3?new List<NativeNodeEdge>():null;
             foreach(var lane in lanes){
                 if(!EntityManager.HasComponent<SecondaryLane>(lane)||
                    EntityManager.HasComponent<IndividuallyRemovedPaint>(lane)||
@@ -234,7 +234,8 @@ namespace RoadStyleIntoKorea
                 yield return 0;
             }
             if(plans==null)yield break;
-            if(plans.Count>1)foreach(var step in FinishGoreTips(node,record,plans,traffic,joins,inspect))yield return step;
+            if(finishTips&&plans.Count>1&&!EntityManager.HasBuffer<RemovedPaintChoice>(node))foreach(var step in FinishGoreTips(node,record,plans,traffic,joins,inspect))yield return step;
+            if(arms?.Count==3&&plans.Count>1)FinishForkDivider(node,arms,lanes,plans,record,inspect);
             foreach(var plan in plans)if(!plan.Published){PublishNativeNodeEdge(node,record,plan,inspect);yield return 0;}
         }
 

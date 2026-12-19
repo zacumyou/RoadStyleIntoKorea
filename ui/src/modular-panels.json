@@ -1,0 +1,1202 @@
+[
+  {
+    "id": 1,
+    "name": "CSKRAux401",
+    "label": "거리형 401"
+  },
+  {
+    "id": 2,
+    "name": "CSKRAux402",
+    "label": "거리형 402"
+  },
+  {
+    "id": 3,
+    "name": "CSKRAux403",
+    "label": "구역"
+  },
+  {
+    "id": 4,
+    "name": "CSKRAux404",
+    "label": "일자"
+  },
+  {
+    "id": 5,
+    "name": "CSKRAux405",
+    "label": "시간형 405"
+  },
+  {
+    "id": 6,
+    "name": "CSKRAux406",
+    "label": "시간형 406"
+  },
+  {
+    "id": 7,
+    "name": "CSKRAux407",
+    "label": "신호 등화 상태"
+  },
+  {
+    "id": 8,
+    "name": "CSKRAux407Sub2",
+    "label": "우회전 신호등 안내"
+  },
+  {
+    "id": 9,
+    "name": "CSKRAux407Sub3Bus",
+    "label": "신호등 방향 안내"
+  },
+  {
+    "id": 10,
+    "name": "CSKRAux407Sub3Station",
+    "label": "신호등 방향 안내"
+  },
+  {
+    "id": 11,
+    "name": "CSKRAux407Sub4Automatic",
+    "label": "신호등 보조장치 안내"
+  },
+  {
+    "id": 12,
+    "name": "CSKRAux407Sub4Extension",
+    "label": "신호등 보조장치 안내"
+  },
+  {
+    "id": 13,
+    "name": "CSKRAux408",
+    "label": "전방 우선도로"
+  },
+  {
+    "id": 14,
+    "name": "CSKRAux409",
+    "label": "안전속도"
+  },
+  {
+    "id": 15,
+    "name": "CSKRAux410",
+    "label": "기상 상태"
+  },
+  {
+    "id": 16,
+    "name": "CSKRAux411",
+    "label": "노면 상태"
+  },
+  {
+    "id": 17,
+    "name": "CSKRAux412",
+    "label": "교통규제"
+  },
+  {
+    "id": 18,
+    "name": "CSKRAux413",
+    "label": "통행규제"
+  },
+  {
+    "id": 19,
+    "name": "CSKRAux414",
+    "label": "적용 차량 한정"
+  },
+  {
+    "id": 20,
+    "name": "CSKRAux415",
+    "label": "통행주의"
+  },
+  {
+    "id": 21,
+    "name": "CSKRAux415Sub2",
+    "label": "충돌주의"
+  },
+  {
+    "id": 22,
+    "name": "CSKRAux416",
+    "label": "주표지 설명"
+  },
+  {
+    "id": 23,
+    "name": "CSKRAux417",
+    "label": "구간 시작"
+  },
+  {
+    "id": 24,
+    "name": "CSKRAux418",
+    "label": "구간 안"
+  },
+  {
+    "id": 25,
+    "name": "CSKRAux419",
+    "label": "구간 끝"
+  },
+  {
+    "id": 26,
+    "name": "CSKRAux420",
+    "label": "오른쪽 방향"
+  },
+  {
+    "id": 27,
+    "name": "CSKRAux421",
+    "label": "왼쪽 방향"
+  },
+  {
+    "id": 28,
+    "name": "CSKRAux422",
+    "label": "전방"
+  },
+  {
+    "id": 29,
+    "name": "CSKRAux423",
+    "label": "중량"
+  },
+  {
+    "id": 30,
+    "name": "CSKRAux424",
+    "label": "노폭"
+  },
+  {
+    "id": 31,
+    "name": "CSKRAux425",
+    "label": "거리형 425"
+  },
+  {
+    "id": 32,
+    "name": "CSKRAux427",
+    "label": "규제 해제"
+  },
+  {
+    "id": 33,
+    "name": "CSKRAux428",
+    "label": "견인지역"
+  },
+  {
+    "id": 34,
+    "name": "CSKRAuxBlankHorizontal",
+    "label": "빈 보조표지"
+  },
+  {
+    "id": 35,
+    "name": "CSKRDir301",
+    "label": "자동차전용도로"
+  },
+  {
+    "id": 36,
+    "name": "CSKRDir302",
+    "label": "자전거전용도로"
+  },
+  {
+    "id": 37,
+    "name": "CSKRDir303",
+    "label": "자전거·보행자 겸용도로"
+  },
+  {
+    "id": 38,
+    "name": "CSKRDir303Sub2",
+    "label": "노면전차 전용도로"
+  },
+  {
+    "id": 39,
+    "name": "CSKRDir304",
+    "label": "회전교차로"
+  },
+  {
+    "id": 40,
+    "name": "CSKRDir305",
+    "label": "직진"
+  },
+  {
+    "id": 41,
+    "name": "CSKRDir306",
+    "label": "우회전"
+  },
+  {
+    "id": 42,
+    "name": "CSKRDir307",
+    "label": "좌회전"
+  },
+  {
+    "id": 43,
+    "name": "CSKRDir308",
+    "label": "직진 및 우회전"
+  },
+  {
+    "id": 44,
+    "name": "CSKRDir309",
+    "label": "직진 및 좌회전"
+  },
+  {
+    "id": 45,
+    "name": "CSKRDir309Sub2",
+    "label": "좌회전 및 유턴"
+  },
+  {
+    "id": 46,
+    "name": "CSKRDir310",
+    "label": "좌우회전"
+  },
+  {
+    "id": 47,
+    "name": "CSKRDir311",
+    "label": "유턴"
+  },
+  {
+    "id": 48,
+    "name": "CSKRDir312",
+    "label": "양측방 통행"
+  },
+  {
+    "id": 49,
+    "name": "CSKRDir313",
+    "label": "우측면 통행"
+  },
+  {
+    "id": 50,
+    "name": "CSKRDir314",
+    "label": "좌측면 통행"
+  },
+  {
+    "id": 51,
+    "name": "CSKRDir315",
+    "label": "진행방향별 통행구분"
+  },
+  {
+    "id": 52,
+    "name": "CSKRDir316",
+    "label": "우회로"
+  },
+  {
+    "id": 53,
+    "name": "CSKRDir317",
+    "label": "자전거·보행자 통행구분도로"
+  },
+  {
+    "id": 54,
+    "name": "CSKRDir318",
+    "label": "자전거전용차로"
+  },
+  {
+    "id": 55,
+    "name": "CSKRDir319",
+    "label": "주차장"
+  },
+  {
+    "id": 56,
+    "name": "CSKRDir320",
+    "label": "자전거 주차장"
+  },
+  {
+    "id": 57,
+    "name": "CSKRDir320Sub2",
+    "label": "개인형 이동장치 주차장"
+  },
+  {
+    "id": 58,
+    "name": "CSKRDir320Sub3",
+    "label": "어린이통학버스 승하차"
+  },
+  {
+    "id": 59,
+    "name": "CSKRDir320Sub4",
+    "label": "어린이 승하차"
+  },
+  {
+    "id": 60,
+    "name": "CSKRDir321",
+    "label": "보행자전용도로"
+  },
+  {
+    "id": 61,
+    "name": "CSKRDir321Sub2",
+    "label": "보행자우선도로"
+  },
+  {
+    "id": 62,
+    "name": "CSKRDir322",
+    "label": "횡단보도 위치"
+  },
+  {
+    "id": 63,
+    "name": "CSKRDir323",
+    "label": "노인보호구역 안 보호표지"
+  },
+  {
+    "id": 64,
+    "name": "CSKRDir324",
+    "label": "어린이보호구역 안 보호표지"
+  },
+  {
+    "id": 65,
+    "name": "CSKRDir324Sub2",
+    "label": "장애인보호구역 안 보호표지"
+  },
+  {
+    "id": 66,
+    "name": "CSKRDir325",
+    "label": "자전거횡단도"
+  },
+  {
+    "id": 67,
+    "name": "CSKRDir326",
+    "label": "일방통행 우측"
+  },
+  {
+    "id": 68,
+    "name": "CSKRDir327",
+    "label": "일방통행 좌측"
+  },
+  {
+    "id": 69,
+    "name": "CSKRDir328",
+    "label": "일방통행 직진"
+  },
+  {
+    "id": 70,
+    "name": "CSKRDir329",
+    "label": "비보호 좌회전"
+  },
+  {
+    "id": 71,
+    "name": "CSKRDir330",
+    "label": "버스전용차로"
+  },
+  {
+    "id": 72,
+    "name": "CSKRDir331",
+    "label": "다인승차량 전용차로"
+  },
+  {
+    "id": 73,
+    "name": "CSKRDir331Sub2",
+    "label": "노면전차 전용차로"
+  },
+  {
+    "id": 74,
+    "name": "CSKRDir332",
+    "label": "통행우선"
+  },
+  {
+    "id": 75,
+    "name": "CSKRDir333",
+    "label": "자전거 나란히 통행 허용"
+  },
+  {
+    "id": 76,
+    "name": "CSKRDir334",
+    "label": "도시부"
+  },
+  {
+    "id": 77,
+    "name": "CSKRDir335",
+    "label": "좌회전 감응신호"
+  },
+  {
+    "id": 78,
+    "name": "CSKRLEDSpeed10",
+    "label": "LED 최고속도 10 km/h"
+  },
+  {
+    "id": 79,
+    "name": "CSKRLEDSpeed100",
+    "label": "LED 최고속도 100 km/h"
+  },
+  {
+    "id": 80,
+    "name": "CSKRLEDSpeed110",
+    "label": "LED 최고속도 110 km/h"
+  },
+  {
+    "id": 81,
+    "name": "CSKRLEDSpeed120",
+    "label": "LED 최고속도 120 km/h"
+  },
+  {
+    "id": 82,
+    "name": "CSKRLEDSpeed20",
+    "label": "LED 최고속도 20 km/h"
+  },
+  {
+    "id": 83,
+    "name": "CSKRLEDSpeed30",
+    "label": "LED 최고속도 30 km/h"
+  },
+  {
+    "id": 84,
+    "name": "CSKRLEDSpeed40",
+    "label": "LED 최고속도 40 km/h"
+  },
+  {
+    "id": 85,
+    "name": "CSKRLEDSpeed50",
+    "label": "LED 최고속도 50 km/h"
+  },
+  {
+    "id": 86,
+    "name": "CSKRLEDSpeed60",
+    "label": "LED 최고속도 60 km/h"
+  },
+  {
+    "id": 87,
+    "name": "CSKRLEDSpeed70",
+    "label": "LED 최고속도 70 km/h"
+  },
+  {
+    "id": 88,
+    "name": "CSKRLEDSpeed80",
+    "label": "LED 최고속도 80 km/h"
+  },
+  {
+    "id": 89,
+    "name": "CSKRLEDSpeed90",
+    "label": "LED 최고속도 90 km/h"
+  },
+  {
+    "id": 90,
+    "name": "CSKRReg201",
+    "label": "통행금지"
+  },
+  {
+    "id": 91,
+    "name": "CSKRReg202",
+    "label": "자동차 통행금지"
+  },
+  {
+    "id": 92,
+    "name": "CSKRReg203",
+    "label": "화물자동차 통행금지"
+  },
+  {
+    "id": 93,
+    "name": "CSKRReg204",
+    "label": "승합자동차 통행금지"
+  },
+  {
+    "id": 94,
+    "name": "CSKRReg205",
+    "label": "이륜자동차·원동기장치자전거 통행금지"
+  },
+  {
+    "id": 95,
+    "name": "CSKRReg205Sub2",
+    "label": "개인형 이동장치 통행금지"
+  },
+  {
+    "id": 96,
+    "name": "CSKRReg206",
+    "label": "자동차·이륜자동차·원동기장치자전거 통행금지"
+  },
+  {
+    "id": 97,
+    "name": "CSKRReg206Sub2",
+    "label": "이륜자동차·원동기장치자전거·개인형 이동장치 통행금지"
+  },
+  {
+    "id": 98,
+    "name": "CSKRReg207",
+    "label": "경운기·트랙터·손수레 통행금지"
+  },
+  {
+    "id": 99,
+    "name": "CSKRReg210",
+    "label": "자전거 통행금지"
+  },
+  {
+    "id": 100,
+    "name": "CSKRReg211",
+    "label": "진입금지"
+  },
+  {
+    "id": 101,
+    "name": "CSKRReg212",
+    "label": "직진금지"
+  },
+  {
+    "id": 102,
+    "name": "CSKRReg213",
+    "label": "우회전금지"
+  },
+  {
+    "id": 103,
+    "name": "CSKRReg214",
+    "label": "좌회전금지"
+  },
+  {
+    "id": 104,
+    "name": "CSKRReg216",
+    "label": "유턴금지"
+  },
+  {
+    "id": 105,
+    "name": "CSKRReg217",
+    "label": "앞지르기 금지"
+  },
+  {
+    "id": 106,
+    "name": "CSKRReg218",
+    "label": "정차·주차금지"
+  },
+  {
+    "id": 107,
+    "name": "CSKRReg219",
+    "label": "주차금지"
+  },
+  {
+    "id": 108,
+    "name": "CSKRReg220V10",
+    "label": "차량 중량 제한"
+  },
+  {
+    "id": 109,
+    "name": "CSKRReg220V20",
+    "label": "차량 중량 제한"
+  },
+  {
+    "id": 110,
+    "name": "CSKRReg220V3p5",
+    "label": "차량 중량 제한"
+  },
+  {
+    "id": 111,
+    "name": "CSKRReg220V5p5",
+    "label": "차량 중량 제한"
+  },
+  {
+    "id": 112,
+    "name": "CSKRReg221V2p5",
+    "label": "차량 높이 제한"
+  },
+  {
+    "id": 113,
+    "name": "CSKRReg221V3p5",
+    "label": "차량 높이 제한"
+  },
+  {
+    "id": 114,
+    "name": "CSKRReg221V4",
+    "label": "차량 높이 제한"
+  },
+  {
+    "id": 115,
+    "name": "CSKRReg221V4p5",
+    "label": "차량 높이 제한"
+  },
+  {
+    "id": 116,
+    "name": "CSKRReg222V2",
+    "label": "차량 폭 제한"
+  },
+  {
+    "id": 117,
+    "name": "CSKRReg222V2p2",
+    "label": "차량 폭 제한"
+  },
+  {
+    "id": 118,
+    "name": "CSKRReg222V2p5",
+    "label": "차량 폭 제한"
+  },
+  {
+    "id": 119,
+    "name": "CSKRReg222V3",
+    "label": "차량 폭 제한"
+  },
+  {
+    "id": 120,
+    "name": "CSKRReg223V100",
+    "label": "차량 간 거리 확보"
+  },
+  {
+    "id": 121,
+    "name": "CSKRReg223V30",
+    "label": "차량 간 거리 확보"
+  },
+  {
+    "id": 122,
+    "name": "CSKRReg223V50",
+    "label": "차량 간 거리 확보"
+  },
+  {
+    "id": 123,
+    "name": "CSKRReg223V70",
+    "label": "차량 간 거리 확보"
+  },
+  {
+    "id": 124,
+    "name": "CSKRReg225V30",
+    "label": "최저속도 제한"
+  },
+  {
+    "id": 125,
+    "name": "CSKRReg225V40",
+    "label": "최저속도 제한"
+  },
+  {
+    "id": 126,
+    "name": "CSKRReg225V50",
+    "label": "최저속도 제한"
+  },
+  {
+    "id": 127,
+    "name": "CSKRReg225V60",
+    "label": "최저속도 제한"
+  },
+  {
+    "id": 128,
+    "name": "CSKRReg226",
+    "label": "서행"
+  },
+  {
+    "id": 129,
+    "name": "CSKRReg227",
+    "label": "일시정지"
+  },
+  {
+    "id": 130,
+    "name": "CSKRReg228",
+    "label": "양보"
+  },
+  {
+    "id": 131,
+    "name": "CSKRReg230",
+    "label": "보행금지"
+  },
+  {
+    "id": 132,
+    "name": "CSKRReg231",
+    "label": "위험물 적재차량 통행금지"
+  },
+  {
+    "id": 133,
+    "name": "CSKRSpeedLimitPanel10",
+    "label": "최고속도 10 km/h"
+  },
+  {
+    "id": 134,
+    "name": "CSKRSpeedLimitPanel100",
+    "label": "최고속도 100 km/h"
+  },
+  {
+    "id": 135,
+    "name": "CSKRSpeedLimitPanel110",
+    "label": "최고속도 110 km/h"
+  },
+  {
+    "id": 136,
+    "name": "CSKRSpeedLimitPanel120",
+    "label": "최고속도 120 km/h"
+  },
+  {
+    "id": 137,
+    "name": "CSKRSpeedLimitPanel20",
+    "label": "최고속도 20 km/h"
+  },
+  {
+    "id": 138,
+    "name": "CSKRSpeedLimitPanel30",
+    "label": "최고속도 30 km/h"
+  },
+  {
+    "id": 139,
+    "name": "CSKRSpeedLimitPanel40",
+    "label": "최고속도 40 km/h"
+  },
+  {
+    "id": 140,
+    "name": "CSKRSpeedLimitPanel50",
+    "label": "최고속도 50 km/h"
+  },
+  {
+    "id": 141,
+    "name": "CSKRSpeedLimitPanel60",
+    "label": "최고속도 60 km/h"
+  },
+  {
+    "id": 142,
+    "name": "CSKRSpeedLimitPanel70",
+    "label": "최고속도 70 km/h"
+  },
+  {
+    "id": 143,
+    "name": "CSKRSpeedLimitPanel80",
+    "label": "최고속도 80 km/h"
+  },
+  {
+    "id": 144,
+    "name": "CSKRSpeedLimitPanel90",
+    "label": "최고속도 90 km/h"
+  },
+  {
+    "id": 145,
+    "name": "CSKRWarning101",
+    "label": "+자 교차로"
+  },
+  {
+    "id": 146,
+    "name": "CSKRWarning102",
+    "label": "T자 교차로"
+  },
+  {
+    "id": 147,
+    "name": "CSKRWarning103",
+    "label": "Y자 교차로"
+  },
+  {
+    "id": 148,
+    "name": "CSKRWarning104",
+    "label": "오른쪽 지로 교차로"
+  },
+  {
+    "id": 149,
+    "name": "CSKRWarning105",
+    "label": "왼쪽 지로 교차로"
+  },
+  {
+    "id": 150,
+    "name": "CSKRWarning106",
+    "label": "우선도로"
+  },
+  {
+    "id": 151,
+    "name": "CSKRWarning107",
+    "label": "오른쪽 합류"
+  },
+  {
+    "id": 152,
+    "name": "CSKRWarning108",
+    "label": "왼쪽 합류"
+  },
+  {
+    "id": 153,
+    "name": "CSKRWarning109",
+    "label": "회전형 교차로"
+  },
+  {
+    "id": 154,
+    "name": "CSKRWarning110",
+    "label": "철길건널목"
+  },
+  {
+    "id": 155,
+    "name": "CSKRWarning110Sub2",
+    "label": "노면전차 주의"
+  },
+  {
+    "id": 156,
+    "name": "CSKRWarning111",
+    "label": "오른쪽 굽은 도로"
+  },
+  {
+    "id": 157,
+    "name": "CSKRWarning112",
+    "label": "왼쪽 굽은 도로"
+  },
+  {
+    "id": 158,
+    "name": "CSKRWarning113",
+    "label": "오른쪽에서 왼쪽으로 이중 굴곡"
+  },
+  {
+    "id": 159,
+    "name": "CSKRWarning114",
+    "label": "왼쪽에서 오른쪽으로 이중 굴곡"
+  },
+  {
+    "id": 160,
+    "name": "CSKRWarning115",
+    "label": "양방향 통행"
+  },
+  {
+    "id": 161,
+    "name": "CSKRWarning116",
+    "label": "오르막 경사"
+  },
+  {
+    "id": 162,
+    "name": "CSKRWarning117",
+    "label": "내리막 경사"
+  },
+  {
+    "id": 163,
+    "name": "CSKRWarning118",
+    "label": "도로 폭 좁아짐"
+  },
+  {
+    "id": 164,
+    "name": "CSKRWarning119",
+    "label": "오른쪽 차로 없어짐"
+  },
+  {
+    "id": 165,
+    "name": "CSKRWarning120",
+    "label": "왼쪽 차로 없어짐"
+  },
+  {
+    "id": 166,
+    "name": "CSKRWarning121",
+    "label": "오른쪽으로 통행"
+  },
+  {
+    "id": 167,
+    "name": "CSKRWarning122",
+    "label": "양쪽으로 통행"
+  },
+  {
+    "id": 168,
+    "name": "CSKRWarning123",
+    "label": "중앙분리대 시작"
+  },
+  {
+    "id": 169,
+    "name": "CSKRWarning124",
+    "label": "중앙분리대 끝"
+  },
+  {
+    "id": 170,
+    "name": "CSKRWarning125",
+    "label": "신호기 주의"
+  },
+  {
+    "id": 171,
+    "name": "CSKRWarning126",
+    "label": "미끄러운 도로"
+  },
+  {
+    "id": 172,
+    "name": "CSKRWarning127",
+    "label": "강변도로"
+  },
+  {
+    "id": 173,
+    "name": "CSKRWarning128",
+    "label": "고르지 않은 노면"
+  },
+  {
+    "id": 174,
+    "name": "CSKRWarning129",
+    "label": "과속방지턱"
+  },
+  {
+    "id": 175,
+    "name": "CSKRWarning130",
+    "label": "낙석 도로"
+  },
+  {
+    "id": 176,
+    "name": "CSKRWarning132",
+    "label": "횡단보도 주의"
+  },
+  {
+    "id": 177,
+    "name": "CSKRWarning133",
+    "label": "어린이 보호 주의"
+  },
+  {
+    "id": 178,
+    "name": "CSKRWarning134",
+    "label": "자전거 주의"
+  },
+  {
+    "id": 179,
+    "name": "CSKRWarning135",
+    "label": "도로공사 중"
+  },
+  {
+    "id": 180,
+    "name": "CSKRWarning136",
+    "label": "비행기 주의"
+  },
+  {
+    "id": 181,
+    "name": "CSKRWarning137",
+    "label": "횡풍"
+  },
+  {
+    "id": 182,
+    "name": "CSKRWarning138",
+    "label": "터널"
+  },
+  {
+    "id": 183,
+    "name": "CSKRWarning138Sub2",
+    "label": "교량"
+  },
+  {
+    "id": 184,
+    "name": "CSKRWarning139",
+    "label": "야생동물 보호"
+  },
+  {
+    "id": 185,
+    "name": "CSKRWarning140",
+    "label": "위험"
+  },
+  {
+    "id": 186,
+    "name": "CSKRWarning141",
+    "label": "상습정체 구간"
+  },
+  {
+    "id": 187,
+    "name": "CSKRReg221V2",
+    "label": "차량 높이 제한 2 m"
+  },
+  {
+    "id": 188,
+    "name": "CSKRReg221V2p1",
+    "label": "차량 높이 제한 2.1 m"
+  },
+  {
+    "id": 189,
+    "name": "CSKRReg221V2p2",
+    "label": "차량 높이 제한 2.2 m"
+  },
+  {
+    "id": 190,
+    "name": "CSKRReg221V2p3",
+    "label": "차량 높이 제한 2.3 m"
+  },
+  {
+    "id": 191,
+    "name": "CSKRReg221V2p4",
+    "label": "차량 높이 제한 2.4 m"
+  },
+  {
+    "id": 192,
+    "name": "CSKRReg221V2p8",
+    "label": "차량 높이 제한 2.8 m"
+  },
+  {
+    "id": 193,
+    "name": "CSKRReg221V3",
+    "label": "차량 높이 제한 3 m"
+  },
+  {
+    "id": 194,
+    "name": "CSKRReg221V3p1",
+    "label": "차량 높이 제한 3.1 m"
+  },
+  {
+    "id": 195,
+    "name": "CSKRReg221V3p2",
+    "label": "차량 높이 제한 3.2 m"
+  },
+  {
+    "id": 196,
+    "name": "CSKRReg221V3p3",
+    "label": "차량 높이 제한 3.3 m"
+  },
+  {
+    "id": 197,
+    "name": "CSKRReg221V3p4",
+    "label": "차량 높이 제한 3.4 m"
+  },
+  {
+    "id": 198,
+    "name": "CSKRReg221V3p6",
+    "label": "차량 높이 제한 3.6 m"
+  },
+  {
+    "id": 199,
+    "name": "CSKRReg221V3p7",
+    "label": "차량 높이 제한 3.7 m"
+  },
+  {
+    "id": 200,
+    "name": "CSKRReg221V3p8",
+    "label": "차량 높이 제한 3.8 m"
+  },
+  {
+    "id": 201,
+    "name": "CSKRReg221V3p9",
+    "label": "차량 높이 제한 3.9 m"
+  },
+  {
+    "id": 202,
+    "name": "CSKRReg221V4p1",
+    "label": "차량 높이 제한 4.1 m"
+  },
+  {
+    "id": 203,
+    "name": "CSKRReg221V4p2",
+    "label": "차량 높이 제한 4.2 m"
+  },
+  {
+    "id": 204,
+    "name": "CSKRReg221V4p3",
+    "label": "차량 높이 제한 4.3 m"
+  },
+  {
+    "id": 205,
+    "name": "CSKRReg221V4p4",
+    "label": "차량 높이 제한 4.4 m"
+  },
+  {
+    "id": 206,
+    "name": "CSKRReg221V4p6",
+    "label": "차량 높이 제한 4.6 m"
+  },
+  {
+    "id": 207,
+    "name": "CSKRReg221V4p7",
+    "label": "차량 높이 제한 4.7 m"
+  },
+  {
+    "id": 208,
+    "name": "CSKRReg221V4p8",
+    "label": "차량 높이 제한 4.8 m"
+  },
+  {
+    "id": 209,
+    "name": "CSKRReg221V4p9",
+    "label": "차량 높이 제한 4.9 m"
+  },
+  {
+    "id": 210,
+    "name": "CSKRReg221V5",
+    "label": "차량 높이 제한 5 m"
+  },
+  {
+    "id": 211,
+    "name": "CSKRReg221V5p2",
+    "label": "차량 높이 제한 5.2 m"
+  },
+  {
+    "id": 212,
+    "name": "CSKRReg221V5p5",
+    "label": "차량 높이 제한 5.5 m"
+  },
+  {
+    "id": 213,
+    "name": "CSKRWarning116V1",
+    "label": "오르막 경사 1%"
+  },
+  {
+    "id": 214,
+    "name": "CSKRWarning116V11",
+    "label": "오르막 경사 11%"
+  },
+  {
+    "id": 215,
+    "name": "CSKRWarning116V12",
+    "label": "오르막 경사 12%"
+  },
+  {
+    "id": 216,
+    "name": "CSKRWarning116V13",
+    "label": "오르막 경사 13%"
+  },
+  {
+    "id": 217,
+    "name": "CSKRWarning116V14",
+    "label": "오르막 경사 14%"
+  },
+  {
+    "id": 218,
+    "name": "CSKRWarning116V15",
+    "label": "오르막 경사 15%"
+  },
+  {
+    "id": 219,
+    "name": "CSKRWarning116V2",
+    "label": "오르막 경사 2%"
+  },
+  {
+    "id": 220,
+    "name": "CSKRWarning116V3",
+    "label": "오르막 경사 3%"
+  },
+  {
+    "id": 221,
+    "name": "CSKRWarning116V4",
+    "label": "오르막 경사 4%"
+  },
+  {
+    "id": 222,
+    "name": "CSKRWarning116V5",
+    "label": "오르막 경사 5%"
+  },
+  {
+    "id": 223,
+    "name": "CSKRWarning116V6",
+    "label": "오르막 경사 6%"
+  },
+  {
+    "id": 224,
+    "name": "CSKRWarning116V7",
+    "label": "오르막 경사 7%"
+  },
+  {
+    "id": 225,
+    "name": "CSKRWarning116V8",
+    "label": "오르막 경사 8%"
+  },
+  {
+    "id": 226,
+    "name": "CSKRWarning116V9",
+    "label": "오르막 경사 9%"
+  },
+  {
+    "id": 227,
+    "name": "CSKRWarning117V1",
+    "label": "내리막 경사 1%"
+  },
+  {
+    "id": 228,
+    "name": "CSKRWarning117V11",
+    "label": "내리막 경사 11%"
+  },
+  {
+    "id": 229,
+    "name": "CSKRWarning117V12",
+    "label": "내리막 경사 12%"
+  },
+  {
+    "id": 230,
+    "name": "CSKRWarning117V13",
+    "label": "내리막 경사 13%"
+  },
+  {
+    "id": 231,
+    "name": "CSKRWarning117V14",
+    "label": "내리막 경사 14%"
+  },
+  {
+    "id": 232,
+    "name": "CSKRWarning117V15",
+    "label": "내리막 경사 15%"
+  },
+  {
+    "id": 233,
+    "name": "CSKRWarning117V2",
+    "label": "내리막 경사 2%"
+  },
+  {
+    "id": 234,
+    "name": "CSKRWarning117V3",
+    "label": "내리막 경사 3%"
+  },
+  {
+    "id": 235,
+    "name": "CSKRWarning117V4",
+    "label": "내리막 경사 4%"
+  },
+  {
+    "id": 236,
+    "name": "CSKRWarning117V5",
+    "label": "내리막 경사 5%"
+  },
+  {
+    "id": 237,
+    "name": "CSKRWarning117V6",
+    "label": "내리막 경사 6%"
+  },
+  {
+    "id": 238,
+    "name": "CSKRWarning117V7",
+    "label": "내리막 경사 7%"
+  },
+  {
+    "id": 239,
+    "name": "CSKRWarning117V8",
+    "label": "내리막 경사 8%"
+  },
+  {
+    "id": 240,
+    "name": "CSKRWarning117V9",
+    "label": "내리막 경사 9%"
+  }
+]

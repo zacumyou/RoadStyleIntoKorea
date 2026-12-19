@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Colossal.Serialization.Entities;
 using System.Collections.Generic;
 using Game;

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Unity.Entities;using Unity.Mathematics;using Game.Net;using Game.Prefabs;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  List<Entity> RoadBoundaryLanes(Entity owner,List<Entity> source=null){var result=new List<Entity>();foreach(var lane in source??Lanes(owner))if(!EntityManager.HasComponent<MasterLane>(lane)&&!EntityManager.HasComponent<Game.Net.ParkingLane>(lane)&&EntityManager.HasComponent<Game.Net.CarLane>(lane)&&(EntityManager.GetComponentData<Game.Net.CarLane>(lane).m_Flags&CarLaneFlags.SideConnection)==0&&MotorLanePrefab(Prefab(lane)))result.Add(lane);return result;}

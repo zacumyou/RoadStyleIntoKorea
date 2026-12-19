@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Unity.Mathematics;
 using RoadStyleIntoKorea.ThirdParty;
@@ -70,6 +70,20 @@ namespace RoadStyleIntoKorea {
      foreach(var p in result)if(p.Count>=3)yield return Points(p);
     }
    }
+  }
+  // Use the same height probes as the 2 m strips. Merge only runs on one grade.
+  internal static IEnumerable<(float3 Start,float3 End)> ContourRuns(float2 a,float2 b,Func<float2,float3> point){
+   int steps=math.max(1,(int)math.ceil(math.distance(a,b)/2));
+   var start=point(a);var last=point(math.lerp(a,b,1f/steps));float slopeStep=last.y-start.y;
+   int run=1;
+   for(int i=2;i<=steps;i++){
+    var next=point(math.lerp(a,b,i/(float)steps));
+    if(run>=4||math.abs(next.y-start.y-(run+1)*slopeStep)>.001f){
+     yield return (start,last);start=last;slopeStep=next.y-start.y;run=0;
+    }
+    last=next;run++;
+   }
+   yield return (start,last);
   }
   internal static List<List<float2>> Contours(List<float2> boundary,float spacing){
    var output=new List<List<float2>>();if(!Valid(boundary))return output;

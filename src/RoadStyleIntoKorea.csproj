@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Configurations>Debug;Release</Configurations>
-    <Version>0.1.521</Version>
+    <Version>0.1.566</Version>
     <AssemblyName>RoadStyleIntoKorea</AssemblyName>
     <RootNamespace>RoadStyleIntoKorea</RootNamespace>
     <AssemblyTitle>ROAD STYLE INTO KOREA</AssemblyTitle>
@@ -10,9 +10,7 @@
   <Import Project="$(CSII_TOOLPATH)\Mod.props" />
   <Import Project="$(CSII_TOOLPATH)\Mod.targets" />
   <PropertyGroup>
-    <!-- Public builds omit development diagnostics by default. -->
-    <RSIKDiagnostics Condition="'$(RSIKDiagnostics)' == ''">false</RSIKDiagnostics>
-    <DefineConstants Condition="'$(RSIKDiagnostics)' == 'true'">$(DefineConstants);RSIK_DIAGNOSTICS</DefineConstants>
+    <RSIKDiagnostics>false</RSIKDiagnostics>
     <UserDataPath>$(CSII_USERDATAPATH)</UserDataPath>
     <UnityModProjectPath>$(CSII_UNITYMODPROJECTPATH)</UnityModProjectPath>
     <ModPostProcessorPath>$(CSII_MODPOSTPROCESSORPATH)</ModPostProcessorPath>

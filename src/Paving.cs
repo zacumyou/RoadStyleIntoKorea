@@ -17,7 +17,10 @@ namespace RoadStyleIntoKorea
             internal float PaintMin,PaintMax;
             internal NetCompositionPiece Piece;
             internal Bezier4x3 First,Second;
-            internal Geometry.Arc FirstArc,SecondArc;
+            Geometry.Arc firstArc,secondArc;
+            internal Geometry.Arc FirstArc=>firstArc??(firstArc=new Geometry.Arc(First));
+            internal Geometry.Arc SecondArc=>secondArc??(secondArc=new Geometry.Arc(Second));
+            internal bool Automatic;
             internal List<PavingRegion> Group;
         }
         bool pavingActive;
@@ -47,14 +50,20 @@ namespace RoadStyleIntoKorea
             if(active)paintHalf=math.max(paintHalf,EdgePaintHalfWidth(S.DefaultEdge));
             float paintMargin=PavingPolicy.PaintMargin(paintHalf,S.EdgeLaneGap);
             var blocks=new List<float2>();
+            float motorMin=float.MaxValue,motorMax=float.MinValue;
             if(EntityManager.HasBuffer<NetCompositionLane>(cp))foreach(var lane in EntityManager.GetBuffer<NetCompositionLane>(cp,true))
             {
                 if((lane.m_Flags&(LaneFlags.Road|LaneFlags.Parking|LaneFlags.Track))==0||(lane.m_Flags&(LaneFlags.Master|LaneFlags.Secondary|LaneFlags.Virtual))!=0)continue;
                 if(!EntityManager.HasComponent<NetLaneData>(lane.m_Lane))continue;
                 if((lane.m_Flags&LaneFlags.Road)!=0&&!MotorLanePrefab(lane.m_Lane))continue;
                 float half=EntityManager.GetComponentData<NetLaneData>(lane.m_Lane).m_Width*.5f;
-                blocks.Add(new float2(lane.m_Position.x-half,lane.m_Position.x+half));
+                var block=new float2(lane.m_Position.x-half,lane.m_Position.x+half);
+                blocks.Add(block);
+                if((lane.m_Flags&(LaneFlags.Road|LaneFlags.Parking))==LaneFlags.Road){
+                    motorMin=math.min(motorMin,block.x);motorMax=math.max(motorMax,block.y);
+                }
             }
+            var spans=new List<float2>();
             foreach(var p in EntityManager.GetBuffer<NetCompositionPiece>(cp,true))
             {
                 if((p.m_SectionFlags&(NetSectionFlags.Hidden|NetSectionFlags.HiddenSurface|NetSectionFlags.Underground|NetSectionFlags.Overhead))!=0||
@@ -62,16 +71,18 @@ namespace RoadStyleIntoKorea
                 int kind=(p.m_SectionFlags&NetSectionFlags.Median)!=0?3:PavingPolicy.Kind(PieceName(p.m_Piece));if(kind==0||p.m_Size.x<.5f)continue;
                 float min=p.m_Offset.x-p.m_Size.x*.5f,max=p.m_Offset.x+p.m_Size.x*.5f;
                 if(kind==1){if(p.m_Offset.x>=0)min+=.6f;else max-=.6f;}
-                var spans=new List<float2>{new float2(min,max)};
-                foreach(var block in blocks)
-                {
-                    var remaining=new List<float2>();foreach(var span in spans)
-                    {
-                        if(block.y<=span.x||block.x>=span.y){remaining.Add(span);continue;}
-                        if(block.x>span.x)remaining.Add(new float2(span.x,block.x));
-                        if(block.y<span.y)remaining.Add(new float2(block.y,span.y));
+                spans.Clear();spans.Add(new float2(min,max));
+                foreach(var block in blocks){
+                    for(int i=spans.Count-1;i>=0;i--){
+                        var span=spans[i];
+                        if(block.y<=span.x||block.x>=span.y)continue;
+                        if(block.x>span.x){
+                            spans[i]=new float2(span.x,block.x);
+                            if(block.y<span.y)spans.Insert(i+1,new float2(block.y,span.y));
+                        }else if(block.y<span.y)spans[i]=new float2(block.y,span.y);
+                        else spans.RemoveAt(i);
                     }
-                    spans=remaining;
+                    if(spans.Count==0)break;
                 }
                 foreach(var span in spans)
                 {
@@ -87,7 +98,8 @@ namespace RoadStyleIntoKorea
                     float t=.5f+(r.PaintMin+r.PaintMax)*.5f/width;
                     r.First=Between(shape.m_Start.m_Left,shape.m_Start.m_Right,t,height);
                     r.Second=Between(shape.m_End.m_Left,shape.m_End.m_Right,t,height);
-                    r.FirstArc=new Geometry.Arc(r.First);r.SecondArc=new Geometry.Arc(r.Second);result.Add(r);
+                    r.Automatic=kind==1||kind==2&&motorMin<motorMax&&(r.Max<=motorMin+.05f||r.Min>=motorMax-.05f);
+                    result.Add(r);
                 }
             }
             foreach(var region in result)region.Group=ConnectedPaving(result,region);
@@ -100,7 +112,9 @@ namespace RoadStyleIntoKorea
             {hoverPavingEdge=edge;hoverPavingRevision=toolRevision;hoverPavingRegions=PavingRegions(edge);}
             foreach(var r in hoverPavingRegions)for(int part=0;part<2;part++)
             {
-                var arc=part==0?r.FirstArc:r.SecondArc;float t=arc.Nearest(hit);var q=Geometry.Position(arc.Curve,t);
+                var arc=part==0?r.FirstArc:r.SecondArc;
+                if(!arc.MayBeNear(hit,math.min(distance,(r.Max-r.Min)*.5f)+.01f,1.51f))continue;
+                float t=arc.Nearest(hit);var q=Geometry.Position(arc.Curve,t);
                 float d=math.distance(q.xz,hit.xz);
                 if(d>(r.Max-r.Min)*.5f||math.abs(hit.y-q.y)>1.5f||d>=distance)continue;
                 distance=d;best=r;
@@ -131,60 +145,78 @@ namespace RoadStyleIntoKorea
             foreach(var part in PavingGroup(edge,region))foreach(var c in choices)if(Matches(c,part))return c;
             return default;
         }
-        bool AutomaticPavingRegion(Entity edge,PavingRegion region){
-            if(region.Kind==3)return false;
-            if(region.Kind!=2)return true;
-            if(!EntityManager.HasComponent<Composition>(edge))return false;
-            var cp=EntityManager.GetComponentData<Composition>(edge).m_Edge;
-            if(!EntityManager.HasBuffer<NetCompositionLane>(cp))return false;
-            float min=float.MaxValue,max=float.MinValue;
-            foreach(var lane in EntityManager.GetBuffer<NetCompositionLane>(cp,true)){
-                if((lane.m_Flags&LaneFlags.Road)==0||(lane.m_Flags&(LaneFlags.Master|LaneFlags.Secondary|LaneFlags.Virtual|LaneFlags.Parking))!=0||!EntityManager.HasComponent<NetLaneData>(lane.m_Lane))continue;
-                if((lane.m_Flags&LaneFlags.Road)!=0&&!MotorLanePrefab(lane.m_Lane))continue;
-                float half=EntityManager.GetComponentData<NetLaneData>(lane.m_Lane).m_Width*.5f;
-                min=math.min(min,lane.m_Position.x-half);max=math.max(max,lane.m_Position.x+half);
-            }
-            return min<max&&(region.Max<=min+.05f||region.Min>=max-.05f);
-        }
-        internal void ChoosePaving(Entity edge,PavingRegion region,bool reset,bool brush=false)
+        static bool AutomaticPavingRegion(Entity edge,PavingRegion region)=>region.Automatic;
+        bool PreparePavingBrush(bool brush,bool reset,out PavingChoice selection)
         {
-            if(region==null||S==null||!S.Enabled||!IsRoad(edge))return;
-            var selection=new PavingChoice{Style=(int)S.PavingBrush,WorldLocked=brush&&S.PavingWorldLocked};
+            selection=new PavingChoice{Style=(int)S.PavingBrush,WorldLocked=brush&&S.PavingWorldLocked};
             if(brush&&!reset&&BrushSurface.Length>0)selection.Surface=PavingChoice.SurfaceKey(BrushSurface);
             if(!reset&&!math.any(selection.Surface!=0))
             {
                 if(assets.Named.Count==0)assets.Refresh(EntityManager,World.GetExistingSystemManaged<PrefabSystem>());
-                foreach(float w in PavingPolicy.Widths)
+                foreach(var name in PavingPolicy.BrushAssets(selection.Style))
                 {
-                    var prefab=assets.Get(PavingPolicy.Asset((int)S.PavingBrush,w));
-                    if(prefab==Entity.Null||!EntityManager.Exists(prefab)||!EntityManager.HasComponent<NetLaneGeometryData>(prefab)){Status="보도블록 NetLane 누락 / Missing: "+PavingPolicy.Asset((int)S.PavingBrush,w);return;}
+                    var prefab=assets.Get(name);
+                    if(prefab==Entity.Null||!EntityManager.Exists(prefab)||!EntityManager.HasComponent<NetLaneGeometryData>(prefab)){Status="보도블록 NetLane 누락 / Missing: "+name;return false;}
                 }
             }
             if(!reset)
             {
                 // Resolve once before changing choices or scheduling three owners.
                 // A material failure leaves the previous selection and visuals intact.
-                try{if(!ResolveFinish(selection,out int materialStyle,out _,out _)){Status="Surface unavailable: "+BrushSurface;return;}PavingMaterial(materialStyle);}
-                catch(Exception error){Status="보도 재질 준비 실패 / Paving material unavailable: "+error.Message;return;}
-                if(PavingPolicy.Mixed(PieceName(region.Piece.m_Piece))&&NativePavingTemplate(region.Piece.m_Piece)==null)
-                {Status="원본 보도 메시를 읽지 못했습니다 / Native sidewalk mesh unavailable";return;}
+                try{if(!ResolveFinish(selection,out int materialStyle,out _,out _)){Status="Surface unavailable: "+BrushSurface;return false;}PavingMaterial(materialStyle);}
+                catch(Exception error){Status="보도 재질 준비 실패 / Paving material unavailable: "+error.Message;return false;}
             }
-            if(!EntityManager.HasBuffer<PavingChoice>(edge)){if(reset)return;EntityManager.AddBuffer<PavingChoice>(edge);}
+            return true;
+        }
+        bool EditPavingGroup(Entity edge,PavingRegion region,PavingChoice selection,bool reset)
+        {
+            if(!reset&&PavingPolicy.Mixed(PieceName(region.Piece.m_Piece))&&NativePavingTemplate(region.Piece.m_Piece)==null)
+            {Status="원본 보도 메시를 읽지 못했습니다 / Native sidewalk mesh unavailable";return false;}
+            if(!EntityManager.HasBuffer<PavingChoice>(edge)){if(reset)return false;EntityManager.AddBuffer<PavingChoice>(edge);}
             var group=PavingGroup(edge,region);
             var choices=EntityManager.GetBuffer<PavingChoice>(edge);
             bool changed=false;
             foreach(var part in group)
             {
                 int index=-1;for(int i=0;i<choices.Length;i++)if(Matches(choices[i],part)){index=i;break;}
-                if(reset){if(index>=0){ToolResetHandled=true;choices.RemoveAt(index);}}
+                if(reset){if(index>=0){changed=true;choices.RemoveAt(index);}}
                 else {var c=selection;c.Section=part.Section;c.Kind=part.Kind;c.Min=part.Min;c.Max=part.Max;if(index>=0){var old=choices[index];if(old.Style==c.Style&&old.WorldLocked==c.WorldLocked&&old.Surface.Equals(c.Surface)&&old.Min==c.Min&&old.Max==c.Max)continue;choices[index]=c;}else choices.Add(c);changed=true;}
             }
-            if(reset?!ToolResetHandled:brush&&!changed)return;
+            if(reset&&changed&&choices.Length==0)EntityManager.RemoveComponent<PavingChoice>(edge);
+            return changed;
+        }
+        internal void ChoosePaving(Entity edge,PavingRegion region,bool reset,bool brush=false)
+        {
+            if(region==null||S==null||!S.Enabled||!IsRoad(edge)||!PreparePavingBrush(brush,reset,out var selection))return;
+            if(!EditPavingGroup(edge,region,selection,reset))return;
+            if(reset)ToolResetHandled=true;
+            PavingChanged(edge);
+        }
+        void ApplyPavingRegions(Entity edge,List<PavingRegion> regions,bool automatic)
+        {
+            if(regions.Count==0||!PreparePavingBrush(false,false,out var selection))return;
+            bool changed=false;
+            try{
+                if(automatic&&EntityManager.HasBuffer<PavingChoice>(edge)){
+                    var choices=EntityManager.GetBuffer<PavingChoice>(edge);
+                    for(int i=choices.Length-1;i>=0;i--){
+                        var choice=choices[i];
+                        if(regions.Exists(r=>!r.Automatic&&Matches(choice,r))){choices.RemoveAt(i);changed=true;}
+                    }
+                }
+                foreach(var region in regions)
+                    if(!automatic||region.Automatic)changed|=EditPavingGroup(edge,region,selection,false);
+                if(changed&&EntityManager.GetBuffer<PavingChoice>(edge,true).Length==0)EntityManager.RemoveComponent<PavingChoice>(edge);
+            }finally{if(changed)PavingChanged(edge);}
+        }
+        void PavingChanged(Entity edge)
+        {
             if((EntityManager.HasBuffer<CurbChoice>(edge)||EntityManager.HasBuffer<GutterChoice>(edge)))EnqueueCurb(edge);
             EnqueuePaving(edge);
             var ends=EntityManager.GetComponentData<Edge>(edge);EnqueuePaving(ends.m_Start);EnqueuePaving(ends.m_End);
             pavingActive=true;Status="보도블록 변경 대기 / Paving change queued";
         }
+        bool HasPavingSelection(Entity edge)=>EntityManager.HasBuffer<PavingChoice>(edge)&&EntityManager.GetBuffer<PavingChoice>(edge,true).Length>0;
         void EnqueuePaving(Entity owner){if(markingsOnlyPending.Contains(owner)){Enqueue(owner);return;}EnqueueSelective(owner,pavingOnlyPending);}
         void ClearPaving(Record r)
         {
@@ -226,7 +258,7 @@ namespace RoadStyleIntoKorea
             var preparedOpenings=new List<SideRoadOpening>();
             foreach(var step in PrepareNativeSideRoadCutSteps(edge,preparedOpenings))yield return step;
             if(preparedOpenings.Count>0)yield return 0;
-            if(!EntityManager.HasBuffer<PavingChoice>(edge)){foreach(var step in PaintSideRoadApronSteps(edge,r,preparedOpenings))yield return step;yield break;}
+            if(!HasPavingSelection(edge)){foreach(var step in PaintSideRoadApronSteps(edge,r,preparedOpenings))yield return step;yield break;}
             var choices=new List<PavingChoice>();foreach(var c in EntityManager.GetBuffer<PavingChoice>(edge,true))choices.Add(c);
             var shape=EntityManager.GetComponentData<EdgeGeometry>(edge);
             var entrances=SideRoadOpenings(edge,false);
@@ -249,7 +281,7 @@ namespace RoadStyleIntoKorea
             {
                 if(nativePavingBindings.ContainsKey(edge))continue;
                 var preview=record.HoverPreview;
-                if(!IsRoad(edge)||(preview==null?!EntityManager.HasBuffer<PavingChoice>(edge):edge!=preview.Edge)||!EntityManager.HasComponent<Composition>(edge))continue;
+                if(!IsRoad(edge)||(preview==null?!HasPavingSelection(edge):edge!=preview.Edge)||!EntityManager.HasComponent<Composition>(edge))continue;
                 var ends=EntityManager.GetComponentData<Edge>(edge);bool start=ends.m_Start==node;
                 if(start&&!EntityManager.HasComponent<StartNodeGeometry>(edge)||!start&&!EntityManager.HasComponent<EndNodeGeometry>(edge))continue;
                 var cp=EntityManager.GetComponentData<Composition>(edge);

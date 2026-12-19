@@ -120,9 +120,10 @@ namespace RoadStyleIntoKorea
             if(Live(owner)&&EntityManager.HasComponent<Node>(owner)&&EntityManager.HasBuffer<ConnectedEdge>(owner))
                 foreach(var connected in EntityManager.GetBuffer<ConnectedEdge>(owner,true))QueueDrivewayOwner(connected.m_Edge);
         }
+        bool HasDrivewayCurb(Entity owner)=>IsRoad(owner)&&!InvisibleStyleEdge(owner)&&EntityManager.HasBuffer<CurbChoice>(owner)&&EntityManager.GetBuffer<CurbChoice>(owner,true).Length>0;
         void QueueDrivewayOwner(Entity owner)
         {
-            if(!HasStyledEdge(owner))return;
+            if(!HasStyledEdge(owner)&&!HasDrivewayCurb(owner))return;
             float now=UnityEngine.Time.realtimeSinceStartup;
             if(drivewayDirty.Count==0)drivewaySince=now;
             drivewayDirty.Add(owner);drivewayLast=now;
@@ -135,8 +136,8 @@ namespace RoadStyleIntoKorea
             if(HasStyledEdge(owner)){
                 // Only this category, under the existing frame budget; no road/paint geometry changed.
                 drivewayQueued.Add(owner);EnqueueEdgeOnly(owner);
-                if(IsRoad(owner)&&EntityManager.HasBuffer<CurbChoice>(owner)){EnqueueCurb(owner);EnqueuePaving(owner);}
             }
+            if(HasDrivewayCurb(owner)){EnqueueCurb(owner);EnqueuePaving(owner);}
             if(drivewayDirty.Count==0)drivewaySince=-1;
         }
         void ClearDriveways(){drivewayWork.Clear();drivewayDirty.Clear();drivewayQueued.Clear();drivewaySince=-1;drivewayLast=0;}

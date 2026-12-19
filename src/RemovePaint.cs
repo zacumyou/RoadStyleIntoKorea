@@ -32,12 +32,24 @@ namespace RoadStyleIntoKorea {
    foreach(var choice in choices){
     if(!choice.Matches(prefab,key))continue;
     if(!located){
-     var point=EntityManager.HasComponent<Curve>(paint)?Geometry.Position(CurveOf(paint),.5f):EntityManager.GetComponentData<Game.Objects.Transform>(paint).m_Position;
+     var point=EntityManager.HasComponent<Curve>(paint)?Geometry.Position(CurveOf(paint),.5f):DecalPose(paint).m_Position;
      local=RemovalPosition(owner,point);located=true;
     }
     if(!RemovalMatch(owner,choice.Position,local))continue;
     TrackRemovedPaint(paint);break;
    }
+  }
+  // PaintObject also recognizes pre-0.1.553 per-piece removals. If a
+  // previously hidden pipe is rebuilt, hide the rest of that assembly too.
+  void FinishSignVisibility(Entity road,Record record,int first){
+   if(first>=record.Paint.Count||!EntityManager.HasBuffer<RemovedPaintChoice>(road))return;
+   var sign=EntityManager.GetComponentData<SignPiece>(record.Paint[first]);
+   bool hidden=false;
+   foreach(var item in EntityManager.GetBuffer<RemovedPaintChoice>(road,true))
+    if(item.NameKey==sign.RemovalKey&&item.Position.Equals(sign.Mount)){hidden=true;break;}
+   for(int i=first;!hidden&&i<record.Paint.Count;i++)hidden=removedPaint.Contains(record.Paint[i]);
+   if(hidden)for(int i=first;i<record.Paint.Count;i++)
+    if(!removedPaint.Contains(record.Paint[i]))TrackRemovedPaint(record.Paint[i]);
   }
   internal void EnforceAllVisibility(){using(TestTrace.Measure("RemovePaint.EnforceAllVisibility")){if(saving||!ready)return;EnforceVisibility();EnforceRemovedPaint();CheckPaintRegistration();}}
   EntityQuery revealedRemovals;
@@ -55,6 +67,7 @@ namespace RoadStyleIntoKorea {
    }
   }
   internal bool RemovePaintTool(Entity target,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer draw,bool apply,bool reset){
+   if(Live(target)&&EntityManager.HasComponent<SignPiece>(target))target=EntityManager.GetComponentData<SignPiece>(target).Owner;
    var owners=new HashSet<Entity>{target};
    if(IsRoad(target)){var edge=EntityManager.GetComponentData<Edge>(target);owners.Add(edge.m_Start);owners.Add(edge.m_End);}
    else if(SafeNode(target))foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(target,true))owners.Add(e.m_Edge);
@@ -70,7 +83,7 @@ namespace RoadStyleIntoKorea {
      curve=EntityManager.HasComponent<PaintRemovalGroup>(e)?EntityManager.GetComponentData<PaintRemovalGroup>(e).Curve:CurveOf(e);var arc=new Geometry.Arc(curve);p=Geometry.Position(CurveOf(e),.5f);var nearest=Geometry.Position(curve,arc.Nearest(hit));w=EntityManager.HasComponent<Game.Prefabs.NetLaneData>(prefab)?EntityManager.GetComponentData<Game.Prefabs.NetLaneData>(prefab).m_Width:.3f;
      d=math.distance(nearest.xz,hit.xz);if(d>math.max(.25f,w*.5f)||math.abs(nearest.y-hit.y)>1.5f)continue;
     }else if(EntityManager.HasComponent<Game.Objects.Transform>(e)){
-     var tr=EntityManager.GetComponentData<Game.Objects.Transform>(e);p=tr.m_Position;var f=math.mul(tr.m_Rotation,new float3(0,0,1));var delta=hit-p;float half=DecalHalfLength(prefab,2f);w=2.3f;
+     var tr=DecalPose(e);p=tr.m_Position;var f=math.mul(tr.m_Rotation,new float3(0,0,1));var delta=hit-p;float half=DecalHalfLength(prefab,2f);w=2.3f;
      if(math.abs(delta.y)>1.5f||math.abs(math.dot(delta,f))>half+.25f||math.abs(math.dot(delta,Geometry.Left(f)))>w*.5f)continue;
      d=math.length(delta.xz)*.1f;curve=Geometry.Line(p-f*half,p+f*half);
     }else continue;
@@ -86,17 +99,37 @@ namespace RoadStyleIntoKorea {
    if(picked==Entity.Null)return false;
    draw.DrawCurve(reset?new UnityEngine.Color(.2f,.7f,1,.65f):new UnityEngine.Color(1,.25f,.3f,.65f),preview,math.max(.2f,width));
    if((apply||reset)&&S.Enabled){var selectedOwner=owner;var selected=new HashSet<Entity>{picked};
-    if(EntityManager.HasComponent<PaintRemovalGroup>(picked)){
+    SignPiece sign=EntityManager.HasComponent<SignPiece>(picked)?EntityManager.GetComponentData<SignPiece>(picked):default;
+    bool modular=sign.Kind==ManualDecalChoice.Modular&&sign.Owner==owner;
+    if(modular&&manualRecords.TryGetValue(owner,out var assembly)){
+     foreach(var piece in assembly.Paint)
+      if(Live(piece)&&EntityManager.HasComponent<SignPiece>(piece)&&sign.SameSign(EntityManager.GetComponentData<SignPiece>(piece)))selected.Add(piece);
+    }else if(EntityManager.HasComponent<PaintRemovalGroup>(picked)){
      var group=EntityManager.GetComponentData<PaintRemovalGroup>(picked).First;
      foreach(var map in new[]{records,approachRecords,approachStopRecords,manualRecords,guideRecords})if(map.TryGetValue(owner,out var record))foreach(var e in record.Paint)
       if(Live(e)&&EntityManager.HasComponent<PaintRemovalGroup>(e)&&EntityManager.GetComponentData<PaintRemovalGroup>(e).First==group)selected.Add(e);
     }
     localStyleCommands.Enqueue(()=>{
      if(!Live(selectedOwner))return;
+     if(modular){
+      foreach(var piece in selected)
+       if(!Live(piece)||!EntityManager.HasComponent<SignPiece>(piece)||!sign.SameSign(EntityManager.GetComponentData<SignPiece>(piece)))return;
+     }
      if(!EntityManager.HasBuffer<RemovedPaintChoice>(selectedOwner))EntityManager.AddBuffer<RemovedPaintChoice>(selectedOwner);
+     if(modular){
+      var entries=EntityManager.GetBuffer<RemovedPaintChoice>(selectedOwner);
+      bool found=false;
+      for(int i=entries.Length-1;i>=0;i--){
+       if(entries[i].NameKey!=sign.RemovalKey||!entries[i].Position.Equals(sign.Mount))continue;
+       found=true;if(reset)entries.RemoveAt(i);
+      }
+      if(!reset&&!found)entries.Add(new RemovedPaintChoice{Position=sign.Mount,NameKey=sign.RemovalKey});
+     }
      foreach(var entity in selected){
      if(!Live(entity))continue;
-     var prefab=Prefab(entity);var key=RemovedPaintChoice.Key(assets.Name(prefab));var position=RemovalPosition(selectedOwner,EntityManager.HasComponent<Curve>(entity)?Geometry.Position(CurveOf(entity),.5f):EntityManager.GetComponentData<Game.Objects.Transform>(entity).m_Position);
+     if(modular&&!reset){if(!removedPaint.Contains(entity))TrackRemovedPaint(entity);continue;}
+     // Reset also removes any legacy per-piece matching entries.
+     var prefab=Prefab(entity);var key=RemovedPaintChoice.Key(assets.Name(prefab));var position=RemovalPosition(selectedOwner,EntityManager.HasComponent<Curve>(entity)?Geometry.Position(CurveOf(entity),.5f):DecalPose(entity).m_Position);
      // Reacquire after each Hidden structural change; the previous buffer handle is invalid.
      var choices=EntityManager.GetBuffer<RemovedPaintChoice>(selectedOwner);int index=-1;for(int i=0;i<choices.Length;i++)if(choices[i].Matches(prefab,key)&&RemovalMatch(selectedOwner,choices[i].Position,position)){index=i;break;}
      if(reset){if(index>=0)choices.RemoveAt(index);removedPaint.Remove(entity);EntityManager.RemoveComponent<IndividuallyRemovedPaint>(entity);if(Live(entity)){UnprotectHidden(entity);EntityManager.RemoveComponent<Game.Tools.Hidden>(entity);DirtyBatch(entity);}}

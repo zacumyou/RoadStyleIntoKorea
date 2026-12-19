@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Game.Net;
 using Game.Prefabs;
@@ -34,7 +34,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    var prefab=Prefab(e);var name=assets.Name(prefab);
    if(!ColorGuideObstacleName(name,out var arrow))continue;
    if(EntityManager.HasComponent<Game.Objects.Transform>(e)){
-    var tr=EntityManager.GetComponentData<Game.Objects.Transform>(e);var min=new float3(-1.5f,-1,-DecalHalfLength(prefab,3));var max=-min;
+    var tr=DecalPose(e);var min=new float3(-1.5f,-1,-DecalHalfLength(prefab,3));var max=-min;
     if(EntityManager.HasComponent<ObjectGeometryData>(prefab)){var b=EntityManager.GetComponentData<ObjectGeometryData>(prefab).m_Bounds;min=b.min;max=b.max;}
     
     result.Add(new ColorObstacle{Entity=e,Position=tr.m_Position,Inverse=math.inverse(tr.m_Rotation),Min=min,Max=max});

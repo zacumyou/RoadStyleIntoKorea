@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Reflection;
 using Colossal.Mathematics;
 namespace RoadStyleIntoKorea { internal static class CaptureFields {

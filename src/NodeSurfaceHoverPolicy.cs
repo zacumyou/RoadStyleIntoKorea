@@ -1,4 +1,4 @@
-﻿using Unity.Mathematics;
+using Unity.Mathematics;
 namespace RoadStyleIntoKorea {
  internal static class NodeSurfaceHoverPolicy {
   internal static bool CornerRatio(bool start,float offset,float roadWidth,float nodeWidth,float split,out float ratio){

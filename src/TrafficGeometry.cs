@@ -183,9 +183,6 @@ namespace RoadStyleIntoKorea
                     if(!flowCurves.TryGetValue(edit.Lane,out var snapshot))flowCurves[edit.Lane]=snapshot=new FlowCurve{Original=edit.Original};
                     snapshot.Applied=edit.Target;
                     EntityManager.SetComponentData(edit.Lane,edit.Target);
-#if RSIK_DIAGNOSTICS
-                    TraceCrossingEntity("traffic-curve",Entity.Null,edit.Lane,Entity.Null);
-#endif
                     MarkTrafficUpdated(edit.Lane);
                     changedOwners.Add(EntityManager.GetComponentData<Owner>(edit.Lane).m_Owner);
                 }
@@ -207,9 +204,6 @@ namespace RoadStyleIntoKorea
             foreach(var pair in flowCurves)
                 if(Live(pair.Key)&&Geometry.SameCurve(EntityManager.GetComponentData<Curve>(pair.Key).m_Bezier,pair.Value.Applied.m_Bezier))
                 {EntityManager.SetComponentData(pair.Key,pair.Value.Original);
-#if RSIK_DIAGNOSTICS
-                TraceCrossingEntity("traffic-restore",Entity.Null,pair.Key,Entity.Null);
-#endif
                  MarkTrafficUpdated(pair.Key);}
             flowCurves.Clear();flowPlans.Clear();flowNetworks.Clear();flowPlanCandidates.Clear();flowPlanCandidateSet.Clear();
             if(active&&S!=null&&S.Enabled&&!restoring&&!restoreRequested)foreach(var owner in flowTouched)Enqueue(owner);

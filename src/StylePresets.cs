@@ -58,12 +58,12 @@ namespace RoadStyleIntoKorea {
    foreach(var c in p.Curbs)if(!Range(c.Min,c.Max)||c.Kind<0||c.Kind>2)return false;
    foreach(var c in p.Gutters)if(!Range(c.Min,c.Max)||c.Style<1||c.Style>2||c.Kind<0||c.Kind>2)return false;
    foreach(var c in p.Paths)if(!Finite(c.Offset)||Math.Abs(c.Offset)>1024||c.Code<0||c.Code>5)return false;
-   foreach(var c in p.Manual)if(c.Kind<1||c.Kind>ManualDecalChoice.BridgeJoint||c.Kind==ManualDecalChoice.BridgeJoint&&c.Symbol!=0||c.Symbol<0||c.Symbol>38||!Finite(c.T)||c.T<0||c.T>1||!Finite(c.Offset)||Math.Abs(c.Offset)>1024||!Finite(c.Height)||Math.Abs(c.Height)>1024||!Finite(c.Width)||c.Width<0||c.Width>128)return false;
+   foreach(var c in p.Manual)if(c.Kind<1||c.Kind>ManualDecalChoice.ChevronGap||c.Kind==ManualDecalChoice.ChevronGap&&(c.Symbol!=0||Math.Abs(c.Offset)!=1)||c.Kind==ManualDecalChoice.Chevron&&c.Symbol>7||c.Kind==ManualDecalChoice.BridgeJoint&&c.Symbol!=0||c.Symbol<0||(c.Kind==ManualDecalChoice.Modular?!c.ValidStack()||!ModularSignSpec.Valid(c.Symbol)||!Finite(c.SignAlong)||Math.Abs(c.SignAlong)>1024:c.Symbol>38)||!Finite(c.T)||c.T<0||c.T>1||!Finite(c.Offset)||Math.Abs(c.Offset)>1024||!Finite(c.Height)||Math.Abs(c.Height)>1024||!Finite(c.Width)||c.Width<0||c.Width>128)return false;
    return true;
   }
   static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
   static bool Range(float a,float b)=>Finite(a)&&Finite(b)&&a<b&&a>=-1024&&b<=1024;
-  static bool CrossingCode(int c)=>c==0||c==2||c==3||c==4||c==13;
+  static bool CrossingCode(int c)=>c==0||CrosswalkStylePolicy.Assigned(c);
   bool SavePresets(StylePresetLibrary next){using(TestTrace.Measure("StylePresets.SavePresets")){if(presetLibraryFailed){presetMessage="LibraryError";return false;}try{
    StylePresetJson.SaveFile(PresetPath,next);
    presetLibrary=next;presetMessage="Saved";return true;
@@ -83,7 +83,8 @@ namespace RoadStyleIntoKorea {
    if(presetCurrent.Edge.Right==0)presetCurrent.Edge.Right=edgeDefault;presetCurrent.HasEdge=true;
    if(records.TryGetValue(road,out var record)&&record.FullMarkings&&!presetCurrent.HasApproach){presetCurrent.HasApproach=true;presetCurrent.Approach=new ApproachChoice{Enabled=true};}
    foreach(var lane in NearbyCrossings(road))if(CrossingRoad(lane,out bool start)==road&&StyleCrossing(lane)){
-    if(start)presetCurrent.Crossing.Start=CrossingSize(lane);else presetCurrent.Crossing.End=CrossingSize(lane);presetCurrent.HasCrossing=true;
+    if(start){presetCurrent.Crossing.Start=CrossingSize(lane);presetCurrent.Crossing.ForceStartArrows=ForceCrosswalkArrows(lane);}
+    else {presetCurrent.Crossing.End=CrossingSize(lane);presetCurrent.Crossing.ForceEndArrows=ForceCrosswalkArrows(lane);}presetCurrent.HasCrossing=true;
    }
    presetCurrent.Name="";presetCurrent.Mask=PresetMask;PresetPick=false;PresetTargets.Clear();presetMessage="Picked";PlayStyleSound(StyleSound.Select);
   }}
@@ -143,7 +144,7 @@ namespace RoadStyleIntoKorea {
     foreach(var c in source.Gutters)if(c.Kind==r.Kind&&math.sign(c.Min+c.Max)==side){GutterLimits(r,out float min,out float max);gutters.Add(new GutterChoice{Kind=r.Kind,Style=c.Style,Min=min,Max=max});break;}
    }SetPresetBuffer(road,curbs);SetPresetBuffer(road,gutters);EnqueueCurb(road);}
    if((mask&32)!=0){SetPresetComponent(road,source.HasApproach,source.Approach);var u=source.UTurn;if(reverse){u.Position=1-u.Position;u.Reverse=!u.Reverse;}SetPresetComponent(road,source.HasUTurn&&(exact||ManualUTurnAllowed(road)),u);ReleaseApproach(road);approachPending.Add(road);}
-   if((mask&64)!=0){if(compatible){var manual=new List<ManualDecalChoice>();foreach(var value in source.Manual){var c=value;if(reverse){c.T=1-c.T;c.Offset=-c.Offset;c.Reverse=!c.Reverse;}manual.Add(c);}SetPresetBuffer(road,manual);manualDirty.Add(road);}else presetSkipped++;}
+   if((mask&64)!=0){if(compatible){var manual=new List<ManualDecalChoice>();foreach(var value in source.Manual){var c=value;if(c.Kind==ManualDecalChoice.Modular)c.Symbol=ModularSignSpec.Normalize(c.Symbol);if(reverse){c.T=1-c.T;c.Offset=-c.Offset;c.SignAlong=-c.SignAlong;c.Reverse=!c.Reverse;}manual.Add(c);}SetPresetBuffer(road,manual);manualDirty.Add(road);}else presetSkipped++;}
    var ends=EntityManager.GetComponentData<Edge>(road);foreach(var owner in new[]{road,ends.m_Start,ends.m_End}){
     if((mask&1)!=0)EnqueueEdgeOnly(owner);if((mask&(2|32))!=0)EnqueueCenterOnly(owner);if((mask&4)!=0)EnqueueCrossOnly(owner);if((mask&(8|16))!=0)EnqueuePaving(owner);
    }

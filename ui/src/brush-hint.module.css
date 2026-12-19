@@ -23,3 +23,11 @@
 .actions img,.thumb {flex-shrink:0}
 .card[dir="rtl"] .thumb,.card[dir="rtl"] .actions img {margin-right:0;margin-left:6rem}
 .keys {line-height:14rem}
+
+.card[data-chevron],.docked[data-chevron] {background-color:#141d25;color:#f4f7fa}
+[data-chevron] .current {background-color:#203746;padding:6rem;border-radius:6rem;border:0}
+[data-chevron] .current .thumb {width:48rem;height:48rem;border-color:#6ccbff;background-color:#285b78}
+[data-chevron] .current strong {font-size:14rem}
+[data-chevron] .next {opacity:1;color:#b2c3d0;padding:6rem}
+[data-chevron] .next .thumb {width:32rem;height:32rem;background-color:#2c3742}
+[data-chevron] .next .name,[data-chevron] .caption {color:#b2c3d0}

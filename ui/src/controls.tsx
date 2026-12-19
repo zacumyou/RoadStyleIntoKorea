@@ -21,7 +21,7 @@ export function Tab(props: React.ComponentProps<typeof GameButton>) {
 export function navigateTabs(event: React.KeyboardEvent<HTMLDivElement>) {
     const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
     if (!keys.includes(event.key)) return;
-    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'));
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled):not([aria-disabled="true"])'));
     const index = tabs.indexOf(event.target as HTMLButtonElement);
     if (index < 0) return;
     event.preventDefault();

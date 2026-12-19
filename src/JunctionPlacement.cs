@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Game.Common;
 using Game.Net;
@@ -46,8 +46,8 @@ namespace RoadStyleIntoKorea
             selectedSize=requested;
             if(requestedOverride==0)crossingTrafficPlans[lane]=original;
             if(!S.Crosswalks)return original;
-            bool explicitChoice=requestedOverride>0||HasCrosswalkOverride(lane);
             var road=CrossingRoad(lane,out bool start);
+            bool explicitChoice=requestedOverride>0||CrosswalkStylePolicy.Valid(RoadCrossingChoice(road,start));
             if(road==Entity.Null||TransitionCrossing(lane))return original;
             var edge=EntityManager.GetComponentData<Edge>(road);var node=start?edge.m_Start:edge.m_End;
             if(!EntityManager.HasComponent<Node>(node))return original;

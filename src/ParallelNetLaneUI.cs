@@ -1,8 +1,14 @@
-﻿using Colossal.UI.Binding;
+using Colossal.UI.Binding;
 using Game.Tools;
 namespace RoadStyleIntoKorea {public partial class RoadMenuUI {
- ValueBinding<string> parallelHistory,parallelCatalog,parallelAsset,parallelStatus;ValueBinding<bool> parallelDrawn,parallelReverse,parallelBusy,parallelConnect;ValueBinding<float> parallelOffset,parallelHeight;
+ ValueBinding<string> parallelTrim,parallelHistory,parallelCatalog,parallelAsset,parallelStatus;ValueBinding<bool> parallelEditing,parallelDrawn,parallelReverse,parallelBusy,parallelConnect;ValueBinding<float> parallelOffset,parallelHeight;
  void InitializeParallelBindings(){
+  AddBinding(parallelEditing=new ValueBinding<bool>("RoadStyleIntoKorea","parallelEditing",false));
+  AddBinding(parallelTrim=new ValueBinding<string>("RoadStyleIntoKorea","parallelTrim",""));
+  AddBinding(Tracked<int>("RoadStyleIntoKorea","parallelConfirm",token=>{
+   var tool=World.GetExistingSystemManaged<ToolSystem>()?.activeTool as EdgeStyleTool;
+   if(tool?.IsParallelLaneMode==true)tool.ConfirmTrim(token);
+  }));
   AddBinding(parallelConnect=new ValueBinding<bool>("RoadStyleIntoKorea","parallelConnect",false));
   AddBinding(Tracked<bool>("RoadStyleIntoKorea","parallelConnect",v=>{var s=World.GetExistingSystemManaged<StyleSystem>();if(s!=null)s.ParallelConnect=v;}));
   AddBinding(parallelHistory=new ValueBinding<string>("RoadStyleIntoKorea","parallelHistory",Mod.Options?.RecentParallelLanes??""));
@@ -28,6 +34,8 @@ namespace RoadStyleIntoKorea {public partial class RoadMenuUI {
   AddBinding(Tracked<bool>("RoadStyleIntoKorea","parallelReverse",v=>{var s=World.GetExistingSystemManaged<StyleSystem>();if(s!=null)s.ParallelReverse=v;}));
  }
  void UpdateParallelBindings(StyleSystem s,EdgeStyleTool tool){
+  parallelEditing.Update(!string.IsNullOrEmpty(tool?.ParallelTrimUI));
+  parallelTrim.Update(tool?.ParallelTrimUI??"");
   parallelBusy.Update(tool?.ParallelInputBusy==true);if(s==null||!opened||tool?.IsParallelLaneMode!=true)return;
   parallelHistory.Update(Mod.Options?.RecentParallelLanes??"");parallelConnect.Update(s.ParallelConnect);parallelCatalog.Update(s.ParallelCatalog);parallelAsset.Update(s.ParallelAsset);parallelStatus.Update(s.ParallelStatus);parallelDrawn.Update(s.ParallelDrawn);parallelReverse.Update(s.ParallelReverse);parallelOffset.Update(s.ParallelOffset);parallelHeight.Update(s.ParallelHeight);
  }

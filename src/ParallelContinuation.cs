@@ -9,6 +9,7 @@ namespace RoadStyleIntoKorea {
  public partial class StyleSystem {
   struct InstalledEnd {
    internal Entity Lane,Asset,Road;
+   internal int Order;
    internal Bezier4x3 Incoming;
   }
   struct EndMatch {
@@ -25,15 +26,17 @@ namespace RoadStyleIntoKorea {
   readonly List<List<InstalledEnd>> freeEndBuckets=new List<List<InstalledEnd>>();
   readonly List<Bezier4x3> continuedPlacement=new List<Bezier4x3>();
   readonly Dictionary<Entity,Entity> nearbyDeadEnds=new Dictionary<Entity,Entity>();
-  int endRevision;
+  internal int ParallelEndRevision=>endRevision;
+  int endRevision,indexedLaneCount;
   static int2 EndCell(float3 point)=>(int2)math.floor(point.xz/16f);
 
   internal void ResetParallelEndIndex(){
    foreach(var bucket in installedEnds.Values){bucket.Clear();freeEndBuckets.Add(bucket);}
-   installedEnds.Clear();nearbyDeadEnds.Clear();endRevision++;
+   installedEnds.Clear();nearbyDeadEnds.Clear();endRevision++;indexedLaneCount=0;
   }
   internal void IndexParallelEnds(Entity lane,Entity asset,Entity road,Bezier4x3 curve){
-   void Add(Bezier4x3 incoming){
+   int startOrder=2*indexedLaneCount++;
+   void Add(Bezier4x3 incoming,int order){
     var key=EndCell(incoming.d);
     if(!installedEnds.TryGetValue(key,out var list)){
      int last=freeEndBuckets.Count-1;
@@ -41,9 +44,26 @@ namespace RoadStyleIntoKorea {
      else{list=freeEndBuckets[last];freeEndBuckets.RemoveAt(last);}
      installedEnds.Add(key,list);
     }
-    list.Add(new InstalledEnd{Lane=lane,Asset=asset,Road=road,Incoming=incoming});
+    list.Add(new InstalledEnd{Lane=lane,Asset=asset,Road=road,Incoming=incoming,Order=order});
    }
-   Add(curve);Add(Geometry.Reverse(curve));
+   Add(curve,startOrder+1);Add(Geometry.Reverse(curve),startOrder);
+  }
+  internal struct ParallelEndpoint {
+   internal Entity Entity;
+   internal int Order;
+   internal bool Start=>(Order&1)==0;
+  }
+  internal void CollectParallelEndpoints(float3 hit,List<ParallelEndpoint> results){
+   // Include the 4 m cursor reuse margin around the 20 m display radius.
+   const float radius=24f;
+   var lo=EndCell(hit-radius);var hi=EndCell(hit+radius);
+   results.Clear();
+   for(int x=lo.x;x<=hi.x;x++)for(int z=lo.y;z<=hi.y;z++)
+    if(installedEnds.TryGetValue(new int2(x,z),out var ends))foreach(var end in ends)
+     if(math.distancesq(end.Incoming.d,hit)<=radius*radius)
+      results.Add(new ParallelEndpoint{Entity=end.Lane,Order=end.Order});
+   // Keep the native enumeration tie-break for coincident endpoints.
+   results.Sort((a,b)=>a.Order.CompareTo(b.Order));
   }
   bool OccupiedEnd(InstalledEnd end){
    var p=end.Incoming.d;var lo=EndCell(p-.09f);var hi=EndCell(p+.09f);
@@ -163,7 +183,7 @@ namespace RoadStyleIntoKorea {
       if(i<used)continue;
       if(i==paths.Extensions.Count){
        var candidate=new ParallelPath{Owner=paths,CrossFraction=t,FromInstalled=true};
-       foreach(var c in new[]{first,last}){candidate.Curves.Add(c);candidate.Arcs.Add(new Geometry.Arc(c));}
+       foreach(var c in new[]{first,last}){candidate.Curves.Add(c);candidate.Arcs.Add(new ParallelSnapArc(new Geometry.Arc(c)));}
        paths.Extensions.Add(candidate);
       }
       var swap=paths.Extensions[used];paths.Extensions[used]=paths.Extensions[i];paths.Extensions[i]=swap;used++;

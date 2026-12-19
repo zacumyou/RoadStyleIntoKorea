@@ -67,7 +67,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   }return false;
  }
  bool GuideDependenciesPending(Entity node){
-  if(BoundaryWorkPending(node))return true;
+  if(BoundaryWorkPending(node)||AwaitingTopology(node))return true;
   if(deferredLoad.TryGetValue(node,out int own)&&PaintRecoveryPolicy.GuideDependency(own))return true;
   if(!Live(node)||!EntityManager.HasBuffer<ConnectedEdge>(node))return false;
   foreach(var edge in EntityManager.GetBuffer<ConnectedEdge>(node,true))

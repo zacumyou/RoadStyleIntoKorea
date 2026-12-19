@@ -33,11 +33,13 @@ namespace RoadStyleIntoKorea
     {
         sealed class Record
         {
+            internal List<SocketAnchor> Sockets;
             internal PavingHover HoverPreview;
             internal readonly List<FillVisual> Fills=new List<FillVisual>();
             internal readonly List<Entity> Paint=new List<Entity>();
             internal int RegistrationHint=-1;
             internal long AuditId;
+            internal LinkedListNode<(Entity Owner,long Id)> AuditNode;
             internal readonly List<Entity> CrossPaint=new List<Entity>();
             internal readonly HashSet<Entity> CrossHidden=new HashSet<Entity>();
             internal bool FullMarkings;
@@ -100,9 +102,6 @@ namespace RoadStyleIntoKorea
         }
         protected override void OnGameLoadingComplete(Purpose purpose,GameMode mode)
         {
-#if RSIK_DIAGNOSTICS
-            crossingWatches.Clear();crossingPaintOwners.Clear();
-#endif
             TestTrace.Event("LOAD_COMPLETE",$"purpose={purpose} mode={mode}");base.OnGameLoadingComplete(purpose,mode);cityLoading=false;ready=mode==GameMode.Game;active=false;if(S!=null)S.Enabled=true;
          if(ready&&!cityLoad.Started)RestoreBeforeWorldReady();
          TestTrace.Event("LOAD_PIPELINE",$"world-visible earlyStarted={cityLoad.Started} pending={pending.Count} deferred={deferredLoad.Count} walk={walkDirty.Count}");}
@@ -159,9 +158,6 @@ namespace RoadStyleIntoKorea
         protected override void OnUpdate(){using(HitchTrace.Update(pending.Count,topologyDirty.Count,loadRestorePending||progressiveLoad))using(RuntimeCostTrace.Measure("StyleUpdate"))using(TestTrace.Measure("StyleSystem.OnUpdate")){
             CheckLateSurfaces();
 
-#if RSIK_DIAGNOSTICS
-            PruneCrossingWatches();
-#endif
             var updateWatch=FrameTimer.StartNew();try{TickBridgeCommands();UpdateWithTrace();}finally{TickLoadProgress();previousStyleWorkMs=(float)updateWatch.Milliseconds;TestTrace.Tick(queue.Count,records.Count,loadRestorePending||progressiveLoad,UnityEngine.Time.unscaledDeltaTime);TestTrace.State("pending",pending.Count);TestTrace.State("deferredLoad",deferredLoad.Count);TestTrace.State("curbs",curbDirty.Count);TestTrace.State("manual",manualDirty.Count);TestTrace.State("guides",guideDirty.Count);TestTrace.State("approaches",approachPending.Count);TestTrace.State("topology",topologyDirty.Count);}
         }}
         void UpdateWithTrace()
@@ -305,7 +301,7 @@ namespace RoadStyleIntoKorea
                 bool drivewayOnly=edgeOnly&&drivewayQueued.Remove(e);
                 if(Live(e))try
                 {
-                    if(!records.TryGetValue(e,out var record))records[e]=record=new Record();
+                    if(!records.TryGetValue(e,out var record))record=AddMainRecord(e);
                     bool workRemaining=false;
                     if(crossOnly||centerOnly||edgeOnly||pavingOnly){
                         if(crossOnly)workRemaining=AdvanceOwnerWork(e,4,record,()=>{ClearCross(record);return CrossCategorySteps(e,record,!visualReclip).GetEnumerator();},watch,timeLimit);
@@ -318,7 +314,7 @@ namespace RoadStyleIntoKorea
                     else if(EntityManager.HasComponent<Node>(e)&&SafeNode(e))workRemaining=AdvanceOwnerWork(e,15,record,()=>ProcessNodeSteps(e,record).GetEnumerator(),watch,timeLimit);
                     if(workRemaining){if(edgeOnly)edgeOnlyPending.Add(e);if(userWork.Contains(e))userQueueChanged=true;if(crossOnly)crossOnlyPending.Add(e);if(pavingOnly)pavingOnlyPending.Add(e);if(pending.Add(e))queue.Enqueue(e);continue;}
                     FinishRenderReuse(e);
-                    if(record.Paint.Count==0&&record.Hidden.Count==0&&record.PavingSurfaces.Count==0&&record.SideRoadMarks==null&&!HasEdgeBundles(record)&&!nativePavingBindings.ContainsKey(e)&&!nativeSideRoadCuts.ContainsKey(e))records.Remove(e);
+                    if(record.Paint.Count==0&&record.Hidden.Count==0&&record.PavingSurfaces.Count==0&&record.SideRoadMarks==null&&!HasEdgeBundles(record)&&!nativePavingBindings.ContainsKey(e)&&!nativeSideRoadCuts.ContainsKey(e))RemoveMainRecord(e,record);
                 }
                 catch(Exception traceError){FinishRenderReuse(e);CancelOwnerWork(e);TestTrace.Event("ERROR", "StyleSystem.cs "+traceError);if((edgeOnly||pavingOnly||centerOnly||crossOnly)&&records.TryGetValue(e,out var partial)){if(centerOnly)ClearCenter(partial);if(crossOnly)ClearCross(partial);if(pavingOnly)ClearPaving(partial);if(joinOnly)ClearEdgeJoins(partial);else if(edgeOnly)ClearEdgePaint(partial);}else Release(e);failed++;}
                 finally{currentReuse=null;inWorkItem=false;preservePavingForWork=false;laneSnapshots.Clear();drivewayWork.Clear();sideRoadWork.Clear();}
@@ -409,9 +405,6 @@ namespace RoadStyleIntoKorea
             if(sourceCrosswalk==Entity.Null&&TakeRenderPaint(owner,prefab,true,out e)){
                 var old=EntityManager.GetComponentData<Curve>(e);r.Paint.Add(e);
                 if(!old.m_Bezier.Equals(curve)||old.m_Length!=length){EntityManager.SetComponentData(e,new Curve{m_Bezier=curve,m_Length=length});
-#if RSIK_DIAGNOSTICS
-                TraceCrossingEntity("paint-curve",owner,e,prefab);
-#endif
                     ReusedPaintChanged(e);TestTrace.Count("paint.reusedLaneChanged");}
                 else TestTrace.Count("paint.reusedLaneUnchanged");
                 ApplyPaintRemoval(owner,e);return;
@@ -461,16 +454,13 @@ namespace RoadStyleIntoKorea
         {using(TestTrace.Measure("Paint.CreateObject")){
             if(prefab==Entity.Null||!EntityManager.HasComponent<ObjectData>(prefab))throw new InvalidOperationException("Missing decal object");
             if(TakeRenderPaint(owner,prefab,false,out var reused)){
-                var old=EntityManager.GetComponentData<ObjectTransform>(reused);r.Paint.Add(reused);
+                RememberDecal(reused,transform);var old=EntityManager.GetComponentData<ObjectTransform>(reused);r.Paint.Add(reused);
                 if(!old.m_Position.Equals(transform.m_Position)||!old.m_Rotation.Equals(transform.m_Rotation)){EntityManager.SetComponentData(reused,transform);ReusedPaintChanged(reused);TestTrace.Count("paint.reusedObjectChanged");}
                 else TestTrace.Count("paint.reusedObjectUnchanged");
                 ApplyPaintRemoval(owner,reused);return;
             }
             var source=EntityManager.GetComponentData<ObjectData>(prefab).m_Archetype;
             var e=CreatePaintObject(r,prefab,source,transform);
-#if RSIK_DIAGNOSTICS
-            TraceCrossingEntity("created",owner,e,prefab);
-#endif
 
             ApplyPaintRemoval(owner,e);
         }}
@@ -697,7 +687,7 @@ namespace RoadStyleIntoKorea
                 EnqueueEdgeOnly(edge);
                 var network=EntityManager.GetComponentData<Edge>(edge);
                 EnqueueEdgeOnly(network.m_Start);EnqueueEdgeOnly(network.m_End);
-                if(EntityManager.HasBuffer<PavingChoice>(edge)){EnqueuePaving(edge);EnqueuePaving(network.m_Start);EnqueuePaving(network.m_End);}
+                if(HasPavingSelection(edge)){EnqueuePaving(edge);EnqueuePaving(network.m_Start);EnqueuePaving(network.m_End);}
             }
             Status="가장자리 변경 대기 / Edge change queued";
         }
@@ -874,7 +864,7 @@ namespace RoadStyleIntoKorea
             ClearPaving(r);
             if(r.WalkOwner!=owner){ReleaseNativePaving(owner);ReleaseNativeSideRoadCut(owner);}
             ClearSideRoadMarks(r);ClearEdgeBundle(r,false);ClearEdgeBundle(r,true);
-            records.Remove(owner);
+            RemoveMainRecord(owner,r);
         }
         internal void Clear()
         {
@@ -883,10 +873,10 @@ namespace RoadStyleIntoKorea
             CancelFillEditNow();fillCommandPending=false;fillRestoreOwners.Clear();fillSurfaceQueue.Clear();fillPreviewSurfaces=0;ClearRenderReuse();hiddenBundleOwners.Clear();RestorePreviewAttachments();previewVisibleOwners.Clear();nextAssetRefresh=0;crossingDistanceEdits.Clear();crossingDistancePriority.Clear();
             EntityManager.CompleteAllTrackedJobs();
             junctionTrafficCache.Clear();nodeSurfaceCandidates.Clear();nodeSurfaceStamps.Clear();nodeSurfaceRevision=-1;ClearDriveways();
-            RestoreWalkHeights();removedPaint.Clear();paintAudit.Clear();nextPaintAudit=0;localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();restoreRequested=false;laneRefreshStamps.Clear();ownerShapes.Clear();nativeCrossingRequests.Clear();nativeCrossingWaiting.Clear();
+            RestoreWalkHeights();removedPaint.Clear();paintAudit.Clear();mainAuditCursor=null;nextPaintAudit=0;localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();restoreRequested=false;ClearMoveBatch();laneRefreshStamps.Clear();ownerShapes.Clear();nativeCrossingRequests.Clear();nativeCrossingWaiting.Clear();
             CancelDefaultReplacement();dragStyleCommands.Clear();newRoadStyles.Clear();targetedActive=false;bulkRoads.Clear();crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();RestoreDividerMeshes();RestoreTransportMaterials();transportScanned=false;transportSettingsSeen=false;ClearNewRoadStyles();renderRepair.Clear();renderRepairPending.Clear();
             captureOwners.Clear();
-            sidewalkGutters.Clear();decalArchetypes.Clear();paintRegistration.Clear();paintRegistrationPending.Clear();
+            sidewalkGutters.Clear();decalArchetypes.Clear();paintRegistration.Clear();paintRegistrationPending.Clear();socketRoads.Clear();looseRegistration.Clear();looseRecheck.Clear();lastLooseParts=null;lastLooseItems=null;
             using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<StyleHidden>()))EntityManager.RemoveComponent<StyleHidden>(q);saveProtectedHidden.Clear();refreshTrace.Clear();
             InvalidateToolPreview();ClearLinePlans();toolTarget=Entity.Null;RestoreFlow();topologyDirty.Clear();changedOwnerEnds.Clear();derivedGuideScopes.Clear();topologyUrgent=false;dirtySince=-1;
             crossingPlans.Clear();crossingTrafficPlans.Clear();crossingSizes.Clear();
@@ -911,12 +901,12 @@ namespace RoadStyleIntoKorea
         void ReleaseDeletedStyleOwner(Entity owner){
             // Preserve adjacency before native cleanup destroys the edge and its buffers.
             if(ownerShapes.TryGetValue(owner,out var shape))foreach(var neighbor in shape.Connections)NoteTopology(neighbor);
-            foreach(var neighbor in DirectRefreshNeighbors(owner))NoteTopology(neighbor);
+            foreach(var neighbor in DirectRefreshNeighbors(owner))if(shape==null||!shape.Connections.Contains(neighbor))NoteTopology(neighbor);
             NoteTopology(owner);topologyUrgent=topologyDirty.Count>0;
             CancelApproachWork(owner);
             approachPending.Remove(owner);approachStopsPending.Remove(owner);approachVisualOnly.Remove(owner);
-            Release(owner);ReleaseGuides(owner);ReleaseApproach(owner);ReleaseManual(owner);ReleaseCurb(owner);
-            ownerShapes.Remove(owner);
+            guideDirty.Remove(owner);Release(owner);ReleaseGuides(owner);ReleaseApproach(owner);ReleaseManual(owner);ReleaseCurb(owner);
+            manualDirty.Remove(owner);colorManualChoices.Remove(owner);ownerShapes.Remove(owner);
         }
         internal void EnforceVisibility()
         {using(TestTrace.Measure("StyleSystem.EnforceVisibility")){
@@ -954,6 +944,7 @@ namespace RoadStyleIntoKorea
         {using(TestTrace.Measure("StyleSystem.BeforeSave")){
             Mod.PavingResults?.Flush();Mod.PavingRenders?.Flush();Mod.CurveResults?.Flush();Mod.WalkProofs?.Flush();Mod.CrosswalkCuts?.Flush();Mod.CrossClearResults?.Flush();
             if(saving)return;TestTrace.Event("SAVE_BEGIN",$"records={records.Count}");
+            if(moveHeld)CollectTopology(true);
             RestorePreviewAttachments();previewVisibleOwners.Clear();saving=true;saveTemps.Clear();saveHidden.Clear();EntityManager.CompleteAllTrackedJobs();
             if(drawnWork!=null){var interrupted=drawnWorkOwner;ReleaseManual(interrupted,"save");manualDirty.Add(interrupted);}
             saveProtectedHidden.Clear();using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<StyleHidden>()))using(var list=q.ToEntityArray(Allocator.Temp)){foreach(var e in list)saveProtectedHidden.Add(e);EntityManager.RemoveComponent<StyleHidden>(q);}

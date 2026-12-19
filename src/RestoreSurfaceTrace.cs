@@ -3,21 +3,9 @@ using System.Diagnostics;
 using Unity.Entities;
 
 namespace RoadStyleIntoKorea {
-#if RSIK_DIAGNOSTICS
- internal partial struct CrosswalkIntersections {
-  [System.ThreadStatic] internal static long Lookups,LookupHits;
-  static partial void ObserveLookup(int slot,bool hit){Lookups++;if(hit)LookupHits++;}
- }
-#endif
  public partial class StyleSystem {
-#if RSIK_DIAGNOSTICS
-  long loadCrossingLookups,loadCrossingHits;
-#endif
   [Conditional("RSIK_DIAGNOSTICS")]
   void StartCrossingTrace(){
-#if RSIK_DIAGNOSTICS
-   loadCrossingLookups=CrosswalkIntersections.Lookups;loadCrossingHits=CrosswalkIntersections.LookupHits;
-#endif
   }
   sealed class SurfaceCounts {
    internal int RoadReads,RoadBuilds,WalkReads,WalkBuilds,WalkMerges;
@@ -53,9 +41,6 @@ namespace RoadStyleIntoKorea {
   }
   [Conditional("RSIK_DIAGNOSTICS")]
   void ReportRestoreSurfaces(){
-#if RSIK_DIAGNOSTICS
-   TestTrace.Event("LOAD_CROSSWALK_CACHE",$"owners={loadProgressTotal} lookups={CrosswalkIntersections.Lookups-loadCrossingLookups} hits={CrosswalkIntersections.LookupHits-loadCrossingHits}");
-#endif
    var paired=new SurfaceCounts();int count=0,repeatWalk=0,repeatRoad=0,highest=-1;
    Entity busiest=Entity.Null;
    var roadBins=new int[5];var walkBins=new int[5];var joinBins=new int[5];

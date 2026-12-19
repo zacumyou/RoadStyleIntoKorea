@@ -4,9 +4,6 @@ namespace RoadStyleIntoKorea {
   long laneCreateTicks,objectCreateTicks,laneSetupTicks,objectSetupTicks,readyCalls,readyProbes,readyBlocks;
   int registrationPeak,guideBatches,batchedLanes,createdLanes,createdObjects,learnedDecalLayouts,registrationInspected,registrationRepairs,registrationSpatialEdits;
   long PaintTimestamp(){
-#if RSIK_DIAGNOSTICS
-   if(progressiveLoad&&TestTrace.Active)return Stopwatch.GetTimestamp();
-#endif
    return 0;
   }
   [Conditional("RSIK_DIAGNOSTICS")]

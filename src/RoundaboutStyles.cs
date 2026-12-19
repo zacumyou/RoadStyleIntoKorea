@@ -55,7 +55,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(!EntityManager.HasComponent<PedestrianLane>(lane)||IsCrosswalk(lane))continue;
    var curve=CurveOf(lane);var mid=Geometry.Position(curve,.5f);var road=RoundaboutNearestRoad(roads,mid);
    var preview=record.HoverPreview;
-   if(road==Entity.Null||(preview==null?!EntityManager.HasBuffer<PavingChoice>(road):preview.Edge!=road))continue;
+   if(road==Entity.Null||(preview==null?!HasPavingSelection(road):preview.Edge!=road))continue;
    var choices=new List<PavingChoice>();if(preview==null)foreach(var saved in EntityManager.GetBuffer<PavingChoice>(road,true))choices.Add(saved);
    PavingRegion nearest=null;float best=float.MaxValue;
    foreach(var region in PavingRegions(road)){

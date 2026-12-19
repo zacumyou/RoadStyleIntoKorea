@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Unity.Mathematics;
 namespace RoadStyleIntoKorea {internal sealed class CurbRampPolicy {
@@ -49,7 +49,12 @@ namespace RoadStyleIntoKorea {internal sealed class CurbRampPolicy {
   if(zones.Count==0)return path;var result=new List<float3>(path.Count);var ts=new List<float>();
   for(int i=0;i+1<path.Count;i++){
    var a=path[i];var b=path[i+1];ts.Clear();ts.Add(0);
-   foreach(var z in zones){float da=math.dot(a-z.Mid,z.Normal),db=math.dot(b-z.Mid,z.Normal);if(math.abs(db-da)<.00001f)continue;
+   foreach(var z in zones){
+    var pa=a-z.Mid;var pb=b-z.Mid;
+    if(math.min(pa.y,pb.y)>2||math.max(pa.y,pb.y)< -2)continue;
+    float sa=math.dot(pa,z.Across),sb=math.dot(pb,z.Across);
+    if(math.min(sa,sb)>z.Reach||math.max(sa,sb)< -z.Reach)continue;
+    float da=math.dot(pa,z.Normal),db=math.dot(pb,z.Normal);if(math.abs(db-da)<.00001f)continue;
     for(int kBreak=0;kBreak<4;kBreak++){float at=BreakAt(z,kBreak);float t=(at-da)/(db-da);if(t>.00001f&&t<.99999f)ts.Add(t);}
    }ts.Sort();float last=-1;foreach(float t in ts)if(t-last>.00001f){result.Add(math.lerp(a,b,t));last=t;}
   }if(path.Count>0)result.Add(path[path.Count-1]);return result;

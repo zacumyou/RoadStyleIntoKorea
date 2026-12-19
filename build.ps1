@@ -3,7 +3,6 @@ Set-Location $PSScriptRoot
 New-Item package -ItemType Directory -Force | Out-Null
 Copy-Item assets/* package -Force
 Copy-Item ui/mod.json package -Force
-Copy-Item ui/mod.json package -Force
 node tools/generate-localization.cjs
 if ($LASTEXITCODE) { throw 'Localization generation failed' }
 Push-Location ui; try { npm run build } finally { Pop-Location }

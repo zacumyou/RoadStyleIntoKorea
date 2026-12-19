@@ -1,4 +1,4 @@
-﻿namespace RoadStyleIntoKorea {
+namespace RoadStyleIntoKorea {
  internal static class DividerStylePolicy {
   // Persisted style IDs. Zero follows the automatic rule.
   internal const int WhiteSolid=7;

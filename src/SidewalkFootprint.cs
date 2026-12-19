@@ -128,6 +128,10 @@ namespace RoadStyleIntoKorea
         static long Key(int x,int z)=>((long)x<<32)|(uint)z;
         internal bool RowOutside(float3 first,float3 last,float margin)=>
             math.any(math.max(first.xz,last.xz)<boundsMin-margin)||math.any(math.min(first.xz,last.xz)>boundsMax+margin);
+        internal int JunctionTriangleCount=>triangles.Count;
+        internal void VisitTriangles(System.Action<float3,float3,float3> visit){
+            foreach(var t in triangles)visit(t.A,t.B,t.C);
+        }
         internal bool IsEmpty=>triangles.Count==0;
         internal void Add(Bezier4x3 a,Bezier4x3 b)
         {

@@ -1,4 +1,4 @@
-﻿using Game.Net;
+using Game.Net;
 using Unity.Entities;
 using Unity.Mathematics;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {

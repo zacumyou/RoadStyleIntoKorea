@@ -119,26 +119,20 @@ namespace RoadStyleIntoKorea
         }
         int RequestedRoadCrossingSize(Entity road,bool start)
         {
-            if(road!=Entity.Null&&EntityManager.HasComponent<CrosswalkChoice>(road))
-            {var c=EntityManager.GetComponentData<CrosswalkChoice>(road);int size=start?c.Start:c.End;if(CrosswalkStylePolicy.Valid(size))return size;}
-            if(road!=Entity.Null&&EntityManager.HasComponent<Composition>(road))
-            {
-                var cp=EntityManager.GetComponentData<Composition>(road).m_Edge;
-                int count=0;
-                if(EntityManager.HasBuffer<Game.Prefabs.NetCompositionLane>(cp))
-                    foreach(var laneData in EntityManager.GetBuffer<Game.Prefabs.NetCompositionLane>(cp,true))
-                        if((laneData.m_Flags&Game.Prefabs.LaneFlags.Road)!=0&&
-                           (laneData.m_Flags&(Game.Prefabs.LaneFlags.Master|Game.Prefabs.LaneFlags.Secondary|Game.Prefabs.LaneFlags.Parking|Game.Prefabs.LaneFlags.BicyclesOnly|Game.Prefabs.LaneFlags.Virtual))==0)count++;
-                return MarkingPolicy.DefaultCrossingSize(count,(int)S.DefaultCrosswalk);
-            }
-            return (int)S.DefaultCrosswalk;
+            int saved=RoadCrossingChoice(road,start);
+            return CrosswalkStylePolicy.Valid(saved)?saved:CrosswalkStylePolicy.RoadDefault(RoadLaneCount(road),(int)S.DefaultCrosswalk);
+        }
+        int RoadCrossingChoice(Entity road,bool start){
+            if(road==Entity.Null||!EntityManager.HasComponent<CrosswalkChoice>(road))return 0;
+            var c=EntityManager.GetComponentData<CrosswalkChoice>(road);
+            return start?c.Start:c.End;
         }
         int CrossingSize(Entity lane){CrosswalkCurve(lane);return crossingSizes.TryGetValue(lane,out int size)?size:RequestedCrossingSize(lane);}
         bool HasCrosswalkOverride(Entity lane){
             var road=CrossingRoad(lane,out bool start);
             if(road==Entity.Null||!EntityManager.HasComponent<CrosswalkChoice>(road))return false;
             var choice=EntityManager.GetComponentData<CrosswalkChoice>(road);
-            return CrosswalkStylePolicy.Valid(start?choice.Start:choice.End);
+            return CrosswalkStylePolicy.Assigned(start?choice.Start:choice.End);
         }
         bool StyleCrossing(Entity lane)=>S.Crosswalks&&(active||HasCrosswalkOverride(lane)||HasCrossingDistance(lane));
         bool TransitionCrossing(Entity lane){
@@ -329,16 +323,14 @@ namespace RoadStyleIntoKorea
                     var flags=EntityManager.GetComponentData<Upgraded>(edge).m_Flags;
                     if(((left?flags.m_Left:flags.m_Right)&Game.Prefabs.CompositionFlags.Side.RemoveCrosswalk)!=0)return;
                 }
-                if(!TryNewCrosswalkPreview(edge,atStart,out _))return;
+                if(!TryNewCrosswalkPreview(edge,atStart,out _,CrosswalkStylePolicy.RoadDefault(RoadLaneCount(edge),(int)S.DefaultCrosswalk)))return;
             }
             if(selected==Entity.Null&&!reset&&!QueueNativeCrossing(edge,atStart,false))return;
             var choice=EntityManager.HasComponent<CrosswalkChoice>(edge)?EntityManager.GetComponentData<CrosswalkChoice>(edge):default;
             if(reset){if((atStart?choice.Start:choice.End)==0)return;ToolResetHandled=true;QueueNativeCrossing(edge,atStart,true);}
-            int value=reset?0:dragAdd?RequestedRoadCrossingSize(edge,atStart):(int)S.CrosswalkBrush;
-            if(!dragAdd){
-                bool arrows=!reset&&PedestrianArrowPolicy.OnManualCrosswalk(CrosswalkRoadWidth(edge),pedestrianArrows);
-                if(atStart)choice.ForceStartArrows=arrows;else choice.ForceEndArrows=arrows;
-            }
+            int value=reset?0:dragAdd?CrosswalkStylePolicy.Automatic:(int)S.CrosswalkBrush;
+            bool arrows=!dragAdd&&!reset&&PedestrianArrowPolicy.OnManualCrosswalk(CrosswalkRoadWidth(edge),pedestrianArrows);
+            if(atStart)choice.ForceStartArrows=arrows;else choice.ForceEndArrows=arrows;
             // Retry the same choice after native lane regeneration or a failed replacement.
             if(atStart)choice.Start=value;else choice.End=value;
             if(!EntityManager.HasComponent<CrosswalkChoice>(edge))EntityManager.AddComponent<CrosswalkChoice>(edge);
@@ -346,9 +338,6 @@ namespace RoadStyleIntoKorea
             crossingTrafficPlans.Clear();            // Local application must also rebuild every adjacent approach affected by this node.
             var network=EntityManager.GetComponentData<Edge>(edge);var node=atStart?network.m_Start:network.m_End;
 
-#if RSIK_DIAGNOSTICS
-            WatchCrossing(edge,node,selected,atStart,reset);
-#endif
             RefreshCrosswalkDependents(edge,node);
             Status="횡단보도 변경 대기 / Crosswalk change queued";
         }

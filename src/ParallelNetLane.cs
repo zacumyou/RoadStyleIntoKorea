@@ -19,7 +19,7 @@ namespace RoadStyleIntoKorea {
   static bool ParallelAnchorMatches(ParallelAnchor a,ParallelAnchor b)=>a==b||
    a==ParallelAnchor.SharedRoadside&&(b==ParallelAnchor.Curb||b==ParallelAnchor.Shoulder)||
    b==ParallelAnchor.SharedRoadside&&(a==ParallelAnchor.Curb||a==ParallelAnchor.Shoulder);
-  sealed class ParallelPath {internal bool FromInstalled;internal float CrossFraction;internal ContinuationCache Continuation;internal ParallelAnchor Anchor;internal ParallelPaths Owner;internal readonly List<Bezier4x3> Curves=new List<Bezier4x3>();internal readonly List<Geometry.Arc> Arcs=new List<Geometry.Arc>();}
+  sealed class ParallelPath {internal bool FromInstalled;internal float CrossFraction;internal ContinuationCache Continuation;internal ParallelAnchor Anchor;internal ParallelPaths Owner;internal readonly List<Bezier4x3> Curves=new List<Bezier4x3>();internal readonly List<ParallelSnapArc> Arcs=new List<ParallelSnapArc>();}
   sealed class ParallelPaths {
    internal readonly List<ParallelPath> Items=new List<ParallelPath>();
    internal readonly List<ParallelPath> Extensions=new List<ParallelPath>();
@@ -51,7 +51,7 @@ namespace RoadStyleIntoKorea {
   static void AddParallelPath(List<ParallelPath> parallelPaths,params Bezier4x3[] curves)=>AddParallelPath(parallelPaths,ParallelAnchor.Other,curves);
   static void AddParallelPath(List<ParallelPath> parallelPaths,ParallelAnchor anchor,params Bezier4x3[] curves){
    if(parallelPaths.Count>=96)return;var path=new ParallelPath{Anchor=anchor};
-   foreach(var c in curves){if(!math.all(math.isfinite(c.a))||!math.all(math.isfinite(c.b))||!math.all(math.isfinite(c.c))||!math.all(math.isfinite(c.d)))return;var arc=new Geometry.Arc(c);if(arc.Length<.2f)continue;if(arc.Length>1024)return;path.Curves.Add(c);path.Arcs.Add(arc);}
+   foreach(var c in curves){if(!math.all(math.isfinite(c.a))||!math.all(math.isfinite(c.b))||!math.all(math.isfinite(c.c))||!math.all(math.isfinite(c.d)))return;var arc=new Geometry.Arc(c);if(arc.Length<.2f)continue;if(arc.Length>1024)return;path.Curves.Add(c);path.Arcs.Add(new ParallelSnapArc(arc));}
    if(path.Curves.Count>0)parallelPaths.Add(path);
   }
   List<ParallelPath> CacheParallelPaths(Entity target){
@@ -235,8 +235,8 @@ namespace RoadStyleIntoKorea {
    if(nearbyParallelRevision==toolRevision&&UnityEngine.Time.unscaledTime<nearbyParallelUntil&&math.distancesq(hit,nearbyParallelCenter)<=4)return;
    nearbyParallelCenter=hit;nearbyParallelUntil=UnityEngine.Time.unscaledTime+.25f;nearbyParallelRevision=toolRevision;
    nearbyParallelOwners.Clear();
-   // Includes the 5 m snap radius plus 2 m of reuse, including vertical movement.
-   var margin=new float3(7,4,7);
+   // A drag can snap at 6 m. Include the 2 m reuse margin on each side.
+   var margin=new float3(8,4,8);
    var tree=World.GetOrCreateSystemManaged<Game.Net.SearchSystem>().GetNetSearchTree(true,out var deps);
    deps.Complete();
    using(var nearby=new NativeList<Entity>(Allocator.Temp)){
@@ -263,8 +263,7 @@ namespace RoadStyleIntoKorea {
     void ScorePath(ParallelPath path,bool extension){
      float dragCost=-1;
      foreach(var arc in path.Arcs){
-     if(!arc.MayBeNear(hit,radius,2))continue;
-     var point=Geometry.Position(arc.Curve,arc.Nearest(hit));
+     if(!arc.TryPoint(hit,radius,out var point))continue;
      float distance=ParallelHoverGeometry.Score(point,hit,extension&&!drag.Active?math.min(radius,1.45f):radius,extension||path.Anchor!=ParallelAnchor.Other);
      if(math.isfinite(distance)&&math.distancesq(point.xz,hit.xz)<4f&&asset!=Entity.Null&&!ParallelDrawn){
       var match=PathContinuation(owner,path,asset);

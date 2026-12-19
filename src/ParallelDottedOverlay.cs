@@ -32,11 +32,27 @@ namespace RoadStyleIntoKorea {
    if(length<.01f)return;
    float diameter=math.clamp(scale*3f,.18f,.55f);
    int count=ParallelHoverGeometry.DotCount(length,math.max(.85f,diameter*3.2f));
-   int piece=0;float start=0,time=Time.unscaledTime;
-   for(int i=0;i<count;i++){
-    float distance=ParallelHoverGeometry.DotDistance(i,count,length,time);
-    while(piece+1<curves.Count&&distance>=start+arcs[piece].Length){start+=arcs[piece++].Length;}
-    draw.DrawCircle(color,arcs[piece].At(distance-start)+new float3(0,.015f,0),diameter);
+   float spacing=length/count;
+   float dash=math.min(spacing*.60f,diameter*3f);
+   float phase=ParallelHoverGeometry.DotDistance(0,count,length,Time.unscaledTime);
+   // Keep the pattern continuous across pieces. Clip each mark to its own
+   // curve so disconnected members never get a line across the gap.
+   float start=0;
+   for(int piece=0;piece<curves.Count;piece++){
+    var arc=arcs[piece];
+    float end=start+arc.Length;
+    if(length<=diameter){
+     if(arc.Length>.001f)draw.DrawCurve(color,RenderReusePolicy.Raise(arc.Curve,.015f),diameter,new float2(0));
+    }else{
+     int first=(int)math.floor((start-phase)/spacing);
+     for(int i=first;i<=count;i++){
+      float head=phase+i*spacing;
+      if(head>=end)break;
+      float lo=math.max(0,head-start),hi=math.min(arc.Length,head+dash-start);
+      if(hi-lo>.001f)draw.DrawCurve(color,RenderReusePolicy.Raise(arc.Slice(lo,hi),.015f),diameter,new float2(0));
+     }
+    }
+    start=end;
    }
   }
  }

@@ -52,9 +52,13 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
       (lane||parent!=Entity.Null)&&parent!=owner){RetirePaint(e,owner);continue;}
    if(EntityManager.HasComponent<PaintRemovalGroup>(e))EntityManager.RemoveComponent<PaintRemovalGroup>(e);
 
-#if RSIK_DIAGNOSTICS
-   TraceCrossingEntity("reused",owner,e,prefab);
-#endif
+   if(EntityManager.HasComponent<SignPiece>(e)){
+    // A panel previously attached to a lamp may next be used on a standalone post.
+    var sign=EntityManager.GetComponentData<SignPiece>(e);
+    if(!lane&&parent!=Entity.Null&&sign.Kind==ManualDecalChoice.Modular&&ModularSignSpec.Mount(sign.Symbol)==1)
+     EntityManager.RemoveComponent<Owner>(e);
+    EntityManager.RemoveComponent<SignPiece>(e);
+   }
    entity=e;return true;
   }return false;
  }
@@ -66,11 +70,18 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(currentReuse==null||!currentReuse.EligibleSurfaces.Remove(surface))return false;
   currentReuse.Surfaces.Add(surface);return true;
  }
- PavingSurfaceInstance TakePavingSurface(Material material,float lift,bool hard){
+ PavingSurfaceInstance TakePavingSurface(Material material,float lift,bool hard,bool pavingFinish){
   if(currentReuse==null)return null;
   var list=currentReuse.Surfaces;
-  for(int i=0;i<list.Count;i++){var s=list[i];if(s.Object!=null&&s.Mesh!=null&&s.Material==material&&s.Lift==lift&&s.Hard==hard){list.RemoveAt(i);return s;}}
-  return null;
+  int selected=-1;
+  for(int i=0;i<list.Count;i++){
+   var surface=list[i];
+   if(surface.Object==null||surface.Mesh==null||surface.Lift!=lift||surface.Hard!=hard)continue;
+   if(surface.Material==material){selected=i;break;}
+   if(selected<0&&pavingFinish&&IsPavingFinish(surface.Style))selected=i;
+  }
+  if(selected<0)return null;
+  var result=list[selected];list.RemoveAt(selected);return result;
  }
  void FinishRenderReuse(Entity owner){
   if(!renderReuse.TryGetValue(owner,out var reuse))return;

@@ -1,9 +1,9 @@
 using System.Collections.Generic;using Colossal.Mathematics;using Game.Common;using Game.Net;using Game.Prefabs;using Game.Tools;using Unity.Collections;using Unity.Entities;using Unity.Mathematics;
 namespace RoadStyleIntoKorea {public partial class EdgeStyleTool {
- struct ParallelPickBox {internal Entity Owner;internal float3 Origin;internal quaternion Inverse;internal Bounds3 Local;}
- struct ParallelPickGroup {internal Entity Owner;internal Bounds3 Bounds;internal int Start,End;}
- readonly List<ParallelPickGroup> parallelPickGroups=new List<ParallelPickGroup>();
- readonly List<ParallelPickBox> parallelPickBoxes=new List<ParallelPickBox>();float parallelPickUntil;
+ readonly List<ParallelPickShape> parallelPickGroups=new List<ParallelPickShape>();
+ readonly ParallelPickBoxCache parallelPickBoxes=new ParallelPickBoxCache();
+ readonly ParallelPickCandidates parallelPickCandidates=new ParallelPickCandidates();
+ float parallelPickUntil;
  readonly Dictionary<Entity,float3> parallelProfiles=new Dictionary<Entity,float3>();
  Line3.Segment parallelPointerRay;bool validParallelRay,parallelMarkerOnly;
  UnityEngine.Camera parallelCamera;
@@ -22,27 +22,22 @@ namespace RoadStyleIntoKorea {public partial class EdgeStyleTool {
    bounds=new Bounds3(min,max);return true;
  }
  void CacheParallelMeshBounds(){
-  if(UnityEngine.Time.realtimeSinceStartup<parallelPickUntil)return;parallelPickUntil=UnityEngine.Time.realtimeSinceStartup+.4f;parallelPickBoxes.Clear();parallelPickGroups.Clear();parallelProfiles.Clear();
+  if(UnityEngine.Time.realtimeSinceStartup<parallelPickUntil)return;parallelPickUntil=UnityEngine.Time.realtimeSinceStartup+.4f;parallelPickCandidates.Invalidate();parallelPickBoxes.BeginRefresh();parallelPickGroups.Clear();parallelProfiles.Clear();
   var style=World.GetExistingSystemManaged<StyleSystem>();
   style?.ResetParallelEndIndex();
   var prefabBounds=new Dictionary<Entity,Bounds3>();
   using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<ParallelLaneMember>(),ComponentType.ReadOnly<Curve>(),ComponentType.ReadOnly<Edge>()))using(var items=q.ToEntityArray(Allocator.Temp))foreach(var e in items){
    if(!OwnedParallel(e))continue;var prefab=EntityManager.GetComponentData<Game.Tools.EditorContainer>(e).m_Prefab;
    var road=EntityManager.HasComponent<ParallelSourceRoad>(e)?EntityManager.GetComponentData<ParallelSourceRoad>(e).Road:Entity.Null;
-   style?.IndexParallelEnds(e,prefab,road,EntityManager.GetComponentData<Curve>(e).m_Bezier);
+   var curve=EntityManager.GetComponentData<Curve>(e);
+   style?.IndexParallelEnds(e,prefab,road,curve.m_Bezier);
    if(!prefabBounds.TryGetValue(prefab,out var bounds)){
     if(!TryParallelPrefabBounds(prefab,out bounds))continue;
     prefabBounds.Add(prefab,bounds);
    }
    var min=bounds.min;var max=bounds.max;
    parallelProfiles[e]=new float3(min.x,max.x,max.y);
-   var curve=EntityManager.GetComponentData<Curve>(e);int first=parallelPickBoxes.Count;var controls=curve.m_Bezier;float expand=math.max(math.cmax(math.abs(min)),math.cmax(math.abs(max)))+.1f;
-   var overall=new Bounds3(math.min(math.min(controls.a,controls.b),math.min(controls.c,controls.d))-expand,math.max(math.max(controls.a,controls.b),math.max(controls.c,controls.d))+expand);int count=math.clamp((int)math.ceil(curve.m_Length/2),1,128);
-   var next=Geometry.Position(controls,0);
-   for(int i=0;i<count;i++){var a=next;var b=next=Geometry.Position(controls,(float)(i+1)/count);float length=math.distance(a,b);if(length<.001f)continue;
-    var rotation=quaternion.LookRotationSafe(b-a,new float3(0,1,0));parallelPickBoxes.Add(new ParallelPickBox{Owner=e,Origin=a,Inverse=math.inverse(rotation),Local=new Bounds3(new float3(min.x,min.y,0),new float3(max.x,max.y,length))});
-   }
-   parallelPickGroups.Add(new ParallelPickGroup{Owner=e,Bounds=overall,Start=first,End=parallelPickBoxes.Count});
+   parallelPickGroups.Add(new ParallelPickShape(e,curve.m_Bezier,curve.m_Length,bounds));
   }
  }
  bool ParallelRaycast(out Entity owner,out RaycastHit hit){
@@ -61,16 +56,17 @@ namespace RoadStyleIntoKorea {public partial class EdgeStyleTool {
   bool allowMargin=!found||EntityManager.HasComponent<Game.Common.Terrain>(owner)||EntityManager.HasComponent<Game.Net.Road>(owner)||
    EntityManager.HasComponent<Game.Net.Node>(owner)||ParallelHit(hit.m_HitEntity,owner)!=Entity.Null;
   float bestPad=float.PositiveInfinity,best=1;Entity picked=Entity.Null;
-  foreach(var group in parallelPickGroups){
+  foreach(int index in parallelPickCandidates.Near(parallelPickGroups,visibleRay)){
+   var group=parallelPickGroups[index];
    const float maxPad=.30f;
-   if(group.Start==group.End||!MathUtils.Intersect(new Bounds3(group.Bounds.min-maxPad,group.Bounds.max+maxPad),visibleRay,out _)||!OwnedParallel(group.Owner))continue;
-   float limit=allowMargin?math.clamp(ParallelPixelScale(found?surface:parallelPickBoxes[group.Start].Origin)*4f,.08f,maxPad):0;
-   for(int index=group.Start;index<group.End;index++){
-    var box=parallelPickBoxes[index];
+   if(!MathUtils.Intersect(new Bounds3(group.Bounds.min-maxPad,group.Bounds.max+maxPad),visibleRay,out _)||!OwnedParallel(group.Owner))continue;
+   var boxes=parallelPickBoxes.Get(group);if(boxes.Count==0)continue;
+   float limit=allowMargin?math.clamp(ParallelPixelScale(found?surface:boxes[0].Origin)*4f,.08f,maxPad):0;
+   foreach(var box in boxes){
     var local=new Line3.Segment(math.rotate(box.Inverse,ray.a-box.Origin),math.rotate(box.Inverse,tip-box.Origin));
-    float pad=ParallelHoverGeometry.MeshPadding(box.Local,local,limit,out float depth);
+    float pad=ParallelHoverGeometry.MeshPadding(box.Local,local,bestPad==0?0:limit,out float depth);
     if(!ParallelHoverGeometry.PreferMesh(pad,depth,bestPad,best))continue;
-    bestPad=pad;best=depth;picked=box.Owner;
+    bestPad=pad;best=depth;picked=group.Owner;
    }
   }
   if(picked==Entity.Null){

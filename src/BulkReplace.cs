@@ -63,7 +63,7 @@ public partial class StyleSystem {
    if(bulkCategory==ReplaceCategory.Center){if(!EntityManager.HasComponent<CenterChoice>(edge))EntityManager.AddComponent<CenterChoice>(edge);EntityManager.RemoveComponent<CenterPathChoice>(edge);EntityManager.SetComponentData(edge,new CenterChoice{Left=bulkStyle+1,Right=bulkStyle+1});EnqueueCenterOnly(edge);EnqueueCenterOnly(ends.m_Start);EnqueueCenterOnly(ends.m_End);}
    else if(bulkCategory==ReplaceCategory.Edge){if(!EntityManager.HasComponent<EdgeChoice>(edge))EntityManager.AddComponent<EdgeChoice>(edge);EntityManager.SetComponentData(edge,new EdgeChoice{Left=bulkStyle+1,Right=bulkStyle+1});EnqueueEdgeOnly(edge);EnqueueEdgeOnly(ends.m_Start);EnqueueEdgeOnly(ends.m_End);}
    else if(bulkCategory==ReplaceCategory.Crosswalk){if(!EntityManager.HasComponent<CrosswalkChoice>(edge))EntityManager.AddComponent<CrosswalkChoice>(edge);EntityManager.SetComponentData(edge,new CrosswalkChoice{Start=bulkStyle,End=bulkStyle});crossingPlans.Clear();crossingTrafficPlans.Clear();crossingSizes.Clear();EnqueueCrossOnly(edge);EnqueueCrossOnly(ends.m_Start);EnqueueCrossOnly(ends.m_End);RefreshCrosswalkApproach(edge);}
-   else {var old=S.PavingBrush;try{S.PavingBrush=(PavingStyle)bulkStyle;foreach(var region in PavingRegions(edge))ChoosePaving(edge,region,false);}finally{S.PavingBrush=old;}}
+   else {var old=S.PavingBrush;try{S.PavingBrush=(PavingStyle)bulkStyle;ApplyPavingRegions(edge,PavingRegions(edge),false);}finally{S.PavingBrush=old;}}
   }
  }}
 }}

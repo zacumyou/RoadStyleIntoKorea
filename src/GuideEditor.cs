@@ -9,7 +9,7 @@ using Unity.Mathematics;
 using UnityEngine;
 namespace RoadStyleIntoKorea {
  public partial class StyleSystem {
-  sealed class GuideCandidate {internal Bezier4x3 Source,Paint;internal CarLaneFlags Flags;internal int SourceLanes;internal bool Automatic;internal Geometry.Arc Arc;}
+  sealed class GuideCandidate {internal Bezier4x3 Source,Paint;internal CarLaneFlags Flags;internal int SourceLanes;internal bool Automatic;internal Geometry.Arc Arc;internal GuideChoice Route;}
   struct GuideCommand {internal Entity Node;internal GuideChoice Choice;internal int Kind;internal bool Crosswalks;}
   readonly WorkQueue<GuideCommand> guideCommands=new WorkQueue<GuideCommand>();
   readonly HashSet<Entity> guideDirty=new HashSet<Entity>();
@@ -36,13 +36,24 @@ namespace RoadStyleIntoKorea {
   }
   List<GuideCandidate> GuideCandidates(Entity node){
    var result=new List<GuideCandidate>();if(!SafeNode(node))return result;
+   var arms=new Dictionary<int,(Entity Road,int Lanes)>();
+   foreach(var link in EntityManager.GetBuffer<ConnectedEdge>(node,true))arms[link.m_Edge.Index]=(link.m_Edge,GuideSourceLaneCount(link.m_Edge));
    foreach(var lane in Lanes(node)){
     if(!EntityManager.HasComponent<CarLane>(lane)||EntityManager.HasComponent<MasterLane>(lane))continue;
     var flags=EntityManager.GetComponentData<CarLane>(lane).m_Flags;if(!RoadSupportPolicy.Drive(flags))continue;
     var c=CurveOf(lane);if(math.distance(c.a,c.d)<1||math.abs(c.a.y-c.d.y)>12)continue;
     if(result.Exists(x=>GuidePolicy.Pair(x.Source.a,x.Source.d,c.a,c.d)))continue;
     float offset=math.min(math.max(.5f,S.GuideLeftOffset),math.max(.5f,Width(lane)*.5f));
-    var candidate=new GuideCandidate{Source=c,Paint=Geometry.Offset(c,offset),Flags=flags,SourceLanes=GuideSourceLaneCount(node,lane)};
+    var candidate=new GuideCandidate{Source=c,Paint=Geometry.Offset(c,offset),Flags=flags};
+    if(EntityManager.HasComponent<Lane>(lane)){
+     var link=EntityManager.GetComponentData<Lane>(lane);
+     arms.TryGetValue(link.m_StartNode.GetOwnerIndex(),out var from);candidate.SourceLanes=from.Lanes;
+     if(from.Road!=Entity.Null&&arms.TryGetValue(link.m_EndNode.GetOwnerIndex(),out var to)){
+      candidate.Route.From=from.Road;candidate.Route.To=to.Road;
+      candidate.Route.FromLane=link.m_StartNode.GetLaneIndex()|(link.m_StartNode.IsSecondary()?65536:0);
+      candidate.Route.ToLane=link.m_EndNode.GetLaneIndex()|(link.m_EndNode.IsSecondary()?65536:0);
+     }
+    }
     candidate.Arc=new Geometry.Arc(candidate.Paint);
     result.Add(candidate);
    }
@@ -116,12 +127,7 @@ namespace RoadStyleIntoKorea {
    }
    foreach(var endpoint in endpoints){
     var road=endpoint.Key;bool start=endpoint.Value;
-    bool? arrows=null;
-    if(EntityManager.HasComponent<CrosswalkChoice>(road)){
-     var choice=EntityManager.GetComponentData<CrosswalkChoice>(road);
-     if(CrosswalkStylePolicy.Valid(start?choice.Start:choice.End))arrows=start?choice.ForceStartArrows:choice.ForceEndArrows;
-    }
-    ChooseCrosswalk(road,default,false,pedestrianArrows:arrows,forcedStart:start);
+    ChooseCrosswalk(road,default,false,forcedStart:start,dragAdd:true);
    }
   }
   bool HasGuide(Entity node,float3 start,float3 end){if(!EntityManager.HasBuffer<GuideChoice>(node))return false;foreach(var c in EntityManager.GetBuffer<GuideChoice>(node,true))if(GuidePolicy.Pair(c.Start,c.End,start,end))return true;return false;}
@@ -130,10 +136,24 @@ namespace RoadStyleIntoKorea {
    foreach(var choice in EntityManager.GetBuffer<GuideChoice>(node,true))if(choice.CleanupOnly)return true;
    return false;
   }
+ void PruneRetiredGuideRoutes(Entity node){
+  var choices=EntityManager.GetBuffer<GuideChoice>(node);
+  int kept=0;
+  for(int i=0;i<choices.Length;i++){
+   var c=choices[i];
+   if(!c.CleanupOnly&&c.StoredRoute&&(!c.HasRoute||Retired(c.From)||Retired(c.To)))continue;
+   if(kept!=i)choices[kept]=c;
+   kept++;
+  }
+  if(kept<choices.Length)choices.ResizeUninitialized(kept);
+  bool Retired(Entity road)=>!EntityManager.Exists(road)||EntityManager.HasComponent<Deleted>(road);
+ }
   void ReleaseGuides(Entity node){if(!guideRecords.TryGetValue(node,out var record))return;foreach(var e in record.Paint)RetirePaint(e);foreach(var e in record.Hidden)RestoreHidden(e,record);guideRecords.Remove(node);}
   void ClearGuides(){guideCommands.Clear();guideDirty.Clear();foreach(var node in new List<Entity>(guideRecords.Keys))ReleaseGuides(node);EndGuideEdit();}
   void TickGuides(){using(TestTrace.Measure("GuideEditor.TickGuides")){{
-   if(guideCommands.Count==0&&guideDirty.Count==0)return;EntityManager.CompleteAllTrackedJobs();
+   if(guideCommands.Count==0&&guideDirty.Count==0)return;
+   bool commandPending=guideCommands.Count>0;
+   if(commandPending)EntityManager.CompleteAllTrackedJobs();
    if(guideCommands.Count>0){var command=guideCommands.Dequeue();var node=command.Node;userCommandScope=true;try{MarkUserWork(node);}finally{userCommandScope=false;}
     if(SafeNode(node)&&CachedAssetsReady()){
      var origin=EntityManager.GetComponentData<Node>(node).m_Position;var candidates=command.Kind<2?GuideCandidates(node):null;
@@ -154,7 +174,7 @@ namespace RoadStyleIntoKorea {
         if(j!=i&&candidates[j].Automatic&&MarkingPolicy.GuidePrecedes(c,candidates[j].Source,j<i)){skip=true;break;}
        if(skip)continue;
        foreach(var choice in choices)if(GuidePolicy.Pair(choice.Start,choice.End,c.a-origin,c.d-origin)){skip=true;break;}
-       if(!skip)choices.Add(new GuideChoice{Start=c.a-origin,End=c.d-origin});
+       if(!skip){var choice=candidates[i].Route;choice.Start=c.a-origin;choice.End=c.d-origin;choices.Add(choice);}
       }
      }
      if(command.Kind==1){bool cleanup=false;foreach(var choice in choices)cleanup|=choice.CleanupOnly;if(!cleanup)choices.Add(new GuideChoice{CleanupOnly=true});TestTrace.Event("AUTO_GUIDE",$"node={node} candidates={candidates.Count} selections={choices.Length} cleanup=true");}
@@ -170,13 +190,18 @@ namespace RoadStyleIntoKorea {
    if(defaultsReplacing&&!defaultsFinalizing){foreach(var node in new List<Entity>(guideDirty))if(DeferDefaultNode(node,32))guideDirty.Remove(node);}
    if(progressiveLoad&&guideCommands.Count==0){foreach(var node in new List<Entity>(guideDirty))if(GuideDependenciesPending(node)){guideDirty.Remove(node);DeferLoad(node,32);}}
    if(guideDirty.Count==0)return;Entity work=ReadyOwner(guideDirty,node=>!GuideDependenciesPending(node)&&RecordRegistered(guideRecords,node));if(work==Entity.Null)return;
-   guideDirty.Remove(work);ConsumeDeferredLoad(work,32);TraceUserWorkStart(work);ObserveOwnerShape(work);ReleaseGuides(work);if(StyleBlocked(work)||!SafeNode(work)||!EntityManager.HasBuffer<GuideChoice>(work))return;
+   if(!commandPending)EntityManager.CompleteAllTrackedJobs();
+   guideDirty.Remove(work);ConsumeDeferredLoad(work,32);TraceUserWorkStart(work);ObserveOwnerShape(work);ReleaseGuides(work);
+   if(!Live(work)||!EntityManager.HasBuffer<GuideChoice>(work))return;
+   PruneRetiredGuideRoutes(work);
+   if(StyleBlocked(work)||!SafeNode(work))return;
    var selected=new List<GuideChoice>();foreach(var c in EntityManager.GetBuffer<GuideChoice>(work,true))selected.Add(c);
    if(selected.Count==0)return;
    var position=EntityManager.GetComponentData<Node>(work).m_Position;bool cleanupOnly=true;foreach(var selection in selected)if(!selection.CleanupOnly)cleanupOnly=false;var available=cleanupOnly?new List<GuideCandidate>():GuideCandidates(work);var crossings=NearbyCrossings(work);var limits=CrossingBoundaries(work,S.PaintClearance+.15f,true);var record=new Record();guideRecords[work]=record;
       try{
     CleanGuideInterior(work,record);
-    foreach(var choice in selected){if(choice.CleanupOnly)continue;var candidate=available.Find(x=>GuidePolicy.Pair(x.Source.a-position,x.Source.d-position,choice.Start,choice.End));if(candidate==null)continue;
+    var resolved=ResolveGuideRoutes(work,position,selected,available);
+    foreach(var candidate in resolved){
     int removalFirst=record.Paint.Count;
     var batch=progressiveLoad&&currentReuse==null?new List<Curve>():null;
     var prefab=assets.Get(AssetCatalog.White);bool checkedPrefab=false;

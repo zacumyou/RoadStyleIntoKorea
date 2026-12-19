@@ -8,20 +8,30 @@ public partial class RoadMenuUI:Game.UI.UISystemBase {
  internal void FlushPreferenceSave(){if(!preferenceSavePending)return;preferenceSavePending=false;try{MeasureHandler("preferencesFlush",()=>Mod.Options?.ApplyAndSave());}catch(System.Exception e){TestTrace.Event("ERROR","Preference save "+e);}}
  protected override void OnDestroy(){FlushPreferenceSave();base.OnDestroy();}
  ValueBinding<bool> loadVisible,loadFinishing,loadComplete;ValueBinding<int> loadDone,loadTotal;
- ValueBinding<string> recentTools,recentTextSigns;
+ ValueBinding<string> recentTools,recentTextSigns,favorites;
  ValueBinding<string> fillContext;
  ValueBinding<bool> fillManual,fillRayMiss,fillEditing,fillBusy,fillValid;ValueBinding<float> fillSpacing,fillAngle,fillWidth;ValueBinding<bool> fillMirror;ValueBinding<int> lineFill,fillDecal,fillRange;ValueBinding<bool> open;ValueBinding<string> selected;ValueBinding<int> brush,brushNext;
  ValueBinding<string> signIcons;float nextSignIcons;ValueBinding<string> presetState;string lastPresetState="";
  bool opened;ValueBinding<string> signHover,menuQuery,menuPlacement;
  ValueBinding<bool> guideReady;ValueBinding<int> guideStep;
  public override GameMode gameMode=>GameMode.Game;
- protected override void OnCreate(){base.OnCreate();InitializeParallelBindings();InitializePavingBindings();
+ protected override void OnCreate(){base.OnCreate();InitializeParallelBindings();InitializePavingBindings();InitializeModularBindings();
   AddBinding(new TriggerBinding<string>("RoadStyleIntoKorea","testDom",v=>{if(v!=null&&v.Length<65536)testDom=v;}));
   AddBinding(loadVisible=new ValueBinding<bool>("RoadStyleIntoKorea","loadVisible",false));
   AddBinding(loadFinishing=new ValueBinding<bool>("RoadStyleIntoKorea","loadFinishing",false));
   AddBinding(loadComplete=new ValueBinding<bool>("RoadStyleIntoKorea","loadComplete",false));
   AddBinding(loadDone=new ValueBinding<int>("RoadStyleIntoKorea","loadDone",0));
   AddBinding(loadTotal=new ValueBinding<int>("RoadStyleIntoKorea","loadTotal",0));
+  AddBinding(favorites=new ValueBinding<string>("RoadStyleIntoKorea","favorites",Mod.Options?.AssetFavorites??"{}"));
+  AddBinding(Tracked<string,string>("RoadStyleIntoKorea","toggleFavorite",(group,id)=>{
+   var options=Mod.Options;
+   if(options==null)return;
+   try{
+    options.AssetFavorites=AssetFavorites.Toggle(options.AssetFavorites,group,id);
+    favorites.Update(options.AssetFavorites);
+    QueuePreferenceSave();
+   }catch(Newtonsoft.Json.JsonException e){TestTrace.Event("ERROR","Asset favorites "+e.Message);}
+  }));
   AddBinding(recentTools=new ValueBinding<string>("RoadStyleIntoKorea","recentTools",Mod.Options?.RecentTools??""));
   AddBinding(recentTextSigns=new ValueBinding<string>("RoadStyleIntoKorea","recentTextSigns",Mod.Options?.RecentTextSigns??""));
   AddBinding(Tracked<string,string>("RoadStyleIntoKorea","saveRecent",(key,value)=>{
@@ -29,7 +39,7 @@ public partial class RoadMenuUI:Game.UI.UISystemBase {
    var entries=new System.Collections.Generic.List<string>();
    foreach(var id in value.Split('\n')){
     if(id.Length==0||id.Length>100)continue;bool valid=true;foreach(char c in id)if(!char.IsLetterOrDigit(c)&&c!='-'&&c!='_')valid=false;
-    if(valid&&!entries.Contains(id))entries.Add(id);if(entries.Count==16)break;
+    if(valid&&!entries.Contains(id))entries.Add(id);if(entries.Count==(key=="tools"?24:16))break;
    }
    var next=string.Join("\n",entries);bool tools=key=="tools";var previous=tools?options.RecentTools:options.RecentTextSigns;if(previous==next)return;
    try{if(tools)options.RecentTools=next;else options.RecentTextSigns=next;QueuePreferenceSave();}
@@ -107,19 +117,19 @@ public partial class RoadMenuUI:Game.UI.UISystemBase {
   }
  }
  }
- protected override void OnUpdate(){if(preferenceSavePending&&UnityEngine.Time.realtimeSinceStartup>=preferenceSaveAt)FlushPreferenceSave();using(RuntimeCostTrace.Measure("RoadMenuUI"))using(TestTrace.Measure("RoadMenuUI.OnUpdate")){base.OnUpdate();open.Update(opened);recentTools.Update(Mod.Options?.RecentTools??"");recentTextSigns.Update(Mod.Options?.RecentTextSigns??"");menuPlacement.Update(Mod.Options?.MenuPlacement??"");
+ protected override void OnUpdate(){if(preferenceSavePending&&UnityEngine.Time.realtimeSinceStartup>=preferenceSaveAt)FlushPreferenceSave();using(RuntimeCostTrace.Measure("RoadMenuUI"))using(TestTrace.Measure("RoadMenuUI.OnUpdate")){base.OnUpdate();open.Update(opened);favorites.Update(Mod.Options?.AssetFavorites??"{}");recentTools.Update(Mod.Options?.RecentTools??"");recentTextSigns.Update(Mod.Options?.RecentTextSigns??"");menuPlacement.Update(Mod.Options?.MenuPlacement??"");
   var tool=World.GetExistingSystemManaged<ToolSystem>()?.activeTool as EdgeStyleTool;
   selected.Update(tool?.GetPrefab()?.name??"");
   var system=World.GetExistingSystemManaged<StyleSystem>();
   fillContext.Update(system?.FillContextState??"");
-  UpdateParallelBindings(system,tool);UpdatePavingBindings(system,tool);fillRayMiss.Update(tool?.IsPolygonFillMode==true&&system?.FillRayMiss==true);fillManual.Update(system?.FillManualMode==true);fillEditing.Update(system?.FillEditing==true);fillBusy.Update(system?.FillMenuLocked==true);fillValid.Update(system?.FillPreviewValid==true);
+  UpdateModularBindings(system,tool);UpdateParallelBindings(system,tool);UpdatePavingBindings(system,tool);fillRayMiss.Update(tool?.IsPolygonFillMode==true&&system?.FillRayMiss==true);fillManual.Update(system?.FillManualMode==true);fillEditing.Update(system?.FillEditing==true);fillBusy.Update(system?.FillMenuLocked==true);fillValid.Update(system?.FillPreviewValid==true);
   fillRange.Update(system?.FillRange??1);fillDecal.Update(system?.DisplayedFillDecal??0);lineFill.Update(system?.LineFillMode??0);fillWidth.Update(system?.LineFillWidth??PolygonFillGeometry.Width);fillSpacing.Update(system?.LineFillSpacing??1.5f);fillMirror.Update(system?.LineFillMirror??false);fillAngle.Update(system?.LineFillAngle??0);
   loadVisible.Update(system?.LoadProgressVisible==true);loadFinishing.Update(system?.LoadProgressFinishing==true);loadComplete.Update(system?.LoadProgressComplete==true);
   loadDone.Update(system?.LoadProgressDone??0);loadTotal.Update(system?.LoadProgressTotal??0);
   if(opened&&presetState.active&&system!=null){var state=system.PresetStateJson();if(state!=lastPresetState){lastPresetState=state;presetState.Update(state);}}guideReady.Update(tool?.IsGuideMode==true&&system?.GuideReady==true);guideStep.Update(system?.GuideStep??0);
   if(system!=null&&tool?.ManualDecalKind==6&&UnityEngine.Time.realtimeSinceStartup>=nextSignIcons){nextSignIcons=UnityEngine.Time.realtimeSinceStartup+1;signIcons.Update(system.RoadSignIcons());}
   if(system!=null){if(tool==null||(tool.ManualDecalKind!=5&&tool.ManualDecalKind!=6&&!StyleSystem.IsSymbolKind(tool.ManualDecalKind)))system.SignSearchFocused=false;signHover.Update(tool?.IsPolygonFillMode==true?system.LineFillHint:tool?.IsRedPavingMode==true?system.RedPavingHint:(tool?.IsDrawLineMode==true||tool?.IsColorGuideMode==true)?system.LineAssetStatus:tool!=null&&tool.ManualDecalKind>=5?system.SignHover:"");}
-  if(tool!=null&&system!=null&&Mod.Options!=null){bool crossing=tool.IsCrosswalkMode;int value=tool.IsRedPavingMode?system.RedPavingBrush:tool.IsColorGuideMode?system.ColorGuideBrush:tool.IsDrawLineMode?system.LineBrush:tool.IsCrossingDistanceMode?system.CrossingDistanceValue(system.CrossingDistanceHover):tool.ManualDecalKind==8?system.HumpBrush:tool.IsSideRoadMode?system.SideRoadWidth:tool.DividerGroup==1?system.MergeDividerBrush:tool.DividerGroup==2?system.BusDividerBrush:tool.ManualDecalKind==5?system.SpeedBrush:tool.ManualDecalKind==6?system.TextBrush:tool.IsGutterMode?system.GutterBrush:StyleSystem.IsSymbolKind(tool.ManualDecalKind)?system.SymbolBrush(tool.ManualDecalKind):tool.IsCenterMode?(int)Mod.Options.CenterBrush:tool.IsPavingMode?(int)Mod.Options.PavingBrush:tool.IsUTurnMode?Mod.Options.UTurnZoneLength:tool.IsDiagnosticMode?system.CaptureScope:crossing?(int)Mod.Options.CrosswalkBrush:(int)Mod.Options.Brush;brush.Update(value);brushNext.Update(tool.IsRedPavingMode?1-value:tool.IsColorGuideMode?(value+1)%DrawnLinePolicy.ColorCount:tool.IsDrawLineMode?(value+1)%DrawnLinePolicy.LineCount:tool.ManualDecalKind==8?1-value:tool.IsSideRoadMode?(value>=12?3:value+1):tool.DividerGroup>0?DividerStylePolicy.Next(tool.DividerGroup,value):tool.ManualDecalKind==6?RoadSignPolicy.NextText(value):tool.ManualDecalKind==5?value/13*13+(value%13+1)%13:tool.IsGutterMode?3-value:StyleSystem.IsSymbolKind(tool.ManualDecalKind)?(value+1)%12:tool.IsCenterMode?CenterLinePolicy.Next(value):tool.IsPavingMode?PavingPolicy.NextStyle(value):tool.IsDiagnosticMode?(value+1)%3:ToolText.Next(crossing,value));}
+  if(tool!=null&&system!=null&&Mod.Options!=null){bool crossing=tool.IsCrosswalkMode;int value=tool.IsRedPavingMode?system.RedPavingBrush:tool.IsColorGuideMode?system.ColorGuideBrush:tool.IsDrawLineMode?system.LineBrush:tool.IsCrossingDistanceMode?system.CrossingDistanceValue(system.CrossingDistanceHover):tool.ManualDecalKind==ManualDecalChoice.Chevron?system.ChevronBrush:tool.ManualDecalKind==8?system.HumpBrush:tool.IsSideRoadMode?system.SideRoadWidth:tool.DividerGroup==1?system.MergeDividerBrush:tool.DividerGroup==2?system.BusDividerBrush:tool.ManualDecalKind==5?system.SpeedBrush:tool.ManualDecalKind==6?system.TextBrush:tool.IsGutterMode?system.GutterBrush:StyleSystem.IsSymbolKind(tool.ManualDecalKind)?system.SymbolBrush(tool.ManualDecalKind):tool.IsCenterMode?(int)Mod.Options.CenterBrush:tool.IsPavingMode?(int)Mod.Options.PavingBrush:tool.IsUTurnMode?Mod.Options.UTurnZoneLength:tool.IsDiagnosticMode?system.CaptureScope:crossing?(int)Mod.Options.CrosswalkBrush:(int)Mod.Options.Brush;brush.Update(value);brushNext.Update(tool.IsRedPavingMode?1-value:tool.IsColorGuideMode?(value+1)%DrawnLinePolicy.ColorCount:tool.IsDrawLineMode?(value+1)%DrawnLinePolicy.LineCount:tool.ManualDecalKind==ManualDecalChoice.Chevron?ChevronPolicy.Next(value):tool.ManualDecalKind==8?1-value:tool.IsSideRoadMode?(value>=12?3:value+1):tool.DividerGroup>0?DividerStylePolicy.Next(tool.DividerGroup,value):tool.ManualDecalKind==6?RoadSignPolicy.NextText(value):tool.ManualDecalKind==5?value/13*13+(value%13+1)%13:tool.IsGutterMode?3-value:StyleSystem.IsSymbolKind(tool.ManualDecalKind)?(value+1)%12:tool.IsCenterMode?CenterLinePolicy.Next(value):tool.IsPavingMode?PavingPolicy.NextStyle(value):tool.IsDiagnosticMode?(value+1)%3:ToolText.Next(crossing,value));}
  }}
  protected override void OnGamePreload(Colossal.Serialization.Entities.Purpose purpose,GameMode mode){FlushPreferenceSave();opened=false;menuQuery.Update("");var system=World.GetExistingSystemManaged<StyleSystem>();if(system!=null)system.MenuSearchFocused=false;base.OnGamePreload(purpose,mode);}
 }}

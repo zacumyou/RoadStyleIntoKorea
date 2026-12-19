@@ -55,6 +55,7 @@ namespace RoadStyleIntoKorea {
  }
  public partial class EdgeStyleTool {
   protected override JobHandle OnUpdate(JobHandle deps){
+   if(trim!=null){deps.Complete();UpdateTrim(World.GetExistingSystemManaged<StyleSystem>());return deps;}
    if(ParallelPending){deps.Complete();UpdateParallelPlacement();return deps;}
    var system=World.GetExistingSystemManaged<StyleSystem>();if(system?.FillInputLocked==true)return deps;var input=Game.Input.InputManager.instance;
    var mouse=UnityEngine.InputSystem.Mouse.current;

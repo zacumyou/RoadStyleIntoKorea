@@ -1,4 +1,4 @@
-﻿using Unity.Mathematics;
+using Unity.Mathematics;
 namespace RoadStyleIntoKorea {internal static class CrossingOwnerPolicy {
  internal static float PickDistance(Geometry.Arc arc,float3 hit){
   var p=Geometry.Position(arc.Curve,arc.Nearest(hit));

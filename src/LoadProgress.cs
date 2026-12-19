@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Unity.Entities;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  readonly WorkQueue<Entity> loadProgressOwners=new WorkQueue<Entity>();

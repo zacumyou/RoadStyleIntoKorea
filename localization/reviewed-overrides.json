@@ -1,5 +1,6 @@
 {
   "zh-HANS": {
+    "RSIK.UI.Group.5": "交通标志",
     "RSIK.UI.Tool.AddAll": "添加全部",
     "RSIK.UI.Tool.Approach": "自动路面标记",
     "RSIK.UI.Tool.BusDivider": "公交专用道分隔线",
@@ -60,12 +61,16 @@
     "RSIK.UI.Sign.16": "残障人士",
     "RSIK.UI.Sign.17": "停车场",
     "RSIK.UI.Group.0": "车道线",
-    "RSIK.UI.Group.1": "人行横道与引导线",
+    "RSIK.UI.Group.1": "人行横道",
     "RSIK.UI.Group.2": "路面标记",
-    "RSIK.UI.Group.3": "人行道与路边设施",
-    "RSIK.UI.Group.4": "管理"
+    "RSIK.UI.Group.3": "人行道",
+    "RSIK.UI.Group.4": "管理",
+    "RSIK.UI.Group.6": "引导线",
+    "RSIK.UI.Group.7": "道路设施",
+    "RSIK.UI.AllTools": "全部"
   },
   "zh-HANT": {
+    "RSIK.UI.Group.5": "交通標誌",
     "RSIK.UI.Tool.AddAll": "新增全部",
     "RSIK.UI.Tool.Approach": "自動路面標記",
     "RSIK.UI.Tool.BusDivider": "公車專用道分隔線",
@@ -126,12 +131,16 @@
     "RSIK.UI.Sign.16": "身心障礙者",
     "RSIK.UI.Sign.17": "停車場",
     "RSIK.UI.Group.0": "車道線",
-    "RSIK.UI.Group.1": "行人穿越道與引導線",
+    "RSIK.UI.Group.1": "行人穿越道",
     "RSIK.UI.Group.2": "路面標記",
-    "RSIK.UI.Group.3": "人行道與路邊設施",
-    "RSIK.UI.Group.4": "管理"
+    "RSIK.UI.Group.3": "人行道",
+    "RSIK.UI.Group.4": "管理",
+    "RSIK.UI.Group.6": "引導線",
+    "RSIK.UI.Group.7": "道路設施",
+    "RSIK.UI.AllTools": "全部"
   },
   "ja-JP": {
+    "RSIK.UI.Group.5": "道路標識",
     "RSIK.UI.Tool.AddAll": "すべて追加",
     "RSIK.UI.Tool.Approach": "路面標示の自動配置",
     "RSIK.UI.Tool.BusDivider": "バス専用車線の区分線",
@@ -192,17 +201,21 @@
     "RSIK.UI.Sign.16": "障害者用",
     "RSIK.UI.Sign.17": "駐車場",
     "RSIK.UI.Group.0": "車線",
-    "RSIK.UI.Group.1": "横断歩道・誘導線",
+    "RSIK.UI.Group.1": "横断歩道",
     "RSIK.UI.Group.2": "路面標示",
-    "RSIK.UI.Group.3": "歩道・道路設備",
+    "RSIK.UI.Group.3": "歩道",
     "RSIK.UI.Group.4": "管理",
     "Assets.DESCRIPTION[RSIKCrosswalkTool]": "横断歩道の近くをクリックしてサイズを適用します。Shift+R：二列式 2/3/4 m と単列式 3 m を切り替えます。右クリック：既定値に戻します。",
     "Options.OPTION_DESCRIPTION[RoadStyleIntoKorea.RoadStyleIntoKorea.Mod.Settings.AutoCrosswalkSize]": "二列式では、2 m までの小さいサイズを順に確認します。単列式 3 m は単列式のままです。後退させる空間がなければ元の位置を維持します。",
     "Options.OPTION_DESCRIPTION[RoadStyleIntoKorea.RoadStyleIntoKorea.Mod.Settings.CrosswalkBrush]": "道路メニューの韓国式横断歩道ツールで、横断歩道付近をクリックします。Shift+R：二列式 2/3/4 m と単列式 3 m を切り替えます。右クリック：既定値に戻します。",
     "Options.OPTION_DESCRIPTION[RoadStyleIntoKorea.RoadStyleIntoKorea.Mod.Settings.DefaultCrosswalk]": "狭い道路は単列式 3 m、それ以外は二列式 3 m が既定です。二列式の全幅：4.2 / 6.2 / 8.2 m。変更後は「すべて置換」を押してください。",
-    "RSIK.UI.ConnectDragMidpoint": "道路上の二点をクリック・中央をドラッグ"
+    "RSIK.UI.ConnectDragMidpoint": "道路上の二点をクリック・中央をドラッグ",
+    "RSIK.UI.Group.6": "誘導線",
+    "RSIK.UI.Group.7": "道路設備",
+    "RSIK.UI.AllTools": "すべて"
   },
   "es-ES": {
+    "RSIK.UI.Group.5": "Señales de tráfico",
     "RSIK.UI.Tool.AddAll": "Añadir todo",
     "RSIK.UI.Tool.Approach": "Marcas automáticas",
     "RSIK.UI.Tool.BusDivider": "Línea de carril bus",
@@ -263,12 +276,16 @@
     "RSIK.UI.Sign.16": "Personas con discapacidad",
     "RSIK.UI.Sign.17": "Aparcamiento",
     "RSIK.UI.Group.0": "Líneas de carril",
-    "RSIK.UI.Group.1": "Pasos y líneas guía",
+    "RSIK.UI.Group.1": "Pasos de peatones",
     "RSIK.UI.Group.2": "Marcas viales",
-    "RSIK.UI.Group.3": "Aceras y márgenes",
-    "RSIK.UI.Group.4": "Gestión"
+    "RSIK.UI.Group.3": "Aceras",
+    "RSIK.UI.Group.4": "Gestión",
+    "RSIK.UI.Group.6": "Líneas guía",
+    "RSIK.UI.Group.7": "Equipamiento vial",
+    "RSIK.UI.AllTools": "Todo"
   },
   "pt-BR": {
+    "RSIK.UI.Group.5": "Placas de trânsito",
     "RSIK.UI.Tool.AddAll": "Adicionar tudo",
     "RSIK.UI.Tool.Approach": "Marcações automáticas",
     "RSIK.UI.Tool.BusDivider": "Linha de faixa de ônibus",
@@ -329,12 +346,16 @@
     "RSIK.UI.Sign.16": "Pessoas com deficiência",
     "RSIK.UI.Sign.17": "Estacionamento",
     "RSIK.UI.Group.0": "Linhas de faixa",
-    "RSIK.UI.Group.1": "Travessias e linhas-guia",
+    "RSIK.UI.Group.1": "Faixas de pedestres",
     "RSIK.UI.Group.2": "Marcações viárias",
-    "RSIK.UI.Group.3": "Calçadas e laterais",
-    "RSIK.UI.Group.4": "Gerenciar"
+    "RSIK.UI.Group.3": "Calçadas",
+    "RSIK.UI.Group.4": "Gerenciar",
+    "RSIK.UI.Group.6": "Linhas-guia",
+    "RSIK.UI.Group.7": "Equipamentos viários",
+    "RSIK.UI.AllTools": "Todos"
   },
   "pl-PL": {
+    "RSIK.UI.Group.5": "Znaki drogowe",
     "RSIK.UI.Tool.AddAll": "Dodaj wszystko",
     "RSIK.UI.Tool.Approach": "Automatyczne oznakowanie",
     "RSIK.UI.Tool.BusDivider": "Linia buspasa",
@@ -395,12 +416,16 @@
     "RSIK.UI.Sign.16": "Osoby z niepełnosprawnościami",
     "RSIK.UI.Sign.17": "Parking",
     "RSIK.UI.Group.0": "Linie pasów",
-    "RSIK.UI.Group.1": "Przejścia i linie prowadzące",
+    "RSIK.UI.Group.1": "Przejścia dla pieszych",
     "RSIK.UI.Group.2": "Oznakowanie poziome",
-    "RSIK.UI.Group.3": "Chodniki i pobocza",
-    "RSIK.UI.Group.4": "Zarządzanie"
+    "RSIK.UI.Group.3": "Chodniki",
+    "RSIK.UI.Group.4": "Zarządzanie",
+    "RSIK.UI.Group.6": "Linie prowadzące",
+    "RSIK.UI.Group.7": "Infrastruktura drogowa",
+    "RSIK.UI.AllTools": "Wszystkie"
   },
   "it-IT": {
+    "RSIK.UI.Group.5": "Segnali stradali",
     "RSIK.UI.Tool.AddAll": "Aggiungi tutto",
     "RSIK.UI.Tool.Approach": "Segnaletica automatica",
     "RSIK.UI.Tool.BusDivider": "Linea corsia autobus",
@@ -461,12 +486,16 @@
     "RSIK.UI.Sign.16": "Persone con disabilità",
     "RSIK.UI.Sign.17": "Parcheggio",
     "RSIK.UI.Group.0": "Linee di corsia",
-    "RSIK.UI.Group.1": "Attraversamenti e guide",
+    "RSIK.UI.Group.1": "Attraversamenti pedonali",
     "RSIK.UI.Group.2": "Segnaletica orizzontale",
-    "RSIK.UI.Group.3": "Marciapiedi e bordi",
-    "RSIK.UI.Group.4": "Gestione"
+    "RSIK.UI.Group.3": "Marciapiedi",
+    "RSIK.UI.Group.4": "Gestione",
+    "RSIK.UI.Group.6": "Linee guida",
+    "RSIK.UI.Group.7": "Attrezzature stradali",
+    "RSIK.UI.AllTools": "Tutti"
   },
   "fr-FR": {
+    "RSIK.UI.Group.5": "Panneaux routiers",
     "RSIK.UI.Tool.AddAll": "Tout ajouter",
     "RSIK.UI.Tool.Approach": "Marquages automatiques",
     "RSIK.UI.Tool.BusDivider": "Ligne de voie de bus",
@@ -527,12 +556,16 @@
     "RSIK.UI.Sign.16": "Personnes handicapées",
     "RSIK.UI.Sign.17": "Parking",
     "RSIK.UI.Group.0": "Lignes de voie",
-    "RSIK.UI.Group.1": "Passages et guidage",
+    "RSIK.UI.Group.1": "Passages piétons",
     "RSIK.UI.Group.2": "Marquages routiers",
-    "RSIK.UI.Group.3": "Trottoirs et abords",
-    "RSIK.UI.Group.4": "Gestion"
+    "RSIK.UI.Group.3": "Trottoirs",
+    "RSIK.UI.Group.4": "Gestion",
+    "RSIK.UI.Group.6": "Lignes de guidage",
+    "RSIK.UI.Group.7": "Équipements routiers",
+    "RSIK.UI.AllTools": "Tout"
   },
   "ru-RU": {
+    "RSIK.UI.Group.5": "Дорожные знаки",
     "RSIK.UI.Tool.AddAll": "Добавить всё",
     "RSIK.UI.Tool.Approach": "Авторазметка",
     "RSIK.UI.Tool.BusDivider": "Линия автобусной полосы",
@@ -593,12 +626,16 @@
     "RSIK.UI.Sign.16": "Люди с инвалидностью",
     "RSIK.UI.Sign.17": "Парковка",
     "RSIK.UI.Group.0": "Линии полос",
-    "RSIK.UI.Group.1": "Переходы и направляющие",
+    "RSIK.UI.Group.1": "Пешеходные переходы",
     "RSIK.UI.Group.2": "Дорожная разметка",
-    "RSIK.UI.Group.3": "Тротуары и обочины",
-    "RSIK.UI.Group.4": "Управление"
+    "RSIK.UI.Group.3": "Тротуары",
+    "RSIK.UI.Group.4": "Управление",
+    "RSIK.UI.Group.6": "Направляющие линии",
+    "RSIK.UI.Group.7": "Дорожные сооружения",
+    "RSIK.UI.AllTools": "Все"
   },
   "de-DE": {
+    "RSIK.UI.Group.5": "Verkehrsschilder",
     "RSIK.UI.Tool.AddAll": "Alles hinzufügen",
     "RSIK.UI.Tool.Approach": "Automatische Markierungen",
     "RSIK.UI.Tool.BusDivider": "Busspur-Trennlinie",
@@ -659,9 +696,96 @@
     "RSIK.UI.Sign.16": "Menschen mit Behinderung",
     "RSIK.UI.Sign.17": "Parkplatz",
     "RSIK.UI.Group.0": "Fahrstreifenlinien",
-    "RSIK.UI.Group.1": "Überwege und Leitlinien",
+    "RSIK.UI.Group.1": "Fußgängerüberwege",
     "RSIK.UI.Group.2": "Fahrbahnmarkierungen",
-    "RSIK.UI.Group.3": "Gehwege und Straßenrand",
-    "RSIK.UI.Group.4": "Verwaltung"
+    "RSIK.UI.Group.3": "Gehwege",
+    "RSIK.UI.Group.4": "Verwaltung",
+    "RSIK.UI.Group.6": "Leitlinien",
+    "RSIK.UI.Group.7": "Straßenausstattung",
+    "RSIK.UI.AllTools": "Alle"
+  },
+  "ar-SA": {
+    "RSIK.UI.Group.1": "معابر المشاة",
+    "RSIK.UI.Group.6": "خطوط الإرشاد",
+    "RSIK.UI.Group.3": "الأرصفة",
+    "RSIK.UI.Group.7": "مرافق الطرق",
+    "RSIK.UI.AllTools": "الكل"
+  },
+  "arz-EG": {
+    "RSIK.UI.Group.1": "معابر المشاة",
+    "RSIK.UI.Group.6": "خطوط الإرشاد",
+    "RSIK.UI.Group.3": "الأرصفة",
+    "RSIK.UI.Group.7": "مرافق الطرق",
+    "RSIK.UI.AllTools": "الكل"
+  },
+  "bn-BD": {
+    "RSIK.UI.Group.1": "পথচারী পারাপার",
+    "RSIK.UI.Group.6": "নির্দেশক রেখা",
+    "RSIK.UI.Group.3": "ফুটপাত",
+    "RSIK.UI.Group.7": "সড়ক সুবিধা",
+    "RSIK.UI.AllTools": "সব"
+  },
+  "ha-NG": {
+    "RSIK.UI.Group.1": "Wuraren ketare titi",
+    "RSIK.UI.Group.6": "Layukan jagora",
+    "RSIK.UI.Group.3": "Hanyoyin masu tafiya",
+    "RSIK.UI.Group.7": "Kayan aikin hanya",
+    "RSIK.UI.AllTools": "Duka"
+  },
+  "hi-IN": {
+    "RSIK.UI.Group.1": "पैदल पारपथ",
+    "RSIK.UI.Group.6": "मार्गदर्शक रेखाएँ",
+    "RSIK.UI.Group.3": "फुटपाथ",
+    "RSIK.UI.Group.7": "सड़क सुविधाएँ",
+    "RSIK.UI.AllTools": "सभी"
+  },
+  "id-ID": {
+    "RSIK.UI.Group.1": "Penyeberangan pejalan kaki",
+    "RSIK.UI.Group.6": "Garis pemandu",
+    "RSIK.UI.Group.3": "Trotoar",
+    "RSIK.UI.Group.7": "Fasilitas jalan",
+    "RSIK.UI.AllTools": "Semua"
+  },
+  "mr-IN": {
+    "RSIK.UI.Group.1": "पादचारी क्रॉसिंग",
+    "RSIK.UI.Group.6": "मार्गदर्शक रेषा",
+    "RSIK.UI.Group.3": "पदपथ",
+    "RSIK.UI.Group.7": "रस्त्यावरील सुविधा",
+    "RSIK.UI.AllTools": "सर्व"
+  },
+  "pcm-NG": {
+    "RSIK.UI.Group.1": "Pedestrian crossings",
+    "RSIK.UI.Group.6": "Guide lines",
+    "RSIK.UI.Group.3": "Pavements",
+    "RSIK.UI.Group.7": "Road facilities",
+    "RSIK.UI.AllTools": "All"
+  },
+  "sw-KE": {
+    "RSIK.UI.Group.1": "Vivuko vya watembea kwa miguu",
+    "RSIK.UI.Group.6": "Mistari ya mwongozo",
+    "RSIK.UI.Group.3": "Njia za watembea kwa miguu",
+    "RSIK.UI.Group.7": "Miundombinu ya barabara",
+    "RSIK.UI.AllTools": "Zote"
+  },
+  "te-IN": {
+    "RSIK.UI.Group.1": "పాదచారుల క్రాసింగ్‌లు",
+    "RSIK.UI.Group.6": "మార్గదర్శక రేఖలు",
+    "RSIK.UI.Group.3": "కాలిబాటలు",
+    "RSIK.UI.Group.7": "రహదారి సదుపాయాలు",
+    "RSIK.UI.AllTools": "అన్నీ"
+  },
+  "ur-PK": {
+    "RSIK.UI.Group.1": "پیدل گزرگاہیں",
+    "RSIK.UI.Group.6": "رہنما لکیریں",
+    "RSIK.UI.Group.3": "فٹ پاتھ",
+    "RSIK.UI.Group.7": "سڑک کی سہولیات",
+    "RSIK.UI.AllTools": "سب"
+  },
+  "vi-VN": {
+    "RSIK.UI.Group.1": "Vạch qua đường",
+    "RSIK.UI.Group.6": "Vạch dẫn hướng",
+    "RSIK.UI.Group.3": "Vỉa hè",
+    "RSIK.UI.Group.7": "Công trình đường bộ",
+    "RSIK.UI.AllTools": "Tất cả"
   }
 }

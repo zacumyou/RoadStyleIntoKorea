@@ -93,7 +93,7 @@
   },
   "RSIK.UI.Tool.Guide": {
     "en": "Guide editor",
-    "ko": "유도선 편집"
+    "ko": "유도선 추가"
   },
   "RSIK.UI.Tool.GuideAuto": {
     "en": "Automatic guides",
@@ -144,20 +144,20 @@
     "ko": "차선"
   },
   "RSIK.UI.Group.1": {
-    "en": "Crossings & guides",
-    "ko": "횡단보도·유도선"
+    "en": "Crosswalks",
+    "ko": "횡단보도"
   },
   "RSIK.UI.Group.2": {
     "en": "Road markings",
     "ko": "노면 표지"
   },
   "RSIK.UI.Group.3": {
-    "en": "Sidewalk & roadside",
-    "ko": "보도·도로 시설"
+    "en": "Sidewalks",
+    "ko": "보도블럭"
   },
   "RSIK.UI.Group.4": {
     "en": "Manage",
-    "ko": "관리"
+    "ko": "종합 관리"
   },
   "RSIK.UI.SingleRow": {
     "en": "Single row",
@@ -421,7 +421,7 @@
   },
   "RSIK.UI.GuideEditor": {
     "en": "Guide editor",
-    "ko": "유도선 편집"
+    "ko": "유도선 추가"
   },
   "RSIK.UI.AutomaticLeftTurnGuides": {
     "en": "Automatic left-turn guides",
@@ -638,6 +638,10 @@
   "RSIK.UI.SearchTextMarkings": {
     "en": "Search text markings",
     "ko": "글자 표지 검색"
+  },
+  "RSIK.UI.Favorites": {
+    "en": "Favorites",
+    "ko": "즐겨찾기"
   },
   "RSIK.UI.NoResults": {
     "en": "No results",
@@ -1276,8 +1280,8 @@
     "ko": "누르는 동안 직선"
   },
   "RSIK.UI.AllTools": {
-    "en": "All tools",
-    "ko": "전체 도구"
+    "en": "All",
+    "ko": "모두"
   },
   "RSIK.Fill.Title": {
     "en": "Fill pattern",
@@ -1555,6 +1559,10 @@
     "ko": "하단 패널 높이 조절",
     "en": "Resize tool panel"
   },
+  "RSIK.UI.Tool.ChevronSigns": {
+    "en": "Chevron signs",
+    "ko": "갈매기표지"
+  },
   "RSIK.UI.Tool.BridgeJoint": {
     "en": "Bridge expansion joint",
     "ko": "교량 신축이음"
@@ -1598,5 +1606,21 @@
   "RSIK.Fill.Range.Wide": {
     "en": "Wide",
     "ko": "넓게"
+  },
+  "RSIK.UI.Group.5": {
+    "en": "Road signs",
+    "ko": "표지판"
+  },
+  "RSIK.UI.Group.6": {
+    "en": "Guide lines",
+    "ko": "유도선"
+  },
+  "RSIK.UI.Group.7": {
+    "en": "Road facilities",
+    "ko": "시설"
+  },
+  "RSIK.UI.Tool.ModularSigns": {
+    "ko": "교통표지 설치",
+    "en": "Traffic signs"
   }
 }

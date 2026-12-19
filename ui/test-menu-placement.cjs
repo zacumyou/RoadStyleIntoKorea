@@ -1,5 +1,5 @@
 const assert=require('assert'),fs=require('fs'),path=require('path'),vm=require('vm');
-const ts=require('../ui/node_modules/typescript');
+const ts=require('./node_modules/typescript');
 const source=fs.readFileSync(path.join(__dirname,'src/menu-placement.ts'),'utf8');
 const exportsObject={};
 vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2019}}).outputText,{exports:exportsObject});

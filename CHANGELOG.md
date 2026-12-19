@@ -1,3 +1,25 @@
+# 0.1.566
+
+한국어
+
+**새 필수 에셋 [CS KR Modular Road Signs](https://mods.paradoxplaza.com/mods/172898/Windows)를 구독하고 기존 도로 팩과 함께 같은 플레이셋에서 켜 주세요.**
+
+- **시설 → 교통표지 설치**에서 도로에 커서를 올리면 주변 교차로와 도로 모양에 맞는 표지를 추천해 드립니다. 추천 목록은 커서를 패널로 옮겨도 남아 있습니다.
+- **Shift + 클릭**으로 표지를 최대 세 장까지 골라 막대에는 세로로, 램프에는 가로로 달 수 있습니다. 표지마다 보조표지를 따로 고르거나, **부착하기**로 기존 가로등과 신호등 기둥을 활용해 보세요.
+- **모두 추가**로 도로에 맞는 교통표지를 함께 설치할 수 있습니다. 횡단보도는 양방향 합계 4차로 이상이면 두 줄, 그보다 좁으면 한 줄로 배치하고 2차로 이하에서는 화살표를 생략합니다.
+- 자주 쓰는 에셋은 별표로 모아 두세요. 평행 넷레인은 **Ctrl**을 누르고 배치하면 양쪽 끝을 조절한 뒤 **Enter**로 확정할 수 있습니다.
+- 합류·분기 구간에서 차선이 끊기거나 경사로에서 중앙선이 가려지는 현상을 줄였습니다.
+
+English
+
+**Please subscribe to [CS KR Modular Road Signs](https://mods.paradoxplaza.com/mods/172898/Windows) and enable it in the same playset as the existing road pack. Both packs are required.**
+
+- Open **Road facilities → Traffic signs** and hover over a road for suggestions based on nearby junctions and bends. The suggestions stay visible when you move back to the panel.
+- **Shift-click** to choose up to three signs. Stack them vertically on a post or side by side on a lamp arm. Pick a supplementary plate for each sign or use **Attach** to mount signs on existing streetlights and traffic signal poles.
+- **Add all** can now place traffic signs along with road markings. Automatic crosswalks use two rows on roads with four or more lanes in total and one row on narrower roads. Roads with one or two lanes omit pedestrian arrows.
+- Star frequently used assets to find them again. Hold **Ctrl** when placing a parallel net lane to adjust both ends, then press **Enter** to confirm.
+- Lane lines connect more consistently at merges and forks, and center lines are easier to see on slopes.
+
 # 0.1.521
 
 한국어

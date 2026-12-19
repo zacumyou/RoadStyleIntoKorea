@@ -33,10 +33,6 @@ namespace RoadStyleIntoKorea
             CrossClearResults=new PavingResultCache(System.IO.Path.Combine(UnityEngine.Application.persistentDataPath,"ModsData","RoadStyleIntoKorea","PavingResults","cross-clear-v1.bin"),message=>TestTrace.Event("CROSS_CLEAR_CACHE",message),CurveResultData.Validate);
             NativeAtlasProofs=new PavingResultCache(System.IO.Path.Combine(UnityEngine.Application.persistentDataPath,"ModsData","RoadStyleIntoKorea","PavingResults","native-atlas-proof-v2.bin"),message=>TestTrace.Event("ATLAS_CACHE",message),AtlasProof.Validate);
             TestTrace.Event("PAVING_BACKEND","native-variant=disabled reason=BatchMeshSystem-null-reference fallback=standalone-mesh original-composition=preserved");
-#if RSIK_DIAGNOSTICS
-            UnityEngine.Application.logMessageReceivedThreaded -= TestTrace.UnityLog;
-            UnityEngine.Application.logMessageReceivedThreaded += TestTrace.UnityLog;
-#endif
             TestTrace.Event("SIDE_ROAD_BACKEND","native-cut=disabled standalone-apron=enabled reason=repeated-native-crash-with-aliases-retained");
             GamePhaseTrace.Register(updates);
             updates.UpdateBefore<ObjectSearchLifetimeGuard,Game.Simulation.GroundHeightSystem>(SystemUpdatePhase.Modification2);
@@ -68,9 +64,6 @@ namespace RoadStyleIntoKorea
             updates.UpdateAt<PavingWarmupSystem>(SystemUpdatePhase.MainLoop);
             updates.UpdateAt<StyleLoadingWatchdog>(SystemUpdatePhase.MainLoop);
             updates.UpdateAt<EdtAssetMenuSystem>(SystemUpdatePhase.Modification5);
-#if RSIK_DIAGNOSTICS
-            updates.UpdateBefore<NativeLaneTraceSystem,Game.Tools.ApplyNetSystem>(SystemUpdatePhase.ApplyTool);
-#endif
             updates.UpdateBefore<ParallelElevationSystem,Game.Tools.GenerateNodesSystem>(SystemUpdatePhase.Modification1);
             updates.UpdateAt<NativeCrossingSystem>(SystemUpdatePhase.Modification1);
             updates.UpdateBefore<UTurnRoutingSystem,Game.Net.LaneReferencesSystem>(SystemUpdatePhase.Modification4B);
@@ -78,6 +71,8 @@ namespace RoadStyleIntoKorea
             updates.UpdateBefore<VisibilitySystem, Game.Rendering.RequiredBatchesSystem>(SystemUpdatePhase.ModificationEnd);
             updates.UpdateBefore<BeforeSaveSystem, BeginPrefabSerializationSystem>(SystemUpdatePhase.Serialize);
             updates.UpdateAfter<AfterSaveSystem, EndPrefabSerializationSystem>(SystemUpdatePhase.Serialize);
+            updates.UpdateBefore<SignDeleteCaptureSystem,Game.Tools.ApplyObjectsSystem>(SystemUpdatePhase.ApplyTool);
+            updates.UpdateBefore<SignDeleteConfirmSystem,Game.Objects.SubElementDeleteSystem>(SystemUpdatePhase.PostTool);
             updates.UpdateBefore<FillOwnerDeletionSystem,Game.Objects.SubElementDeleteSystem>(SystemUpdatePhase.PostTool);
             updates.UpdateBefore<FillOwnerDeletionSystem,Game.Net.LaneSystem>(SystemUpdatePhase.Modification4);
             updates.UpdateBefore<FillAreaReferenceGuard,Game.Objects.SubElementDeleteSystem>(SystemUpdatePhase.PostTool);
@@ -92,9 +87,6 @@ namespace RoadStyleIntoKorea
         internal static StyleSystem Runtime => World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<StyleSystem>();
         public void OnDispose(){
             GamePhaseTrace.Dispose();
-#if RSIK_DIAGNOSTICS
-            UnityEngine.Application.logMessageReceivedThreaded -= TestTrace.UnityLog;
-#endif
             var world = World.DefaultGameObjectInjectionWorld;
             if (world != null && world.IsCreated)
             {

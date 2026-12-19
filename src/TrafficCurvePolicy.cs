@@ -1,4 +1,4 @@
-﻿using Colossal.Mathematics;using Unity.Mathematics;
+using Colossal.Mathematics;using Unity.Mathematics;
 namespace RoadStyleIntoKorea {internal static class TrafficCurvePolicy {
  // Stop synchronization may trim an approach end. Extending the next road's
  // start upstream makes its node connector double back over the approach.

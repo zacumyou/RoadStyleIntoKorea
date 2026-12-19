@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 namespace RoadStyleIntoKorea
 {
@@ -10,6 +10,16 @@ namespace RoadStyleIntoKorea
         internal static float PaintMargin(float half,float gap)=>2*System.Math.Max(.13f,half)+System.Math.Max(0,System.Math.Min(1,gap))+.1f;
         internal static readonly float[] Widths={8,5,4,3.5f,2,1,.5f};
         internal static string Asset(int style,float width)=>"CSKRBrickPed0"+style+"W"+width.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture).Replace('.','p')+"mNetLane";
+        static readonly string[][] styleAssets=BuildStyleAssets();
+        static string[][] BuildStyleAssets(){
+            var names=new string[StyleCount+1][];
+            for(int style=1;style<=StyleCount;style++){
+                names[style]=new string[Widths.Length];
+                for(int i=0;i<Widths.Length;i++)names[style][i]=Asset(style,Widths[i]);
+            }
+            return names;
+        }
+        internal static string[] BrushAssets(int style)=>style>=1&&style<=StyleCount?styleAssets[style]:Array.Empty<string>();
         internal static bool Mixed(string name)=>!string.IsNullOrEmpty(name)&&(name.IndexOf("Grass",StringComparison.OrdinalIgnoreCase)>=0||name.IndexOf("Gravel",StringComparison.OrdinalIgnoreCase)>=0);
         internal static bool PlantedSurface(string name)=>Mixed(name)||(!string.IsNullOrEmpty(name)&&(name.IndexOf("Soil",StringComparison.OrdinalIgnoreCase)>=0||name.IndexOf("Dirt",StringComparison.OrdinalIgnoreCase)>=0));
         internal static bool Bay(string name)=>!string.IsNullOrEmpty(name)&&name.EndsWith(" - Bay",StringComparison.OrdinalIgnoreCase);

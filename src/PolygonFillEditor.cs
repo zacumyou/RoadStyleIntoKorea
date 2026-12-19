@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -18,6 +18,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  internal bool FillPreviewBusy=>fillEditPending||fillEditWork!=null||fillSurfaceQueue.Count>0;
  void QueueFillPreview(){if(!FillEditing)return;FillPreviewValid=false;fillEditPending=true;fillEditAt=UnityEngine.Time.realtimeSinceStartup+.08f;}
  bool FillRegionCurrent(FillRegion region){
+  if(region.JunctionRevision.HasValue&&region.JunctionRevision.Value!=toolRevision)return false;
   foreach(var edge in region.Edges){if(edge.Index<0){if(!AutomaticFillEdgeCurrent(edge))return false;continue;}if(!LineOwner(edge.Owner)||!EntityManager.HasBuffer<DrawnLineChoice>(edge.Owner))return false;var b=EntityManager.GetBuffer<DrawnLineChoice>(edge.Owner,true);
    if(edge.Index>=b.Length)return false;var c=b[edge.Index];if(DrawnLinePolicy.FillColor(c.Style)!=edge.Style||c.FillGroup!=edge.Fill||c.FillMode!=edge.Mode||c.FillDecal!=edge.Decal||c.FillSpacing!=edge.Spacing||c.FillMirror!=edge.Mirror||c.FillAngle!=edge.Angle||PolygonFillGeometry.NormalizeWidth(c.FillWidth)!=edge.StrokeWidth||!Geometry.SameCurve(LineTransform(edge.Owner,c.Local,false),edge.Curve))return false;
   }return true;
@@ -27,6 +28,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   id=0;if(!FillRegionCurrent(region))return false;
   id=mode==0?0:region.Edges[0].Fill;if(mode!=0&&id==0)id=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0);
   if(!SaveAutomaticFillEdges(region,mode))return false;
+  region.JunctionRevision=null;
   HashSet<Entity> changedOwners=null;
   foreach(var edge in region.Edges){var b=EntityManager.GetBuffer<DrawnLineChoice>(edge.Owner);var c=b[edge.Index];
    if(c.FillGroup!=id){if(changedOwners==null)changedOwners=new HashSet<Entity>();changedOwners.Add(edge.Owner);}
@@ -99,7 +101,11 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(fillEditWork.MoveNext())continue;
    fillEditWork.Dispose();fillEditWork=null;
    // Replace only this group's fill; the authored outer lines stay untouched.
-   long group=fillEdit.Edges[0].Fill;if(group!=0)foreach(var record in manualRecords.Values)for(int i=record.Fills.Count-1;i>=0;i--)if(record.Fills[i].Group==group){ReleaseFillVisual(record.Fills[i]);record.Fills.RemoveAt(i);}
+   long group=fillEdit.Edges[0].Fill;if(group!=0&&fillBoundaries.TryGet(fillEdit.Edges[0].Owner,out var linked)){
+    // Releasing a visual also updates this index. Snapshot just the matching group.
+    var stale=new List<FillVisual>();foreach(var visual in linked)if(visual.Group==group)stale.Add(visual);
+    foreach(var visual in stale){if(manualRecords.TryGetValue(visual.Anchor,out var record))record.Fills.Remove(visual);ReleaseFillVisual(visual);}
+   }
    if(fillEditVisual!=null)ReleaseFillVisuals(fillEditVisual);fillEditVisual=fillEditBuilding;fillEditBuilding=null;FillPreviewValid=false;foreach(var v in fillEditVisual.Fills)if(v.Areas.Count>0||v.Lines.Paint.Count>0)FillPreviewValid=true;SaveFillEdit();break;
   }}catch(Exception e){ClearFillPreview();LineFillHint="RSIK.Fill.Unavailable";TestTrace.Event("ERROR","Fill preview "+e);}
  }

@@ -34,8 +34,8 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }
  bool OwnerWorkPending(Entity e)=>(drawnWork!=null&&drawnWorkOwner==e)||deferredLoad.ContainsKey(e)||pending.Contains(e)||ownerWork.ContainsKey(e)||manualDirty.Contains(e)||curbDirty.Contains(e)||guideDirty.Contains(e)||approachPending.Contains(e)||approachStopsPending.Contains(e)||(approachWork!=null&&approachOwner==e)||nativePavingWaiting.Contains(e)||CrossingRequestPending(nativeCrossingWaiting,e)||CrossingRequestPending(nativeCrossingRequests,e)||flowPlans.ContainsKey(e)||AwaitingTopology(e);
  Entity ReadyOwner(HashSet<Entity> candidates,Func<Entity,bool> ready){
-  foreach(var e in userWork)if(candidates.Contains(e)&&ready(e))return e;
-  foreach(var e in candidates)if(ready(e))return e;
+  foreach(var e in userWork)if(candidates.Contains(e)&&!HoldingMove(e)&&ready(e))return e;
+  foreach(var e in candidates)if(!HoldingMove(e)&&ready(e))return e;
   return Entity.Null;
  }
  bool RecordRegistered(Dictionary<Entity,Record> map,Entity owner){

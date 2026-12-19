@@ -1,9 +1,18 @@
-﻿namespace RoadStyleIntoKorea
+namespace RoadStyleIntoKorea
 {
     internal static class CrosswalkStylePolicy
     {
         // Keep saved 2/3/4 values as double-row styles. 13 adds single-row 3m.
-        internal const int SingleThree=13;
+        // Stored on an endpoint selected by an automatic placement command.
+        // Resolve it against the current road composition when drawing.
+        internal const int Automatic=1,SingleThree=13;
+        internal static bool Assigned(int value)=>value==Automatic||Valid(value);
+        internal static int RoadDefault(int lanes,int configured){
+            if(lanes>0&&lanes<4)return SingleThree;
+            if(lanes>=4&&Single(configured))return 3;
+            return Valid(configured)?configured:3;
+        }
+        internal static bool RoadArrows(int lanes)=>lanes>=3;
         internal static bool Valid(int value)=>value==2||value==3||value==4||value==SingleThree;
         internal static bool Single(int value)=>value==SingleThree;
         internal static int Length(int value)=>Single(value)?3:value;

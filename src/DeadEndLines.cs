@@ -8,6 +8,11 @@ void JoinCenterEnds(Entity node,Record record,bool inspect=false){using(TestTrac
  if(!roads.Exists(road=>EntityManager.HasComponent<CenterChoice>(road)))return;
  var lanes=Lanes(node);
  var pair=JunctionMainline(node,roads,lanes,out bool normalRamp,centerOnly:true);
+ var split=pair==null?SplitCarriageway(node,roads,lanes):null;
+ if(split!=null){
+  JoinSplitCenters(node,record,roads,lanes,split,inspect);
+  return;
+ }
  if(JunctionSeamPolicy.GuideInterior(roads.Count,normalRamp,RoundaboutNode(node),HasAutoGuideCleanup(node))){
   TraceCenterSeam(inspect,$"skip node={node} reason=auto-guide-interior");
   return;
@@ -23,6 +28,35 @@ void JoinCenterEnds(Entity node,Record record,bool inspect=false){using(TestTrac
  PaintApproachCenters(node,record,attached,inspect,traffic);
  if(roads.Count==1)JoinDeadEnd(node,record,roads[0],true,inspect,traffic);
 }}
+void JoinSplitCenters(Entity node,Record record,List<Entity> roads,List<Entity> lanes,SplitCarriagewayPolicy split,bool inspect){
+ var trunk=roads.Find(r=>r.Index==split.Trunk);
+ if(!EntityManager.HasComponent<CenterChoice>(trunk))return;
+ var centers=CenterEndpoints(trunk,node);
+ if(centers.Count==0)return;
+ var native=new List<Bezier4x3>();
+ foreach(var lane in lanes)if(EntityManager.HasComponent<Curve>(lane)&&IsNativeEdgeLine(assets.Name(Prefab(lane))))native.Add(CurveOf(lane));
+ var traffic=JunctionTraffic(node,lanes,roads,inspect,normalRamp:true,centerOnly:true);
+ void Connect(int branch,Bezier4x3 inner){
+  var center=ClosestCenterEndpoint(centers,inner.a);
+  if(center==null||center.Code<=0)return;
+  var road=roads.Find(r=>r.Index==branch);
+  var roadLanes=Lanes(road);var paths=new List<EdgeBoundary>();
+  Edges(road,record,roadLanes,null,paths);
+  float best=36;Bezier4x3 join=default;
+  foreach(var path in VisibleJoinBoundaries(road,paths,roadLanes)){
+   var c=path.Curve;
+   if(math.distancesq(inner.d,c.d)<math.distancesq(inner.d,c.a))c=Geometry.Reverse(c);
+   float distance=math.distancesq(inner.d,c.a);
+   if(distance>=best||!SplitCarriagewayPolicy.Fit(native,center.Point,center.Into,c.a,Geometry.Tangent(c,0),out var fit))continue;
+   best=distance;join=SplitCarriagewayPolicy.BranchProfile(fit,inner);
+  }
+  if(best>=36)return;
+  var style=(EdgeStyle)(center.Code-1);
+  bool painted=PaintCenterChain(node,record,new List<Bezier4x3>{join},style,style,inspect,traffic,nativeMarking:join);
+  TraceCenterSeam(inspect,$"split node={node} trunk={trunk} branch={road} painted={painted}");
+ }
+ Connect(split.Inbound,split.In);Connect(split.Outbound,split.Out);
+}
 void JoinDeadEnd(Entity node,Record record,Entity road,bool central,bool inspect,JunctionObstacleIndex traffic=null){
 if(central&&(!CenterDivided(road)||!EntityManager.HasComponent<CenterChoice>(road)))return;
 var centerChoice=EntityManager.HasComponent<CenterChoice>(road)?EntityManager.GetComponentData<CenterChoice>(road):default;

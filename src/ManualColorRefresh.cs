@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Unity.Entities;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  readonly Dictionary<Entity,ManualDecalChoice[]> colorManualChoices=new Dictionary<Entity,ManualDecalChoice[]>();
+ readonly ManualColorInputs colorInputs=new ManualColorInputs();
  readonly List<Entity> manualDeferredScratch=new List<Entity>();
  bool TickManual(){
   if(drawnWork!=null)manualDirty.Add(drawnWorkOwner);
@@ -15,6 +16,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   Entity owner;bool resumed=false;
   if(drawnWork!=null){
    owner=drawnWorkOwner;
+   if(HoldingMove(owner))return false;
    string invalid;using(TestTrace.Measure("DrawnWork.Validate"))invalid=DrawnWorkInvalidReason();
    string reason=invalid??(StagedDependencyPending(owner)?"staged-dependency":ManualLoadDependenciesPending(owner)?"manual-dependency":AwaitingTopology(owner)?"topology-pending":null);
    if(reason!=null){
@@ -34,11 +36,17 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    manualGeometryChanged=false;bool processed=TickManualCore(owner);if(!processed)return false;
    if(drawnWork!=null){manualDirty.Add(owner);return true;}
   }
-  var choices=(Live(owner)?ChoiceBuffer<ManualDecalChoice>(owner):null)??new ManualDecalChoice[0];
-  bool changed=!colorManualChoices.TryGetValue(owner,out var previous)||previous.Length!=choices.Length;
-  if(!changed)for(int i=0;i<choices.Length;i++)if(!choices[i].Equals(previous[i])){changed=true;break;}
-  if(choices.Length==0)colorManualChoices.Remove(owner);else colorManualChoices[owner]=choices;
-  if((changed||manualGeometryChanged)&&(choices.Length>0||previous!=null&&previous.Length>0)){
+  colorInputs.Begin();
+  if(Live(owner)&&EntityManager.HasBuffer<ManualDecalChoice>(owner)){
+   var buffer=EntityManager.GetBuffer<ManualDecalChoice>(owner,true);
+   for(int i=0;i<buffer.Length;i++)colorInputs.Include(buffer[i]);
+  }
+  colorManualChoices.TryGetValue(owner,out var previous);
+  bool refresh=colorInputs.Finish(previous,manualGeometryChanged,out var next);
+  if(next!=previous){
+   if(next==null)colorManualChoices.Remove(owner);else colorManualChoices[owner]=next;
+  }
+  if(refresh){
    // Authored color curves can cross several roads while belonging to a node.
    // Rebuild only owners whose actual connected coverage includes the edited road.
    using(var query=EntityManager.CreateEntityQuery(Unity.Entities.ComponentType.ReadOnly<DrawnLineChoice>()))

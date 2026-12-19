@@ -44,6 +44,7 @@ namespace RoadStyleIntoKorea {
   }
   void ClearApproaches(){approachWork?.Dispose();approachWork=null;FinishRenderReuse(approachReuse);approachReuse=null;approachPending.Clear();approachStopsPending.Clear();approachVisualOnly.Clear();foreach(var road in new List<Entity>(approachStopRecords.Keys))ReleaseApproachStops(road);foreach(var road in new List<Entity>(approachRecords.Keys))ReleaseApproach(road);}
   bool TickApproaches(){using(TestTrace.Measure("ApproachEditor.TickApproaches")){{
+   if(approachWork!=null&&HoldingMove(approachOwner))return false;
    if(approachWork==null){
     bool Ready(Entity e)=>!pending.Contains(e)&&RecordRegistered(approachRecords,e)&&RecordRegistered(approachStopRecords,e);
     Entity road=ReadyOwner(approachPending,Ready),stopRoad=ReadyOwner(approachStopsPending,Ready);

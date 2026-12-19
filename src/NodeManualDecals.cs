@@ -17,6 +17,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(nearest==null)return picked>=0;
   if(distance<=.75f*.75f)hit=snapPoint;
   if(reverse)forward=-forward;
+  if(kind==6&&distance<=math.pow(nearest.Width*.5f+1,2)&&SnapTextRow(node,nearest,ref snapPoint,ref forward))hit=snapPoint;
   var choice=new ManualDecalChoice{Kind=kind,Symbol=kind==5?SpeedBrush:kind==6?TextBrush:ManualArrowBrush,Width=nearest.Width,NodePlacement=true,LocalPosition=hit-EntityManager.GetComponentData<Node>(node).m_Position,Direction=forward};
   // Resolve automatic speed from the actual connected road, then persist the explicit speed.
   if(kind==5&&choice.Symbol%13==0){int kmh=0;float nearestRoad=float.MaxValue;if(EntityManager.HasBuffer<ConnectedEdge>(node))foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(node,true))if(IsRoad(e.m_Edge)){var arc=new Geometry.Arc(CurveOf(e.m_Edge));float t=arc.Nearest(hit);float d=math.distancesq(Geometry.Position(arc.Curve,t),hit);if(d<nearestRoad){nearestRoad=d;kmh=RoadKmh(e.m_Edge);}}if(kmh<10||kmh>120)return picked>=0;choice.Symbol=choice.Symbol/13*13+kmh/10;}

@@ -16,7 +16,7 @@ namespace RoadStyleIntoKorea {
  public partial class EdgeStyleTool {
   readonly ParallelDottedOverlay strokeDots=new ParallelDottedOverlay(),connectDots=new ParallelDottedOverlay();
   bool parallelDeleting,parallelDragging,parallelStrokeExtended;
-  internal bool ParallelInputBusy=>ParallelPending||parallelDragging;
+  internal bool ParallelInputBusy=>ParallelPending||parallelDragging||trim!=null;
   Entity parallelDragAsset;
   ParallelDragGuide dragGuide;
   readonly List<float3> strokeConnections=new List<float3>();
@@ -29,12 +29,12 @@ namespace RoadStyleIntoKorea {
 
   readonly List<Bezier4x3> parallelStroke=new List<Bezier4x3>();
   readonly List<Entity> parallelStrokeRoads=new List<Entity>();
-  void CancelParallelStroke(){parallelStrokeRoads.Clear();parallelDragging=false;parallelStrokeExtended=false;parallelStroke.Clear();dragGuide=default;strokeConnections.Clear();}
+  void CancelParallelStroke(){trimModifier=false;parallelStrokeRoads.Clear();parallelDragging=false;parallelStrokeExtended=false;parallelStroke.Clear();dragGuide=default;strokeConnections.Clear();}
   void ParallelStroke(StyleSystem system,Entity target,List<Bezier4x3> paths,Game.Rendering.OverlayRenderSystem.Buffer draw,float scale,float3 pointer){
    lastParallelPointer=pointer;lastParallelScale=scale;
    var mouse=UnityEngine.InputSystem.Mouse.current;if(mouse==null)return;
    if(mouse.rightButton.wasPressedThisFrame){CancelParallelStroke();return;}
-   if(!parallelDragging&&(applyAction.WasPressedThisFrame()||mouse.leftButton.wasPressedThisFrame)&&paths!=null&&system.ParallelPrefab()!=Entity.Null){CancelParallelStroke();parallelDragging=true;parallelDragAsset=system.ParallelPrefab();}
+   if(!parallelDragging&&(applyAction.WasPressedThisFrame()||mouse.leftButton.wasPressedThisFrame)&&paths!=null&&system.ParallelPrefab()!=Entity.Null){CancelParallelStroke();parallelDragging=true;trimModifier=TrimKey();parallelDragAsset=system.ParallelPrefab();}
    if(parallelDragging&&mouse.leftButton.isPressed&&paths!=null&&paths.Count>0&&(system.ParallelDrawn||!parallelStrokeRoads.Contains(target))){
     system.PreviewReference(target,out var anchor,out float fraction,out float width,out bool custom);
     bool flipStroke=false,flipPath=false;
@@ -73,33 +73,29 @@ namespace RoadStyleIntoKorea {
    }
    strokeDots.Draw(draw,parallelStroke,new Color(.15f,.75f,1,.70f),scale);
    if(parallelDragging)ParallelDottedOverlay.DrawSnapEndpoint(draw,strokeConnections,pointer,scale);
-   if(parallelDragging&&mouse.leftButton.wasReleasedThisFrame){var curves=new List<Bezier4x3>(parallelStroke);var asset=parallelDragAsset;var roads=new List<Entity>(parallelStrokeRoads);TestTrace.Event("PARALLEL_STROKE_COMMIT","curves="+curves.Count);CancelParallelStroke();BeginParallelPlacement(curves,asset,roads);}
+   if(parallelDragging&&mouse.leftButton.wasReleasedThisFrame){if(trimModifier||TrimKey()){StartTrim(system);return;}var curves=new List<Bezier4x3>(parallelStroke);var asset=parallelDragAsset;var roads=new List<Entity>(parallelStrokeRoads);TestTrace.Event("PARALLEL_STROKE_COMMIT","curves="+curves.Count);CancelParallelStroke();BeginParallelPlacement(curves,asset,roads);}
   }
 
   Entity parallelConnectStart;Bezier4x3 parallelConnectCurve;
-  struct ParallelEndpoint {internal Entity Entity;internal bool Start;internal float3 Position;}
-  readonly List<ParallelEndpoint> parallelEndpoints=new List<ParallelEndpoint>();
-  float parallelEndpointTime;float3 parallelEndpointCenter;
-  void RefreshParallelEndpoints(float3 hit){
-   if(UnityEngine.Time.realtimeSinceStartup<parallelEndpointTime&&math.distancesq(hit,parallelEndpointCenter)<16)return;
-   parallelEndpointTime=UnityEngine.Time.realtimeSinceStartup+.4f;parallelEndpointCenter=hit;parallelEndpoints.Clear();
-   using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<ParallelLaneMember>(),ComponentType.ReadOnly<Curve>(),ComponentType.ReadOnly<Edge>()))using(var entities=q.ToEntityArray(Allocator.Temp))foreach(var e in entities){
-    if(!OwnedParallel(e))continue;var c=EntityManager.GetComponentData<Curve>(e).m_Bezier;
-    if(math.distancesq(c.a,hit)<400)parallelEndpoints.Add(new ParallelEndpoint{Entity=e,Start=true,Position=c.a});
-    if(math.distancesq(c.d,hit)<400)parallelEndpoints.Add(new ParallelEndpoint{Entity=e,Start=false,Position=c.d});
-   }
+  readonly List<StyleSystem.ParallelEndpoint> parallelEndpoints=new List<StyleSystem.ParallelEndpoint>();
+  int parallelEndpointRevision=-1;float3 parallelEndpointCenter;
+  void RefreshParallelEndpoints(StyleSystem system,float3 hit){
+   if(parallelEndpointRevision==system.ParallelEndRevision&&math.distancesq(hit,parallelEndpointCenter)<16)return;
+   system.CollectParallelEndpoints(hit,parallelEndpoints);
+   parallelEndpointRevision=system.ParallelEndRevision;parallelEndpointCenter=hit;
   }
   void DrawParallelEndpoint(Game.Rendering.OverlayRenderSystem.Buffer draw,float3 position,Color color,float size){
    position.y+=.12f;draw.DrawCircle(new Color(.03f,.04f,.05f,.7f),position,size*1.35f);draw.DrawCircle(color,position+new float3(0,.015f,0),size);draw.DrawCircle(new Color(1,1,1,.7f),position+new float3(0,.03f,0),size*.25f);
   }
-  void ParallelConnectTool(StyleSystem system,Entity placed,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer draw,float scale){
+  void ParallelConnectTool(StyleSystem system,Entity placed,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer draw,float scale,Entity surface){
    if(UnityEngine.InputSystem.Mouse.current?.rightButton.wasPressedThisFrame==true){if(parallelConnectStart!=Entity.Null)system.PlayStyleSound(StyleSound.Cancel);parallelConnectStart=Entity.Null;return;}
    if(!OwnedParallel(parallelConnectStart))parallelConnectStart=Entity.Null;
    else {
     var live=EntityManager.GetComponentData<Curve>(parallelConnectStart).m_Bezier;
     if(!Geometry.SameCurve(live,parallelConnectCurve)&&!Geometry.SameCurve(Geometry.Reverse(live),parallelConnectCurve))parallelConnectStart=Entity.Null;
    }
-   RefreshParallelEndpoints(hit);
+   if(!validParallelRay)CacheParallelMeshBounds();
+   RefreshParallelEndpoints(system,hit);
    Entity candidate=Entity.Null;bool nearStart=false;float radius=math.clamp(scale*10,1.5f,2.5f),best=radius*radius;
    foreach(var endpoint in parallelEndpoints){
     if(!OwnedParallel(endpoint.Entity)||endpoint.Entity==parallelConnectStart)continue;
@@ -110,6 +106,20 @@ namespace RoadStyleIntoKorea {
     float distance=math.distancesq(point,hit);if(distance<best){best=distance;candidate=endpoint.Entity;nearStart=endpoint.Start;}
    }
    if(parallelConnectStart!=Entity.Null)DrawParallelEndpoint(draw,parallelConnectCurve.d,new Color(1,.8f,.2f,.7f),.85f);
+   if(candidate==Entity.Null&&parallelConnectStart!=Entity.Null&&surface!=Entity.Null){
+    var pointOnRoad=hit;var start=parallelConnectCurve.d;var delta=pointOnRoad-start;float length=math.length(delta);
+    if(length<.05f||length>32f||!math.all(math.isfinite(delta)))return;
+    var free=math.dot(Geometry.Tangent(parallelConnectCurve,1),delta)<=0
+      ?Geometry.Line(start,pointOnRoad):ParallelHoverGeometry.Join(parallelConnectCurve,Geometry.Line(pointOnRoad,pointOnRoad+delta));
+    if(!ParallelSafety.Course(free))return;
+    DrawParallelEndpoint(draw,pointOnRoad,new Color(.15f,.85f,1,1),.6f);
+    connectDots.DrawOne(draw,free,new Color(.15f,.75f,1,.70f),scale);
+    if(applyAction.WasPressedThisFrame()){
+     var asset=EntityManager.GetComponentData<Game.Tools.EditorContainer>(parallelConnectStart).m_Prefab;
+     parallelConnectStart=Entity.Null;BeginParallelPlacement(new List<Bezier4x3>{free},asset,new List<Entity>{surface});
+    }
+    return;
+   }
    placed=candidate;if(placed==Entity.Null)return;
    var curve=EntityManager.GetComponentData<Curve>(placed).m_Bezier;
    DrawParallelEndpoint(draw,nearStart?curve.a:curve.d,new Color(.15f,.65f,1,1),.85f);
@@ -180,7 +190,7 @@ namespace RoadStyleIntoKorea {
     if(entities.Length==0)return;var commands=World.GetOrCreateSystemManaged<ToolOutputBarrier>().CreateCommandBuffer();foreach(var e in entities)commands.DestroyEntity(e);
    }
   }
-  void CancelParallelPlacement(){parallelEndpointTime=0;parallelEndpoints.Clear();parallelConnectStart=Entity.Null;CancelParallelStroke();if(ParallelSafety.CanClear(parallelStage)){ClearParallelDefinitions();applyMode=ApplyMode.Clear;}
+  void CancelParallelPlacement(){ClearTrim();parallelEndpointRevision=-1;parallelEndpoints.Clear();parallelConnectStart=Entity.Null;CancelParallelStroke();if(ParallelSafety.CanClear(parallelStage)){ClearParallelDefinitions();applyMode=ApplyMode.Clear;}
    parallelStage=0;parallelPlaced.Clear();parallelRequested=null;parallelRequestedRoads=null;}
   List<Bezier4x3> parallelRequested;
   List<Entity> parallelRequestedRoads;

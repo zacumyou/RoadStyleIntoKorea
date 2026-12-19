@@ -1,3 +1,6 @@
+import {useFavorites} from "./favorites";
+import {AssetTabs,AssetGrid,AssetCard} from "./asset-picker";
+import {ValueUnit} from "ui-units";
 import {SearchField} from "./search-field";
 import type {useSurfaceMotion} from "./surface-motion";
 import {ToolPanelHeader} from "./tool-panel-header";
@@ -40,15 +43,34 @@ export function RoadSigns({motion,speed,symbols=false,ko,anchor,placementKey}:{m
   window.addEventListener('resize',schedule);
   return()=>{if(frame)window.cancelAnimationFrame(frame);observer?.disconnect();window.removeEventListener('resize',schedule);};
  },[anchor,placementKey,speed,query]);
+ const fav=useFavorites(symbols?"symbol":speed?"speed":"text");
+ const assetId=(i:number)=>symbols?symbolKeys[i]:speed?(i===0?"auto":String(i*10)):String(i);
  const q=query.trim().toLowerCase();
- const results=Array.from({length:count},(_,i)=>i).filter(i=>speed||(symbols?[symbolKeys[i],t('RSIK.UI.'+symbolKeys[i])]:[...textSigns[i],t('RSIK.UI.Sign.'+i)]).some(t=>t.toLowerCase().includes(q)));
- const renderSign=(i:number)=><Button key={i} selected={index===i} aria-pressed={index===i} className={`${styles.signChoice} ${index===i?styles.signSelected:''}`} onSelect={()=>choose(symbols?i:speed?size*count+i:textValue(i,size))}>{(!speed||i===0)&&<span className={styles.signThumb} aria-hidden="true"><img src={symbols?(i===11?'coui://rsik/HintDiamond.svg':`coui://rsik/HintArrow${symbolIcons[i]}.svg`):speed&&i===0?autoIcon:(!speed&&icons[textValue(i,size)])||placeholderIcon} onError={e=>{if(e.currentTarget.getAttribute("src")!==placeholderIcon)e.currentTarget.src=placeholderIcon;}} alt=""/></span>}<span className={styles.signChoiceLabel}>{symbols?t('RSIK.UI.'+symbolKeys[i]):speed?signName(true,i,ko,t):t('RSIK.UI.Sign.'+i)}</span></Button>;
- const recentResults=recent.map(Number).filter(i=>results.includes(i)).slice(0,6);
+ const results=Array.from({length:count},(_,i)=>i).filter(i=>fav.accept(assetId(i))&&(speed||(symbols?[symbolKeys[i],t('RSIK.UI.'+symbolKeys[i])]:[...textSigns[i],t('RSIK.UI.Sign.'+i)]).some(t=>t.toLowerCase().includes(q))));
+ const [recentOnly,setRecent]=useState(false);
+ const hasHistory=!speed&&!symbols&&recent.length>0;
+ const showRecent=hasHistory&&recentOnly&&!fav.only;
+ const shown=showRecent?recent.map(Number).filter(i=>results.includes(i)):results;
+ function renderSign(i:number){
+  const label=symbols?t('RSIK.UI.'+symbolKeys[i]):signName(speed,i,ko,t);
+  const icon=symbols?(i===11?'coui://rsik/HintDiamond.svg':'coui://rsik/HintArrow'+symbolIcons[i]+'.svg')
+   :speed?(i===0?autoIcon:undefined):icons[textValue(i,size)]||placeholderIcon;
+  return <AssetCard key={i} id={assetId(i)} fav={fav} label={label} icon={icon} fallback={placeholderIcon} selected={index===i}
+   onSelect={()=>choose(symbols?i:speed?size*count+i:textValue(i,size))}>
+   {speed&&i>0?<ValueUnit value={i*10} unit="km/h"/>:label}
+  </AssetCard>;
+ }
  return <div {...motion} ref={panel} className={styles.signPanel} style={floating?{...floating,position:'fixed',right:'auto',marginTop:0}:undefined} data-rsik-menu="true">
   <ToolPanelHeader label={t("RSIK.UI.Close")}><div className={styles.signTitle}>{(symbols?t("RSIK.UI.SymbolMarkings"):speed?t("RSIK.UI.SpeedMarking"):t("RSIK.UI.Tool.ManualText"))}</div></ToolPanelHeader>
-  {!symbols&&<div className={styles.signSizes}>{[t("RSIK.UI.AutoWidth"),'3\u00a0m','4\u00a0m'].map((label,i)=><Button key={i} selected={size===i} aria-pressed={size===i} className={size===i?styles.signSelected:''} onSelect={()=>choose(speed?i*count+index:textValue(index,i))}>{i===0&&<img className={styles.signAutoIcon} src={autoIcon} alt=""/>}<span>{label}</span></Button>)}</div>}
-  {!speed&&<div className={styles.signSearchWrap}><SearchField value={query} onChange={setQuery} focusBinding="signFocus" label={t(symbols?"RSIK.UI.SearchSymbolMarkings":"RSIK.UI.SearchTextMarkings")} clearLabel={t("RSIK.UI.ClearSearch")}/></div>}
-  <Scrollable className={styles.signScroll} vertical horizontal={false} trackVisibility="scrollable" smooth={false}><div className={styles.signResults+' '+(speed?styles.speedChoices:'')}>{!q&&!speed&&!symbols&&recentResults.length>0&&<><div className={styles.groupTitle}>{t('RSIK.UI.Recent')}</div>{recentResults.map(renderSign)}<div className={styles.groupTitle}>{t('RSIK.UI.AllTextSigns')}</div></>}{results.map(renderSign)}</div></Scrollable>
-  {results.length===0&&<div className={styles.hint}>{t("RSIK.UI.NoResults")}</div>}
+  {!symbols&&<div className={styles.signSizes}>{[0,1,2].map(i=><Button key={i} selected={size===i} aria-pressed={size===i} className={size===i?styles.signSelected:''} onSelect={()=>choose(speed?i*count+index:textValue(index,i))}>{i===0&&<img className={styles.signAutoIcon} src={autoIcon} alt=""/>}<span>{i===0?t("RSIK.UI.AutoWidth"):<ValueUnit value={i+2} unit="m"/>}</span></Button>)}</div>}
+  {!speed&&<div className={styles.favoriteSearch}><SearchField value={query} onChange={setQuery} focusBinding="signFocus" label={t(symbols?"RSIK.UI.SearchSymbolMarkings":"RSIK.UI.SearchTextMarkings")} clearLabel={t("RSIK.UI.ClearSearch")}/></div>}
+  <AssetTabs fav={fav} recent={showRecent} onRecent={hasHistory?setRecent:undefined}/>
+  <Scrollable className={styles.signScroll+(symbols?" "+styles.symbolScroll:"")} vertical horizontal={false} trackVisibility="scrollable" smooth={false}>
+   <div ref={fav.list}>
+    {speed&&shown.includes(0)&&<AssetGrid items={[0]} short wide render={renderSign}/>}
+    <AssetGrid items={speed?shown.filter(i=>i!==0):shown} short={speed} render={renderSign}/>
+   </div>
+  </Scrollable>
+  {shown.length===0&&<div className={styles.hint}>{t("RSIK.UI.NoResults")}</div>}
  </div>;
 }

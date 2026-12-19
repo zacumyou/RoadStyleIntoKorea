@@ -1,0 +1,14 @@
+.overlay {position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.handle,.anchor,.offset {position:absolute;pointer-events:none}
+.handle {width:32rem;height:56rem}
+.handle svg {width:100%;height:100%}
+.anchor {width:0;height:0}
+.offset {width:36rem;height:36rem;transform:translate(-50%,-50%)}
+.offset .confirm {position:relative;display:flex;align-items:center;justify-content:center;
+ width:36rem;height:36rem;border-radius:18rem;background-color:#126484;border:2rem solid #83dffe;
+ box-shadow:0 1rem 4rem rgba(0,0,0,.65);padding:0;pointer-events:auto;overflow:visible}
+.offset .confirm:hover,.offset .confirm:focus-visible {background-color:#188eb3;border-color:white}
+.tick {width:22rem;height:22rem;pointer-events:none}
+.enter {position:absolute;right:-8rem;bottom:-5rem;width:21rem;height:15rem;border-radius:4rem;
+ border:1rem solid #acbecb;background-color:#273847;color:#f2f7fc;display:flex;align-items:center;justify-content:center}
+.enter svg {width:16rem;height:12rem;pointer-events:none}

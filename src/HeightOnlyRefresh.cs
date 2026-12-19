@@ -26,7 +26,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   EntityManager.CompleteAllTrackedJobs();
   foreach(var e in r.Paint){
    if(EntityManager.HasComponent<Curve>(e)){var c=EntityManager.GetComponentData<Curve>(e);c.m_Bezier=RenderReusePolicy.Raise(c.m_Bezier,dy);EntityManager.SetComponentData(e,c);}
-   else{var t=EntityManager.GetComponentData<Game.Objects.Transform>(e);t.m_Position.y+=dy;EntityManager.SetComponentData(e,t);}
+   else{var t=DecalPose(e);t.m_Position.y+=dy;RememberDecal(e,t);EntityManager.SetComponentData(e,t);}
    if(EntityManager.HasComponent<PaintRemovalGroup>(e)){var g=EntityManager.GetComponentData<PaintRemovalGroup>(e);g.Curve=RenderReusePolicy.Raise(g.Curve,dy);EntityManager.SetComponentData(e,g);}
    ReusedPaintChanged(e);
   }

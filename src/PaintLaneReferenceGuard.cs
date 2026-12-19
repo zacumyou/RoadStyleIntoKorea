@@ -16,28 +16,18 @@ namespace RoadStyleIntoKorea {
    if(--paintRetirementDepth!=0)return;
    using(TestTrace.Measure("Paint.RetireBatch"))try{
     // Detach once per owner, preserving every native/unrelated buffer entry.
-#if RSIK_DIAGNOSTICS
-    var journal=TestTrace.RetirementActive?new System.Text.StringBuilder():null;
-#endif
     foreach(var e in retiringPaint){
      bool exists=EntityManager.Exists(e);
      bool generated=exists&&EntityManager.HasComponent<GeneratedPaint>(e);
      var owner=PaintParent(e);retirementSources.TryGetValue(e,out var original);
      var createdBy=generated?EntityManager.GetComponentData<GeneratedPaint>(e).CreationOwner:Entity.Null;
      bool delete=generated&&!EntityManager.HasComponent<Deleted>(e);
-#if RSIK_DIAGNOSTICS
-     journal?.Append("entity=").Append(e).Append(" recordOwner=").Append(original).Append(" owner=").Append(owner)
-      .Append(" creationOwner=").Append(createdBy).Append(" generatedPaint=").Append(generated).Append(" action=").Append(delete?"markDeleted":exists&&!generated?"skipUnmarked":"detachOnly").AppendLine();
-#endif
      if(!exists||generated){
       if(createdBy!=Entity.Null)retiringPaintOwners.Add(createdBy);
       if(owner!=Entity.Null)retiringPaintOwners.Add(owner);
      }
      if(delete)retiringPaintLive.Add(e);
     }
-#if RSIK_DIAGNOSTICS
-    if(journal!=null&&journal.Length>0)TestTrace.RetirementJournal(journal);
-#endif
     retiringPaint.RemoveWhere(e=>EntityManager.Exists(e)&&!EntityManager.HasComponent<GeneratedPaint>(e));
     foreach(var owner in retiringPaintOwners){
      if(!EntityManager.Exists(owner))continue;
@@ -47,15 +37,9 @@ namespace RoadStyleIntoKorea {
     }
     // No frame deferral: native lane systems must see all of these as Deleted now.
     if(retiringPaintLive.Count==1){EntityManager.AddComponent<Deleted>(retiringPaintLive[0]);TestTrace.Count("paint.retireRequested");
-#if RSIK_DIAGNOSTICS
-     TraceCrossingEntity("deleted",Entity.Null,retiringPaintLive[0],Entity.Null);
-#endif
     }else if(retiringPaintLive.Count>0){var entities=new NativeArray<Entity>(retiringPaintLive.Count,Allocator.Temp);try{
      for(int i=0;i<entities.Length;i++)entities[i]=retiringPaintLive[i];
      EntityManager.AddComponent<Deleted>(entities);
-#if RSIK_DIAGNOSTICS
-     foreach(var entity in retiringPaintLive)TraceCrossingEntity("deleted",Entity.Null,entity,Entity.Null);
-#endif
      TestTrace.Count("paint.retireRequested",entities.Length);
     }finally{entities.Dispose();}}
     TestTrace.Count("paint.retireBatches");TestTrace.Count("paint.retireOwnerScans",retiringPaintOwners.Count);

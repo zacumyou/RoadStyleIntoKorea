@@ -41,7 +41,7 @@ namespace RoadStyleIntoKorea {
    if(path!=null&&path.CrossFraction==fraction)return path;
    path=new ParallelPath{Owner=cache,CrossFraction=fraction,FromInstalled=true};
    foreach(var segment in new[]{cache.Shape.m_Start,cache.Shape.m_End}){
-    var c=Between(segment.m_Left,segment.m_Right,fraction,0);path.Curves.Add(c);path.Arcs.Add(new Geometry.Arc(c));
+    var c=Between(segment.m_Left,segment.m_Right,fraction,0);path.Curves.Add(c);path.Arcs.Add(new ParallelSnapArc(new Geometry.Arc(c)));
    }
    cache.DragExtensions[i]=path;return path;
   }

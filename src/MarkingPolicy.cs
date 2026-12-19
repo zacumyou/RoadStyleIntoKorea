@@ -10,7 +10,6 @@ namespace RoadStyleIntoKorea
         internal static bool SmallJunction(IList<int> counts){if(counts.Count<3)return false;foreach(int n in counts)if(n<1||n>2)return false;return true;}
         internal static bool TransportText(string name)=>name=="NA LaneMarkings Bus Taxi"||name=="EU LaneMarkings Bus Taxi";
         internal static int InheritCenter(int value,int other)=>value==0?other:value;
-        internal static int DefaultCrossingSize(int roadLanes,int fallback)=>roadLanes>0&&roadLanes<=2?CrosswalkStylePolicy.SingleThree:fallback;
         internal static bool RefreshDue(float now,float first,float last,bool urgent=false)=>urgent||now-last>=.15f||now-first>=.5f;
         internal static bool OnApproachSide(float3 crossing,float3 node,float3 outward)
             =>math.dot(crossing-node,outward)>.5f;

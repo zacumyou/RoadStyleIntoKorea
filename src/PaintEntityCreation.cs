@@ -6,6 +6,7 @@ using Game.Net;
 using Game.Prefabs;
 using Game.Rendering;
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.Collections;
 using ObjectTransform=Game.Objects.Transform;
 
@@ -15,19 +16,20 @@ namespace RoadStyleIntoKorea {
         readonly Dictionary<EntityArchetype,EntityArchetype> decalArchetypes=new Dictionary<EntityArchetype,EntityArchetype>();
         void CreatePaintArchetypes(){
             var laneTypes=new ComponentType[]{typeof(Lane),typeof(Game.Net.SecondaryLane),typeof(Curve),typeof(PrefabRef),typeof(Owner),typeof(LaneGeometry),typeof(CullingInfo),typeof(MeshBatch),typeof(Created),typeof(Updated),typeof(GeneratedPaint)};
-            laneArchetype=EntityManager.CreateArchetype(laneTypes);
+            // BatchDataHelpers uses curve flag 0 for native EdgeLane / NodeLane.
+            // Explicit zero elevation gives detached road paint the same flag.
             Array.Resize(ref laneTypes,laneTypes.Length+1);
             laneTypes[laneTypes.Length-1]=ComponentType.ReadWrite<NodeLane>();
             crosswalkLaneArchetype=EntityManager.CreateArchetype(laneTypes);
+            laneTypes[laneTypes.Length-1]=ComponentType.ReadWrite<Game.Net.Elevation>();
+            laneArchetype=EntityManager.CreateArchetype(laneTypes);
+            Array.Resize(ref laneTypes,laneTypes.Length+1);
             laneTypes[laneTypes.Length-1]=ComponentType.ReadWrite<PaintRemovalGroup>();
             guideGroupArchetype=EntityManager.CreateArchetype(laneTypes);
         }
         Entity CreatePaintLane(Entity owner,Record r,Entity prefab,Bezier4x3 curve,float length,bool crosswalk,NodeLane originalNode){
             long startCreate=PaintTimestamp();
             var e=EntityManager.CreateEntity(crosswalk?crosswalkLaneArchetype:laneArchetype);long created=PaintTimestamp();r.Paint.Add(e);
-#if RSIK_DIAGNOSTICS
-            TraceCrossingEntity("created",owner,e,prefab);
-#endif
 
             EntityManager.SetComponentData(e,new GeneratedPaint{CreationOwner=owner});
             EntityManager.SetComponentData(e,new Owner(owner));
@@ -50,9 +52,6 @@ namespace RoadStyleIntoKorea {
                 var group=new PaintRemovalGroup{First=entities[0],Curve=source};
                 for(int i=0;i<entities.Length;i++){
                     var e=entities[i];
-#if RSIK_DIAGNOSTICS
-                    TraceCrossingEntity("created",owner,e,prefab);
-#endif
 
                     EntityManager.SetComponentData(e,new GeneratedPaint{CreationOwner=owner});
                     EntityManager.SetComponentData(e,new Owner(owner));
@@ -65,6 +64,29 @@ namespace RoadStyleIntoKorea {
                 TestTrace.Count("bundle.bypassedNativeReceiver",curves.Count);
             }
         }
+        // Runtime only, on generated objects only. Native object updates can
+        // move a decal to terrain height after our placement on a bridge.
+        struct RoadDecalAnchor:IComponentData { public ObjectTransform Pose; public bool Retried; }
+        void RememberDecal(Entity e,ObjectTransform pose){
+            if(EntityManager.HasComponent<RoadDecalAnchor>(e))
+                EntityManager.SetComponentData(e,new RoadDecalAnchor{Pose=pose});
+        }
+        ObjectTransform DecalPose(Entity e){
+            var live=EntityManager.GetComponentData<ObjectTransform>(e);
+            if(!EntityManager.HasComponent<RoadDecalAnchor>(e))return live;
+            var anchor=EntityManager.GetComponentData<RoadDecalAnchor>(e).Pose;
+            return math.distancesq(live.m_Position.xz,anchor.m_Position.xz)<.01f&&
+                math.abs(live.m_Position.y-anchor.m_Position.y)>.3f?anchor:live;
+        }
+        void RepairDecalHeight(Entity e){
+            if(!EntityManager.HasComponent<RoadDecalAnchor>(e)||!EntityManager.HasComponent<ObjectTransform>(e))return;
+            var anchor=EntityManager.GetComponentData<RoadDecalAnchor>(e);
+            if(anchor.Retried)return;
+            var pose=DecalPose(e);
+            if(pose.m_Position.y==EntityManager.GetComponentData<ObjectTransform>(e).m_Position.y)return;
+            anchor.Retried=true;EntityManager.SetComponentData(e,anchor);
+            EntityManager.SetComponentData(e,pose);ReusedPaintChanged(e);TestTrace.Count("paint.deckHeightRestored");
+        }
         Entity CreatePaintObject(Record r,Entity prefab,EntityArchetype source,ObjectTransform transform){
             bool known=decalArchetypes.TryGetValue(source,out var final);
             long startCreate=PaintTimestamp();
@@ -75,10 +97,14 @@ namespace RoadStyleIntoKorea {
                 if(!EntityManager.HasComponent<Created>(e))EntityManager.AddComponent<Created>(e);
                 if(!EntityManager.HasComponent<Updated>(e))EntityManager.AddComponent<Updated>(e);
                 if(EntityManager.HasComponent<Owner>(e))EntityManager.RemoveComponent<Owner>(e);
+                // GroundHeightSystem adjusts unowned objects without an explicit elevation.
+                // We already place each generated object in world space on its road.
+                if(!EntityManager.HasComponent<Game.Objects.Elevation>(e))EntityManager.AddComponent<Game.Objects.Elevation>(e);
+                EntityManager.AddComponent<RoadDecalAnchor>(e);
                 decalArchetypes.Add(source,EntityManager.GetChunk(e).Archetype);
             }
             EntityManager.SetComponentData(e,new PrefabRef{m_Prefab=prefab});
-            EntityManager.SetComponentData(e,transform);CountCreation(startCreate,created,false,!known);TestTrace.Count("paint.createdObject");
+            RememberDecal(e,transform);EntityManager.SetComponentData(e,transform);CountCreation(startCreate,created,false,!known);TestTrace.Count("paint.createdObject");
             return e;
         }
     }

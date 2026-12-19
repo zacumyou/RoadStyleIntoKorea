@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Colossal.Mathematics;
 using Game.Net;
 using Game.Prefabs;
@@ -33,6 +33,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }
  sealed class OwnerShape {
   internal Entity Prefab,EdgeComposition,StartComposition,EndComposition;internal float3 Position;
+  internal float2 NodeHeading;
   internal Bezier4x3 RoadCurve;
   internal readonly List<EdgeNodeGeometry> StartSurface=new List<EdgeNodeGeometry>(),EndSurface=new List<EdgeNodeGeometry>();
   internal readonly List<Bezier4x3> StartEdges=new List<Bezier4x3>(),EndEdges=new List<Bezier4x3>();
@@ -58,7 +59,10 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   }
   foreach(var cp in new[]{s.EdgeComposition,s.StartComposition,s.EndComposition})s.Compositions.Add(ReadCompositionShape(cp));
   if(EntityManager.HasComponent<Curve>(owner)){s.RoadCurve=CurveOf(owner);s.Curves.Add(s.RoadCurve);}
-  if(EntityManager.HasComponent<Node>(owner))s.Position=EntityManager.GetComponentData<Node>(owner).m_Position;
+  if(EntityManager.HasComponent<Node>(owner)){
+   var node=EntityManager.GetComponentData<Node>(owner);s.Position=node.m_Position;
+   s.NodeHeading=NodeStyleRotation.Heading(node.m_Rotation);
+  }
   if(EntityManager.HasComponent<Edge>(owner)){var e=EntityManager.GetComponentData<Edge>(owner);s.Connections.Add(e.m_Start);s.Connections.Add(e.m_End);}
   if(EntityManager.HasBuffer<ConnectedEdge>(owner))foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(owner,true)){
    var edge=e.m_Edge;
@@ -87,6 +91,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    }
    return TraceRefresh(owner,reason);
   }
+  if(ReorientNodeChoices(owner,old.NodeHeading,current.NodeHeading))return TraceRefresh(owner,"node-rotation");
   if(old.Prefab!=current.Prefab)return Changed("prefab");
   if(!SameCompositionShapes(old.Compositions,current.Compositions)){
    for(int ci=0;ci<current.Compositions.Count;ci++){
@@ -135,7 +140,10 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  static string TraceShapeCurve(Bezier4x3 c)=>$"[{c.a};{c.b};{c.c};{c.d}]";
  static string TraceShapeLane((Bezier4x3 Curve,Entity Prefab,float Width,bool Pedestrian) lane)=>$"prefab={lane.Prefab} width={lane.Width} pedestrian={lane.Pedestrian} a={lane.Curve.a} b={lane.Curve.b} c={lane.Curve.c} d={lane.Curve.d}";
  void ObserveOwnerShape(Entity owner){
-  var shape=ReadOwnerShape(owner);if(shape==null)return;ownerShapes[owner]=shape;
+  if(HoldingMove(owner)&&ownerShapes.ContainsKey(owner))return;
+  var shape=ReadOwnerShape(owner);if(shape==null)return;
+  if(ownerShapes.TryGetValue(owner,out var previous)&&ReorientNodeChoices(owner,previous.NodeHeading,shape.NodeHeading))InvalidateToolPreview();
+  ownerShapes[owner]=shape;
   if(EntityManager.HasComponent<Edge>(owner)){var edge=EntityManager.GetComponentData<Edge>(owner);foreach(var node in new[]{edge.m_Start,edge.m_End})if(!ownerShapes.ContainsKey(node)){var baseline=ReadOwnerShape(node);if(baseline!=null)ownerShapes[node]=baseline;}}
   foreach(var lane in ShapeLanes(owner))if(EntityManager.HasComponent<Lane>(lane)&&EntityManager.HasComponent<Game.Common.Owner>(lane)&&!laneRefreshStamps.ContainsKey(lane))LaneGeometryChanged(lane);
  }

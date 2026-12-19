@@ -132,8 +132,7 @@ namespace RoadStyleIntoKorea {
       synchronized=true;
      }
      if(!LocalRoadRestore.Same(candidate.Shape,EarlyCenterInputs(owner)))continue;
-     var record=new Record();
-     records.Add(owner,record);
+     var record=AddMainRecord(owner);
      try{
       ClearLinePlans();
       TrackCenter(record,()=>ApplyCenterLines(owner,record,Lanes(owner)));

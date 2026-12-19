@@ -29,6 +29,7 @@ namespace RoadStyleIntoKorea
         public Game.UI.Widgets.DropdownItem<string>[] GetLanguages() => BundledLocale.Choices();
         public Settings(IMod mod) : base(mod) { }
         [SettingsUIHidden] public string RecentParallelLanes { get; set; } = "";
+        [SettingsUIHidden] public string AssetFavorites { get; set; } = "{}";
         [SettingsUIHidden] public string RecentTools { get; set; } = "";
         [SettingsUIHidden] public string RecentTextSigns { get; set; } = "";
         [SettingsUIHidden] public string MenuPlacement { get; set; } = "";
@@ -52,6 +53,7 @@ namespace RoadStyleIntoKorea
         public Game.UI.Localization.LocalizedString StatusText()=>Game.UI.Localization.LocalizedString.Value(Status);
         public Game.UI.Localization.LocalizedString AllRoadProgressText()=>Game.UI.Localization.LocalizedString.Value(RoadStyleIntoKorea.StatusText.Get("RSIK.Status.AllRoadStyles")+AllRoadProgress);
         [SettingsUISection("Apply", "Actions"), SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))] public bool AutoStyleNewRoads { get; set; } = true;
+        [SettingsUISection("Apply", "Actions")] public bool AutoTrafficSigns { get; set; } = true;
         [SettingsUISection("Apply", "Actions")] public bool KoreanDivider { get; set; } = true;
         [SettingsUISection("Apply", "Actions"),SettingsUIDisableByCondition(typeof(Settings),nameof(TLIKUnavailable))]
         public bool TLIKCompatibility { get; set; } = true;
@@ -142,7 +144,7 @@ namespace RoadStyleIntoKorea
         public override void SetDefaults()
         {
             Language="auto";
-            TLIKCompatibility=true;
+            TLIKCompatibility=true;AutoTrafficSigns=true;
             BulkCategory=ReplaceCategory.Center;BulkCenter=CenterStyle.YellowDouble;BulkEdge=EdgeStyle.YellowSolid;BulkCrosswalk=CrosswalkSize.Two;BulkPaving=PavingStyle.Brick01;
             DefaultCenter=CenterStyle.YellowDouble;DefaultPaving=PavingStyle.Brick01;
             AutoPaving=HighwayPaving=HighwayCurbs=HighwayGutters=false;
@@ -165,6 +167,7 @@ namespace RoadStyleIntoKorea
             var d=new Dictionary<string,string> { [s.GetSettingsLocaleID()]="ROAD STYLE INTO KOREA" };
             Add(d,"Language","모드 언어","Mod language","Road Style Into Korea의 화면에 사용할 언어입니다.","Language for the Road Style Into Korea interface.");
             d["RSIK.GameLanguage"]=ko?"게임 언어 따르기":"Game language";
+            Add(d,"AutoTrafficSigns","모두 추가 시 교통표지 설치","Place traffic signs with Add all","","");
             Add(d,"TLIKCompatibility","TLIK 모드와 호환하기","Integrate with TLIK","Traffic Light Into Korea가 활성화되어 있으면 ‘모두 추가’로 선택한 도로의 양 끝 또는 선택한 교차로에 한국식 신호등을 적용합니다. 기존 신호등이 켜진 곳만 적용하며, 이미 지정한 한국식 신호등 설정은 유지합니다. 기본 켜짐. 신호등 복원은 TLIK에서 합니다.","When Traffic Light Into Korea is active, Add all applies Korean signals at the selected junction or both ends of the selected road. Only active signalized nodes are affected; existing Korean selections are preserved. On by default. Restore signals using TLIK.");
             Add(d,"HideTransportColor","버스·택시 전용차로 빨간 표시 제거","Hide red bus/taxi lane surface","빨간 시각 효과만 제거합니다. 전용차로 통행 제한은 유지됩니다.","Hides the red surface only; reserved-lane traffic rules remain unchanged.");
             Add(d,"HideTransportText","버스·택시 문자 제거","Hide BUS TAXI markings","도로의 버스·택시 문자 데칼만 제거합니다. 끄면 원래 문자를 복원합니다.","Hides road BUS TAXI decals; disabling restores the original markings.");

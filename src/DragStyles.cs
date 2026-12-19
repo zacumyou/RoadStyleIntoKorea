@@ -135,7 +135,7 @@ namespace RoadStyleIntoKorea {
    }
    if(!IsRoad(command.Road))return;
    if(command.Mode==0)QueueApproach(command.Road,false);
-   else ChooseLocalStyles(command.Road,command.Mode==2,false,command.SuppressRoadSigns);
+   else ChooseLocalStyles(command.Road,command.Mode==2,false,command.SuppressRoadSigns,roadPhaseOnly:true);
   }}
  }
 }

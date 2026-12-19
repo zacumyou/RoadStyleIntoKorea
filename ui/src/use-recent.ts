@@ -4,7 +4,7 @@ const tools=bindValue<string>('RoadStyleIntoKorea','recentTools','~');
 const signs=bindValue<string>('RoadStyleIntoKorea','recentTextSigns','~');
 export function useRecent(key:string,valid:(id:string)=>boolean){
  const saved=useValue(key==='tools'?tools:signs);
- const clean=(items:string[])=>Array.from(new Set(items.filter(valid))).slice(0,16);
+ const clean=(items:string[])=>Array.from(new Set(items.filter(valid))).slice(0,key==='tools'?24:16);
  const [recent,setRecent]=useState<string[]>([]);
  useEffect(()=>{
   if(saved==='~')return;

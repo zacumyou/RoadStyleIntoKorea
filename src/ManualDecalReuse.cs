@@ -27,7 +27,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    poses.Add(new ObjectTransform(position,quaternion.LookRotationSafe(forward,new float3(0,1,0))));
   }
   for(int i=0;i<poses.Count;i++){
-   var e=r.Paint[i];var pose=poses[i];var old=EntityManager.GetComponentData<ObjectTransform>(e);
+   var e=r.Paint[i];var pose=poses[i];RememberDecal(e,pose);var old=EntityManager.GetComponentData<ObjectTransform>(e);
    if(old.m_Position.Equals(pose.m_Position)&&old.m_Rotation.Equals(pose.m_Rotation)){TestTrace.Count("manual.reuseUnchanged");continue;}
    EntityManager.SetComponentData(e,pose);
    if(!EntityManager.HasComponent<Updated>(e))EntityManager.AddComponent<Updated>(e);

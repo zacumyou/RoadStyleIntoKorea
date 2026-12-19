@@ -1,3 +1,4 @@
+import {ValueUnit} from "ui-units";
 import {useCardPhase} from "./use-card-phase";
 import React from 'react';
 import {bindValue,useValue} from 'cs2/api';
@@ -18,7 +19,7 @@ export function LoadProgress(){
  const number=(n:number)=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',');
  return <div {...localeAttributes(translate)} className={styles.panel} data-leaving={phase==="leaving"?"yes":"no"}>
   <div className={styles.title}>{t(complete?'RSIK.UI.LoadComplete':finishing?'RSIK.UI.LoadFinishing':'RSIK.UI.LoadApplying')}</div>
-  <div className={styles.count}>{total>0?`${number(done)}/${number(total)}`:t('RSIK.UI.LoadPreparing')}{(total>0||complete)&&<span>{percent}%</span>}</div>
+  <div className={styles.count}>{total>0?`${number(done)}/${number(total)}`:t('RSIK.UI.LoadPreparing')}{(total>0||complete)&&<ValueUnit value={percent} unit="%"/>}</div>
   <div className={styles.track} role="progressbar" aria-label={t('RSIK.UI.LoadApplying')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={total>0||complete?percent:undefined}><div className={styles.fill} style={{width:`${percent}%`}}/></div>
  </div>;
 }

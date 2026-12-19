@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Game;
 using Game.Common;
@@ -152,8 +152,9 @@ namespace RoadStyleIntoKorea {
     foreach(var contour in PolygonFillGeometry.Contours(region.Boundary,spacing))for(int i=0;i<contour.Count;i++){
      var patch=PolygonFillGeometry.CornerPatch(contour[(i+contour.Count-1)%contour.Count],contour[i],contour[(i+1)%contour.Count]);
      if(pe!=Entity.Null && patch!=null){AddSurface(patch);yield return 0;}
-     var a=contour[i];var b=contour[(i+1)%contour.Count];int pieces=math.max(1,(int)math.ceil(math.distance(a,b)/2));
-     for(int j=0;j<pieces;j++){PaintDrawnLane(owner,visual.Lines,asset,Geometry.Line(Point(math.lerp(a,b,j/(float)pieces)),Point(math.lerp(a,b,(j+1)/(float)pieces))));yield return 0;}
+     foreach(var run in PolygonFillGeometry.ContourRuns(contour[i],contour[(i+1)%contour.Count],Point)){
+      PaintDrawnLane(owner,visual.Lines,asset,Geometry.Line(run.Start,run.End));yield return 0;
+     }
     }
    }else{
     foreach(var polygon in PolygonFillGeometry.Bands(region.Boundary,mode,spacing,mirror,angle,strokeWidth)){if(polygon.Count>=3)AddSurface(polygon);yield return 0;}

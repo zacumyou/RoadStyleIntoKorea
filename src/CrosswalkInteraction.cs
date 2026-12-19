@@ -1,4 +1,4 @@
-﻿using Colossal.Mathematics;
+using Colossal.Mathematics;
 using Game.Net;
 using Game.Prefabs;
 using Unity.Entities;
@@ -35,10 +35,14 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   return EntityManager.HasComponent<NetGeometryData>(prefab)?EntityManager.GetComponentData<NetGeometryData>(prefab).m_DefaultWidth:0;
  }
  bool ForceCrosswalkArrows(Entity lane){
-  var road=CrossingRoad(lane,out bool start);if(road==Entity.Null||!EntityManager.HasComponent<CrosswalkChoice>(road))return false;
-  var choice=EntityManager.GetComponentData<CrosswalkChoice>(road);return start?choice.ForceStartArrows:choice.ForceEndArrows;
+  var road=CrossingRoad(lane,out bool start);if(road==Entity.Null)return false;
+  if(EntityManager.HasComponent<CrosswalkChoice>(road)){
+   var choice=EntityManager.GetComponentData<CrosswalkChoice>(road);
+   if(CrosswalkStylePolicy.Valid(start?choice.Start:choice.End))return start?choice.ForceStartArrows:choice.ForceEndArrows;
+  }
+  return CrosswalkStylePolicy.RoadArrows(RoadLaneCount(road));
  }
- bool TryNewCrosswalkPreview(Entity road,bool start,out Bezier4x3 curve){
+ bool TryNewCrosswalkPreview(Entity road,bool start,out Bezier4x3 curve,int requested=0){
   curve=default;if(!NativeCrossingSide(road,start,out _))return false;
   var prefab=Prefab(road);if(!EntityManager.HasComponent<NetData>(prefab)||(EntityManager.GetComponentData<NetData>(prefab).m_SideFlagMask&CompositionFlags.Side.AddCrosswalk)==0)return false;
   var arc=new Geometry.Arc(CurveOf(road));float width=0;
@@ -49,7 +53,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    }
   }
   if(width<1)return false;
-  float from=math.min(arc.Length*.4f,width+CrosswalkStylePolicy.Width((int)S.CrosswalkBrush)*.5f);
+  float from=math.min(arc.Length*.4f,width+CrosswalkStylePolicy.Width(requested>0?requested:(int)S.CrosswalkBrush)*.5f);
   float at=start?from:arc.Length-from;var p=arc.At(at);var left=Geometry.Left(Geometry.Tangent(arc.Curve,arc.T(at)));
   curve=Geometry.Line(p-left*width,p+left*width);return true;
  }

@@ -51,6 +51,7 @@ namespace RoadStyleIntoKorea
             }
         }
 
+        static bool IsPavingFinish(int style)=>style>=FirstSurfaceHandle||style>=1&&style<=PavingPolicy.StyleCount;
         float PaintPavingSurface(Record record,int style,Bezier4x3 a,Bezier4x3 b,float phase=0,bool curb=false,bool curbAtA=false,bool nativeRows=false,Entity owner=default,float scale=.125f,bool world=false,bool reverse=false)
         {
             var material=record.HoverPreview!=null?null:PavingMaterial(style);
@@ -123,7 +124,8 @@ namespace RoadStyleIntoKorea
                 foreach(var point in positions){sums.TryGetValue((int3)math.round(point*1000),out var n);normals.Add((Vector3)math.normalizesafe(n,new float3(0,1,0)));}
             }
             yield return 0;
-            var reused=TakePavingSurface(material,lift,hardEdges);
+            int style=0;foreach(var pair in pavingMaterials)if(pair.Value==material){style=pair.Key;break;}
+            var reused=TakePavingSurface(material,lift,hardEdges,IsPavingFinish(style));
             var mesh=reused?.Mesh??new Mesh{name="RSIK native sidewalk ribbon",hideFlags=HideFlags.HideAndDontSave};
             GameObject go=reused?.Object;bool committed=false;
             try
@@ -163,10 +165,9 @@ namespace RoadStyleIntoKorea
                 renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=true;
                 }
                 yield return 0;
-                int style=0;foreach(var pair in pavingMaterials)if(pair.Value==material){style=pair.Key;break;}
                 TestTrace.Count(reused==null?"paving.meshCreated":"paving.meshReused");TestTrace.Count("paving.verticesCreated",vertices.Count);TestTrace.Count("paving.trianglesCreated",triangles.Count/3);
                 using(RuntimeCostTrace.Measure("WalkFootprint"))using(TestTrace.Measure("PavingUpload.WalkFootprint")){
-                if(style>=FirstSurfaceHandle||style>=1&&style<=PavingPolicy.StyleCount){
+                if(IsPavingFinish(style)){
                     if(record.WalkSurface==null)record.WalkSurface=new SidewalkFootprint();
                     var walkPoints=new List<float3>(positions.Count);foreach(var point in positions)walkPoints.Add(point+new float3(0,lift,0));
                     record.WalkSurface.Add(walkPoints,triangles);

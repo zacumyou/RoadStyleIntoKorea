@@ -97,9 +97,24 @@ namespace RoadStyleIntoKorea {
    return false;
   }
 
-  static bool HighwayRoutingFallback(CarLaneFlags flags)=>
-   (flags&(CarLaneFlags.Unsafe|CarLaneFlags.Highway|CarLaneFlags.Approach))==(CarLaneFlags.Unsafe|CarLaneFlags.Highway)&&
-   (flags&(CarLaneFlags.UTurnLeft|CarLaneFlags.UTurnRight))!=0;
+  static bool HighwayRoutingFallback(CarLaneFlags flags)=>SplitCarriagewayPolicy.RoutingFallback(flags);
+
+  SplitCarriagewayPolicy SplitCarriageway(Entity node,List<Entity> roads,List<Entity> lanes){
+   if(roads.Count!=3||RoundaboutNode(node)||EntityManager.HasComponent<TrafficLights>(node)||ExplicitUTurnAtNode(node,roads))return null;
+   bool Arm(int i)=>roads[0].Index==i||roads[1].Index==i||roads[2].Index==i;
+   var moves=new List<SplitCarriagewayPolicy.Movement>();
+   foreach(var lane in lanes){
+    if(EntityManager.HasComponent<TrackLane>(lane)||EntityManager.HasComponent<PedestrianLane>(lane)&&
+       MarkingPolicy.IsMarkedCrosswalk(EntityManager.GetComponentData<PedestrianLane>(lane).m_Flags,false,false))return null;
+    if(!JunctionCar(lane))continue;
+    if(!EntityManager.HasComponent<Lane>(lane))return null;
+    var link=EntityManager.GetComponentData<Lane>(lane);
+    int a=link.m_StartNode.GetOwnerIndex(),b=link.m_EndNode.GetOwnerIndex();
+    if(!Arm(a)||!Arm(b))return null;
+    moves.Add(new SplitCarriagewayPolicy.Movement{From=a,To=b,Flags=EntityManager.GetComponentData<CarLane>(lane).m_Flags,Curve=CurveOf(lane)});
+   }
+   return SplitCarriagewayPolicy.Detect(moves);
+  }
 
   List<(Geometry.Arc Arc,float2 Width)> StraightGuideRoutes(List<Entity> main,List<Entity> lanes){
    var routes=new List<(Geometry.Arc,float2)>();

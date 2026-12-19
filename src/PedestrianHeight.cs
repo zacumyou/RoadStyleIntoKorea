@@ -34,9 +34,6 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   walkCurves.Remove(lane);if(requeue)QueueWalkHeight(saved.Owner);
   if(Live(lane)&&EntityManager.HasComponent<Curve>(lane)&&Geometry.SameCurve(EntityManager.GetComponentData<Curve>(lane).m_Bezier,saved.Applied.m_Bezier)){
    EntityManager.SetComponentData(lane,saved.Base);
-#if RSIK_DIAGNOSTICS
-   TraceCrossingEntity("height-restore",saved.Owner,lane,Entity.Null);
-#endif
    MarkTrafficUpdated(lane);
   }
  }
@@ -166,9 +163,6 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(Geometry.SameCurve(applied.m_Bezier,source.m_Bezier)){RestoreWalkLane(lane,false);continue;}
    walkCurves[lane]=new WalkCurve{Base=source,Applied=applied,Owner=EntityManager.HasComponent<Owner>(lane)?EntityManager.GetComponentData<Owner>(lane).m_Owner:owner};
    EntityManager.SetComponentData(lane,applied);
-#if RSIK_DIAGNOSTICS
-   TraceCrossingEntity("height-curve",walkCurves[lane].Owner,lane,Entity.Null);
-#endif
    MarkTrafficUpdated(lane);changed++;
   }
   TestTrace.Count("walk.lanesChanged",changed);TestTrace.Count("walk.lanesRejected",rejected);

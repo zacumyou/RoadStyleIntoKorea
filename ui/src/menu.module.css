@@ -10,7 +10,6 @@
 .panel{max-height:80vh;overflow-y:auto}
 .panel .tool{min-height:52rem;height:auto}
 
-
 /* Include borders and padding in the identical two-column button widths. */
 .panel{box-sizing:border-box;width:328rem;padding:16rem}
 .tools{width:100%;box-sizing:border-box}
@@ -22,7 +21,7 @@
 .tools{flex-direction:column;flex-wrap:nowrap}
 .toolRow{display:flex;flex-direction:row;flex-wrap:nowrap;justify-content:space-between;width:100%;box-sizing:border-box}
 
-.signPanel{border-top:1rem solid rgba(255,255,255,.14);margin-top:8rem;padding-top:12rem}.signTitle{font-size:13rem;margin-bottom:8rem}.signSizes{display:flex;justify-content:space-between;margin-bottom:8rem}.signSizes button{font-size:11rem;padding:7rem;background:rgba(255,255,255,.06);border:1rem solid transparent;color:#ddd;border-radius:4rem}.signSearch{box-sizing:border-box;width:100%;height:32rem;padding:6rem 8rem;background:rgba(0,0,0,.3);border:1rem solid #69747b;border-radius:4rem;color:#fff;font-size:12rem;margin-bottom:8rem}.signResults{display:flex;flex-wrap:wrap;justify-content:space-between;max-height:180rem;overflow-y:auto}.signChoice{width:48%;padding:8rem 4rem;margin-bottom:5rem;font-size:12rem;background:rgba(255,255,255,.05);border:1rem solid transparent;border-radius:4rem;color:#ddd}.signPanel .signSelected{background:rgba(0,140,255,.22);border-color:rgba(80,185,255,.65);color:#fff}.signChoice:hover{background:rgba(255,255,255,.16)}
+.signPanel{border-top:1rem solid rgba(255,255,255,.14);margin-top:8rem;padding-top:12rem}.signTitle{font-size:13rem;margin-bottom:8rem}.signSizes{display:flex;justify-content:space-between;margin-bottom:8rem}.signSizes button{font-size:11rem;padding:7rem;background:rgba(255,255,255,.06);border:1rem solid transparent;color:#ddd;border-radius:4rem}.signSearch{box-sizing:border-box;width:100%;height:32rem;padding:6rem 8rem;background:rgba(0,0,0,.3);border:1rem solid #69747b;border-radius:4rem;color:#fff;font-size:12rem;margin-bottom:8rem}.signPanel .signSelected{background:rgba(0,140,255,.22);border-color:rgba(80,185,255,.65);color:#fff}
 
 .signPanel{position:fixed;top:140rem;right:372rem;width:286rem;max-height:70vh;overflow-y:auto;box-sizing:border-box;padding:14rem;background:rgba(22,24,26,.95);border:1rem solid rgba(255,255,255,.15);border-radius:9rem;box-shadow:0 8rem 24rem rgba(0,0,0,.25)}
 
@@ -37,15 +36,9 @@
 .signSizes button{box-sizing:border-box;flex:1 1 0;width:0;min-width:0;margin:0;padding:7rem 3rem;min-height:38rem;border-radius:5rem;display:flex;align-items:center;justify-content:center}
 .signSizes button span{white-space:normal;line-height:1.2;text-align:center}
 .signAutoIcon{width:16rem;height:16rem;margin-right:4rem;flex-shrink:0}
-.signSearchWrap{position:relative;width:100%;margin-bottom:12rem}
-.signSearchWrap .signSearch{height:36rem;margin:0;padding:7rem 34rem 7rem 10rem;border-color:rgba(255,255,255,.23);border-radius:5rem}
+
 .signSearch:focus{border-color:#70cbff}
 .signSearchIcon{position:absolute;right:10rem;top:50%;transform:translateY(-50%);width:16rem;height:16rem;pointer-events:none}
-.signResults{max-height:300rem}
-.signChoice{box-sizing:border-box;display:flex;align-items:center;justify-content:flex-start;text-align:left;min-height:60rem;padding:7rem;margin-bottom:7rem;border-color:rgba(255,255,255,.09)}
-.signThumb{display:flex;align-items:center;justify-content:center;width:36rem;height:42rem;flex-shrink:0;margin-right:7rem;background:rgba(0,0,0,.2);border-radius:4rem}
-.signThumb img{width:25rem;height:25rem;object-fit:contain}
-.signChoiceLabel{min-width:0;font-size:11rem;line-height:1.3;white-space:normal;word-break:keep-all}
 
 .signSizes button + button{margin-left:6rem}
 
@@ -59,12 +52,11 @@
 .menuSearch{flex-shrink:0;margin-bottom:12rem}.menuSearch input{box-sizing:border-box;width:100%;height:36rem;padding:7rem 10rem;border:1rem solid #667e8c;border-radius:5rem;background:rgba(0,0,0,.35);color:#fff;font-size:13rem}.menuSearch input:focus{border-color:#71ceff}
 /* Four layouts share the same draggable header and tool groups. */
 .header{cursor:move;user-select:none;letter-spacing:0}.title{flex:1;min-width:0;font-size:10rem}.headerActions{display:flex;align-items:center;flex-shrink:0}.layoutButton{width:27rem;height:27rem;padding:3rem;border:0;border-radius:4rem;background:rgba(255,255,255,.08);color:white;font-size:18rem;margin-left:4rem;cursor:pointer}.panel .close{margin-left:4rem}
-.toolGrid{display:flex;flex-wrap:wrap;justify-content:space-between;width:100%}.tools.group:first-child{border-top:0;margin-top:0;padding-top:0}
+.toolGrid{display:flex;flex-wrap:wrap;justify-content:space-between;width:100%}.tools.group:first-child,.pairGroup.group:first-child{border-top:0;margin-top:0;padding-top:0}
 .horizontal{width:950rem;max-width:96vw}.horizontal .panel{width:100%}.horizontal .toolList{display:flex;flex-direction:row;align-items:flex-start;overflow-x:auto;overflow-y:auto}.horizontal .tools{flex:0 0 174rem;width:174rem;margin:0 12rem 0 0;padding:0 12rem 0 0;border-top:0;border-right:1rem solid rgba(255,255,255,.14)}.horizontal .toolGrid{flex-direction:column}.horizontal .panel .tool{width:100%;max-width:100%;min-height:42rem;height:42rem}.horizontal .tools:last-child{border-right:0;margin-right:0}.horizontal .groupTitle{min-height:28rem}
 .iconsOnly{width:250rem}.iconsOnly .title{font-size:9rem}.iconsOnly .panel{width:100%;padding:12rem}.iconsOnly .panel .tool{width:44rem;max-width:44rem;min-height:42rem;height:42rem;padding:9rem;justify-content:center}.iconsOnly .tool img{margin:0;width:24rem;height:24rem}.iconsOnly .tool span{display:none}.iconsOnly .toolGrid{justify-content:flex-start}.iconsOnly .tool{margin-right:7rem}.iconsOnly .menuSearch input{height:30rem}.iconsOnly.horizontal{width:750rem;max-width:96vw}.iconsOnly.horizontal .tools{flex-basis:128rem;width:128rem}.iconsOnly.horizontal .toolGrid{flex-direction:row}.menuShell .signPanel{right:0;top:100%;margin-top:8rem;max-width:90vw;max-height:35vh}
 /* Explicit cell widths: tooltip wrappers must not participate in column sizing. */
 .toolCell{box-sizing:border-box;width:48%;flex:0 0 auto;min-width:0;margin-bottom:8rem}.panel .toolCell .tool{width:100%;max-width:100%;margin:0}.toolCell>div{width:100%}.toolGrid{align-items:flex-start}.horizontal .tools{box-sizing:border-box;min-width:174rem;max-width:174rem;flex-grow:0;flex-shrink:0}.horizontal .toolCell{width:100%;flex-shrink:0}.horizontal .toolGrid{display:block}.iconsOnly .toolCell{width:44rem;margin-right:7rem}.iconsOnly.horizontal .tools{min-width:128rem;max-width:128rem}.iconsOnly.horizontal .toolGrid{display:flex;flex-direction:row;flex-wrap:wrap}.iconsOnly.horizontal .toolCell{width:44rem}.layoutButton img{display:block;width:19rem;height:19rem}.layoutButton{display:flex;align-items:center;justify-content:center}
-
 
 /* Explicit Cohtml flex axes: browser default block/inline layout is not portable. */
 .menuShell .presetPanel{display:flex;flex-direction:column;width:340rem;max-width:90vw;max-height:80vh;color:#ededed;font-size:13rem;overflow-y:auto;}
@@ -90,7 +82,6 @@
 
 .recentTools{flex:0 0 auto;padding-bottom:6rem;border-bottom:1rem solid rgba(255,255,255,.14);margin-bottom:8rem}.horizontal .recentTools .toolGrid{display:flex;flex-direction:row;flex-wrap:wrap}.horizontal .recentTools .toolCell{width:18%;margin-right:2%}.iconsOnly.horizontal .recentTools .toolCell{width:44rem;margin-right:7rem}
 
-
 /* Readable against bright terrain; retain all four user-selected layouts. */
 .menuShell .panel{background-color:rgba(18,25,31,.97);border-color:rgba(154,185,202,.45)}
 .menuShell .title,.iconsOnly .title{font-size:11rem;font-weight:600;color:#e4f1f8}
@@ -107,11 +98,6 @@
 .menuShell .panel{max-height:76vh}
 
 .menuShell .presetButton[aria-disabled="true"]{opacity:.4;}
-
-/* Cohtml flex wrapping must give section captions an entire row. */
-.signResults{flex-direction:row;align-items:flex-start;box-sizing:border-box;width:100%;padding-right:6rem}
-.signResults>.groupTitle{width:100%;flex-basis:100%;flex-grow:0;flex-shrink:0;box-sizing:border-box;margin:7rem 0 9rem}
-.signResults .signChoice{width:46%;max-width:46%;min-width:0;flex-grow:0;flex-shrink:0}
 
 .fillControls { padding: 10rem 0 0; border-top: 1rem solid rgba(255,255,255,.2); flex-shrink: 0; }
 
@@ -173,11 +159,7 @@
 .parallelBrowser {flex:1 1 0;min-height:0;overflow:hidden}
 .parallelFooter {flex:0 1 auto;max-height:50%;overflow-y:auto}
 .parallelViewport {height:100%;overflow-y:auto;overflow-x:hidden;}
-.parallelVirtualCard {position:absolute;width:33.333%;height:104rem;padding:0 3rem 6rem;}
-.parallelVirtualCard button {width:100%;height:98rem;display:flex;flex-direction:column;align-items:center;padding:5rem;background:rgba(80,108,125,.2);border:1rem solid rgba(145,181,202,.3);border-radius:4rem;color:#dceaf2;}
-.parallelVirtualCard button[aria-pressed="true"] {border-color:#71ceff;background:rgba(28,149,208,.4);}
-.parallelVirtualCard img {width:56rem;height:56rem;object-fit:contain;flex-shrink:0;}
-.parallelVirtualCard span {width:100%;max-height:30rem;overflow:hidden;font-size:11rem;line-height:14rem;overflow-wrap:anywhere;}
+
 .parallelSelectionBar {display:flex;align-items:center;padding:6rem 8rem;margin-bottom:8rem;border-left:3rem solid #71ceff;background:rgba(28,149,208,.18);}
 .parallelSelectionBar img {width:40rem;height:40rem;object-fit:contain;margin-right:8rem;}
 .parallelSelectionBar span {flex:1;font-size:12rem;overflow-wrap:anywhere;}
@@ -276,24 +258,23 @@
 .sortTrigger:hover,.sortOption:hover {background-color:#415771}
 .sortTrigger:focus-visible,.sortOption:focus-visible {outline:2rem solid #8fd2ff;outline-offset:-2rem}
 
-
 /* Keep the catalog's virtual rows independently scrollable. The surrounding
    panel handles overflow from the complete tool, including its bottom rows. */
 .toolPanelHeader {display:flex;align-items:center;justify-content:space-between;flex-shrink:0;width:100%}
 .auxScroll {height:100%;min-height:0;width:100%}
 .menuShell .auxScroll .parallelViewport {overflow:hidden}
-.signScroll {min-height:0;max-height:300rem}
-.signScroll .signResults {max-height:none;overflow:visible}
+.signScroll {min-height:0;max-height:276rem}
+.signScroll.symbolScroll {max-height:368rem}
+
 .presetScroll {min-height:0;max-height:48vh}
 
 /* Set the cs2/ui Button theme on its root; the default theme paints a light bevel. */
-.pavingPicker .pavingDirection,.pavingPicker .pavingTabs,.pavingPicker .pavingSwatches,.pavingPicker .pavingPager {
+.pavingPicker .pavingDirection,.pavingPicker .pavingTabs,.pavingPicker .pavingPager {
   display:flex;flex-direction:row;align-items:center
 }
 .pavingPicker .pavingTabs {margin:14rem 0 8rem;border-bottom:1rem solid #414c59}
-.pavingPicker .pavingRows {display:flex;flex-direction:column}
-.pavingPicker .pavingMode,.pavingPicker .pavingTab,.pavingPicker .pavingPage,
-.pavingPicker .pavingSwatch,.pavingPicker .pavingRow {
+
+.pavingPicker .pavingMode,.pavingPicker .pavingTab,.pavingPicker .pavingPage{
   box-sizing:border-box;display:flex;align-items:center;justify-content:center;
   min-height:36rem;border:1rem solid transparent;border-radius:8rem;
   background-color:#303943;color:#eef3f8;font-size:14rem
@@ -303,19 +284,9 @@
 .pavingPicker .pavingMode[aria-pressed="true"],.pavingPicker .pavingTab[aria-selected="true"] {background-color:#293e56;color:#b1d6ff}
 .pavingPicker .pavingMode[aria-pressed="true"] {border-color:#678eb8}
 .pavingPicker .pavingTab[aria-selected="true"] {border-bottom-color:#65a9ff}
-.pavingPicker .pavingSwatch {flex:1 1 0%;min-width:0;flex-direction:column;padding:6rem 1rem;min-height:62rem}
-.pavingPicker .pavingSwatch+.pavingSwatch {margin-left:5rem}
-.pavingPicker .pavingThumb {width:32rem;height:32rem;flex-shrink:0;pointer-events:none}
-.pavingPicker .pavingNumber {display:flex;align-items:center;justify-content:center;font-size:12rem;line-height:16rem;margin-top:2rem}
-.pavingPicker .pavingRow {width:100%;min-height:44rem;padding:5rem 10rem;justify-content:flex-start;text-align:left}
-.pavingPicker .pavingRow+.pavingRow {margin-top:6rem}
-.pavingPicker .pavingName {flex:1 1 0%;min-width:0;margin-left:9rem;white-space:normal;word-break:break-word;line-height:17rem}
-.pavingPicker .pavingCheck {width:16rem;height:16rem;flex-shrink:0;margin-left:5rem;pointer-events:none}
-.pavingPicker .pavingSwatch:hover,.pavingPicker .pavingRow:hover,.pavingPicker .pavingMode:hover,.pavingPicker .pavingTab:hover,.pavingPicker .pavingPage:hover {background-color:#414f5d}
-.pavingPicker .pavingRow[aria-pressed="true"],.pavingPicker .pavingSwatch[aria-pressed="true"] {
-  background-color:#51392c;border-color:#e79956;color:#ffe0c3
-}
-.pavingPicker .pavingRow[aria-pressed="true"]:hover,.pavingPicker .pavingSwatch[aria-pressed="true"]:hover {background-color:#634534}
+
+.pavingPicker .pavingMode:hover,.pavingPicker .pavingTab:hover,.pavingPicker .pavingPage:hover {background-color:#414f5d}
+
 .pavingPicker .pavingSearch {position:relative;display:flex;align-items:center;margin-bottom:8rem}
 .pavingPicker .pavingSearch input {box-sizing:border-box;width:100%;min-width:0;height:36rem;padding:4rem 38rem 4rem 10rem;
   color:#eef3f8;font-size:14rem;background-color:#303943;border:1rem solid transparent;border-radius:8rem}
@@ -339,11 +310,10 @@
 .panel[data-aux-open="true"][data-aux-collapsed="false"] .menuBody {filter:blur(1rem);opacity:.7}
 :global(.no-panel-blur) .panel[data-aux-open="true"][data-aux-collapsed="false"] .menuBody,
 :global(.no-filters) .panel[data-aux-open="true"][data-aux-collapsed="false"] .menuBody {filter:none}
-.modeButtons button:hover,.parallelVirtualCard button:hover {background-color:#414f5d}
-.parallelVirtualCard button[aria-pressed="true"] {background-color:#513b2e;border-color:#ec9958;color:#fff1e6}
+.modeButtons button:hover{background-color:#414f5d}
+
 .fillOptions button[aria-pressed="true"] {background-color:#293e56;border-color:#678eb8}
 
-.signPanel .signChoice.signSelected {background-color:#513b2e;border-color:#ec9958;color:#fff1e6}
 .modeButtons button {min-height:36rem}
 
 .menuWorkspace,.menuBody {display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
@@ -402,10 +372,7 @@
 .signPanel .toolPanelHeader {margin:0 0 8rem}
 .signPanel .toolPanelHeader .signTitle {margin:0;padding:0;border:0}
 .signSizes button {word-break:keep-all;overflow-wrap:break-word}
-.signPanel .speedChoices .signChoice {min-height:36rem;width:32%;max-width:32%;justify-content:center;margin-bottom:6rem}
-.signPanel .speedChoices .signChoice:first-child {width:100%;max-width:100%}
-.signPanel .speedChoices .signChoiceLabel {font-size:13rem}
-.signPanel .speedChoices .signThumb {height:24rem;width:24rem;background:transparent}
+
 .fillRange {align-items:center}
 .fillRange>span {font-size:13rem;margin-inline-end:8rem;margin-bottom:4rem}
 .fillControls .modeButtons {margin:0 0 8rem}
@@ -424,16 +391,237 @@
 .signPanel .signSizes {margin-bottom:8rem}
 
 .menuShell[dir="rtl"] .parallelAdjustment+.parallelAdjustment {margin-left:0;margin-right:8rem}
-.menuShell[dir="rtl"] .signThumb,.menuShell[dir="rtl"] .signAutoIcon {margin-right:0;margin-left:6rem}
-.menuShell[dir="rtl"] .signChoice,.menuShell[dir="rtl"] .pavingName,.menuShell[dir="rtl"] .presetEntry {text-align:right}
+.menuShell[dir="rtl"] .signAutoIcon {margin-right:0;margin-left:6rem}
+.menuShell[dir="rtl"] .presetEntry {text-align:right}
 .signPanel .presetActions {flex-wrap:wrap}
 .presetPanel .presetMeta,.parallelStepper strong {font-variant-numeric:tabular-nums}
 
 .menuShell:not(.horizontal) .categoryTabs button {word-break:normal;overflow-wrap:break-word}
-.menuShell:not(.horizontal) .categoryTabs button:nth-child(3n+1) {flex-basis:28%}
-.menuShell:not(.horizontal) .categoryTabs button:nth-child(3n+2) {flex-basis:34%}
-.menuShell:not(.horizontal) .categoryTabs button:nth-child(3n) {flex-basis:38%}
 .menuShell .signPanel .close,.menuShell .presetPanel .presetClose {display:flex;align-items:center;justify-content:center;
  width:28rem;min-width:28rem;height:28rem;padding:5rem;margin:0;border:0;background:transparent;border-radius:6rem}
 .menuShell .signPanel .close:hover,.menuShell .presetPanel .presetClose:hover {background:#394653}
 .menuShell .signPanel .close img,.menuShell .presetPanel .presetClose img {width:16rem;height:16rem}
+
+/* Native scrollbars may overlay the right edge. Only the list reserves that space.
+   Identical rows give a two-item section the same tracks as a longer section. */
+.menuShell .pairedList {display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:0 10rem 0 0;overflow-x:hidden}
+.menuShell[dir="rtl"] .pairedList {padding:0 0 0 10rem}
+.pairGroup {display:flex;flex-direction:column;align-items:stretch;flex:0 0 auto;min-width:0}
+.toolPair {display:flex;flex-direction:row;flex-wrap:nowrap;align-items:stretch;flex:0 0 auto;min-width:0;margin-bottom:7rem}
+.menuShell .panel .toolPair .toolCell {display:flex;flex-direction:column;flex:1 1 0rem;width:0;min-width:0;margin:0}
+.menuShell .panel .toolPair .toolCell+.toolCell {margin-left:6rem}
+.menuShell[dir="rtl"] .panel .toolPair .toolCell+.toolCell {margin-left:0;margin-right:6rem}
+.menuShell .panel .pairedList .toolPair .toolCell .tool {width:100%;height:auto;flex:1 0 auto;min-height:48rem;margin:0}
+
+.menuShell:not(.horizontal) .toolList .tools {width:auto;min-width:0;max-width:100%;margin-right:10rem}
+.menuShell:not(.horizontal) .toolList .toolGrid {width:auto;min-width:0;align-self:stretch}
+
+.categoryLabel {display:flex;align-items:center;justify-content:center}
+.categoryIcon {width:16rem;height:16rem;flex:0 0 16rem;margin-right:5rem}
+
+.menuShell[dir="rtl"] .categoryIcon {margin-right:0;margin-left:5rem}
+/* Use sibling buttons so the star never activates its asset. */
+.favoriteSearch,.pavingTabBar {display:flex;flex-direction:row;align-items:center;width:100%;flex-shrink:0}
+.favoriteSearch>div:first-child,.pavingTabBar .pavingTabs {flex:1 1 0%;width:0;min-width:0}
+
+.favoriteItem {position:relative;min-width:0;flex-shrink:0}
+.favoriteItem button.favoriteStar {
+ position:absolute;top:1rem;right:1rem;display:flex;align-items:center;justify-content:center;
+ width:23rem;height:23rem;min-height:0;margin:0;padding:0;border:none;border-radius:6rem;
+ background-color:rgba(17,25,32,.86);color:#e3edf4;opacity:0
+}
+.favoriteItem button.favoriteStar svg {width:15rem;height:15rem;pointer-events:none}
+.favoriteItem:hover button.favoriteStar,.favoriteItem button.favoriteStar:focus-visible,
+.favoriteItem button.favoriteStar[aria-pressed="true"] {opacity:1}
+.favoriteItem button.favoriteStar[aria-pressed="true"] {color:#ffd166}
+.favoriteItem button.favoriteStar:hover {background-color:#634c29;color:#ffe299}
+
+.signRecent .favoriteItem button.favoriteStar{
+ width:18rem;height:18rem;border-radius:5rem;top:0;right:0
+}
+.signRecent .favoriteItem button.favoriteStar svg{width:13rem;height:13rem}
+
+.menuShell .recentHead {display:flex;flex-direction:row;align-items:center;margin:0 0 6rem;min-height:22rem}
+.menuShell .recentHead .groupTitle {margin:0;flex:1 1 auto}
+.menuShell .recentHead button {display:flex;align-items:center;justify-content:center;width:26rem;height:22rem;min-height:0;padding:0;margin:0 0 0 5rem;border-radius:5rem;background-color:#303b46;color:#c6d8ea}
+.menuShell .recentHead button:disabled {opacity:.38}
+.menuShell .recentHead button:hover {background-color:#405b73}
+.prevRecent,.nextRecent {display:flex;width:7rem;height:7rem;border-top:2rem solid currentColor;border-right:2rem solid currentColor;transform:rotate(45deg)}
+.prevRecent {transform:rotate(-135deg)}
+.menuShell:not(.horizontal) .recentTools .toolGrid {justify-content:flex-start;flex-wrap:nowrap}
+.menuShell:not(.horizontal) .recentTools .toolCell {width:15%;margin-right:2%}
+.menuShell:not(.horizontal) .recentTools .toolGrid .toolCell:last-child {margin-right:0}
+
+/* Tool navigation and shared asset controls */
+.menuShell .panel,.menuShell .auxSheet,.menuShell .signPanel {background-color:rgba(20,29,37,.98);color:#f4f7fa}
+.menuShell .auxSheet {background-color:#141d25;border-top-color:#495e6d}
+.menuShell .header {min-height:50rem;padding:9rem 0}
+.menuShell .header .title {font-size:17rem;color:#f4f7fa;white-space:nowrap}
+.menuShell.iconsOnly .header .title {font-size:15rem}
+.menuShell .headerActions .close {margin:0 0 0 3rem}
+.menuShell .menuBody>.searchRow {margin:0 0 9rem}
+.menuShell .menuBody>.categoryTabs {margin-bottom:6rem}
+.menuShell .menuBody>.categoryTabs button {box-sizing:border-box;flex:0 0 25%;width:25%;min-width:0;min-height:49rem;
+ font-size:12rem;line-height:15rem;margin:0;padding:4rem 1rem 2rem;white-space:normal;overflow-wrap:break-word;
+ background-color:transparent;color:#bdcdd8;border:0;border-bottom:2rem solid transparent;border-radius:6rem 6rem 0 0}
+.menuShell.horizontal .menuBody>.categoryTabs button {flex-basis:12.5%;width:12.5%}
+.menuShell .categoryLabel {flex-direction:column;align-items:center;width:100%;min-width:0}
+.menuShell .categoryLabel>span {max-width:100%;text-align:center}
+.menuShell .categoryLabel .categoryIcon {width:19rem;height:19rem;flex:0 0 19rem;margin:0 0 3rem}
+.menuShell .menuBody>.categoryTabs button:hover {background-color:#405363;color:#f4f7fa}
+.menuShell .menuBody>.categoryTabs button[aria-selected="true"] {color:#bce7ff;background-color:#243e51;border-bottom-color:#6ccbff}
+.menuShell .recentTools {padding:0 0 7rem;margin-bottom:2rem}
+.menuShell .recentTools .recentHead {min-height:19rem;margin:0 0 5rem}
+.menuShell .recentTools .recentHead button {height:20rem}
+.menuShell .panel .recentTools .toolGrid .toolCell {margin-bottom:0}
+.menuShell .panel .recentTools .toolGrid .toolCell .tool {height:33rem;min-height:33rem;padding:3rem}
+.menuShell .panel .recentTools .tool img {width:21rem;height:21rem}
+.menuShell .panel .tool:not(.selected) {background-color:#2c3742!important;color:#f4f7fa!important}
+.menuShell .panel .tool:not(.selected):hover {background-color:#405363!important}
+.menuShell .toolPanelHeader .groupTitle,.menuShell .signPanel .signTitle {font-size:14rem;font-weight:700;color:#f4f7fa}
+.menuShell .auxSheet .toolPanelHeader {margin:2rem 0 4rem;min-height:30rem}
+.menuShell .favoriteItem button.favoriteStar[aria-pressed="true"] {color:#ffd36a}
+
+.menuShell .parallelSelectionBar {background-color:#203746;border-left-color:#6ccbff;border-radius:5rem}
+.menuShell .parallelSelectionName {color:#f4f7fa;font-size:13rem}
+
+/* Sign setup. The face and its size stay visible together. */
+.modularPanel {display:flex;flex-direction:column;padding:0 2rem 6rem;color:#f4f7fa;font-size:12rem}
+.modularPanel>div {flex-shrink:0}
+.modularPanel button {min-width:0;margin:0;font-size:12rem;line-height:15rem;padding:4rem;background-color:#2c3742;color:#c6d6df}
+.modularPanel button:hover {color:white;background-color:#405363}
+.modularPanel button:disabled {opacity:.32}
+.modularPanel .signDisabled {opacity:.32;pointer-events:none}
+.signModes,.modularRow,.signSummary,.hardware,.signMounts,.panelSize,.signSpeed,.quickBar,.signFilters,.signRecent,.modularGrid {
+ display:flex;flex-direction:row;align-items:center}
+.signModes,.modularRow {border-bottom:1rem solid #394958}
+.signModes button,.modularRow button,.quickBar button {background-color:transparent;padding:5rem 4rem;color:#b2c3d0;
+ border:0;border-radius:6rem 6rem 0 0;border-bottom:2rem solid transparent;font-weight:600}
+.signModes button {flex:1 1 auto;font-size:13rem;min-height:31rem}
+.signModes button[aria-selected="true"],.modularRow button[aria-selected="true"],.quickBar button[aria-pressed="true"] {
+ color:#a9e2ff;border-bottom-color:#6ccbff}
+.signModes button[aria-selected="true"] {background-color:#243e51;color:#f4f7fa}
+.signSummary {margin:6rem 0;background-color:#203746;border-radius:7rem;padding:0 6rem;min-height:72rem}
+.signAssembly {width:80rem;height:76rem;flex-shrink:0;margin-right:6rem}
+.signSummary>div {display:flex;flex-direction:column;flex:1 1 0;min-width:0;overflow-wrap:break-word}
+.signSummary strong,.mountInfo,.extraName {display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;flex-shrink:0;min-width:0}
+.signSummary strong,.signSummary strong span {font-size:15rem;line-height:19rem;color:#f4f7fa;font-weight:700}
+.signSummary strong [data-ui-quantity],.mountInfo [data-ui-quantity] {margin-left:4rem}
+.mountInfo,.extraName,.mountInfo span,.extraName span {font-size:12rem;line-height:16rem;color:#bbd1df}
+.mountInfo,.extraName {margin-top:3rem}
+.hardware {flex-wrap:wrap;justify-content:space-between}
+.signMounts {flex:1 1 136rem;min-width:0}
+.signMounts button {display:flex;flex-direction:column;justify-content:center;align-items:center;flex:1 1 0;
+ padding:3rem 0;font-size:11rem;line-height:14rem;margin:0 2rem 0 0;border:1rem solid transparent;border-radius:6rem}
+.mountShape {width:24rem;height:22rem;margin-bottom:1rem}
+.panelSize {flex:1 0 121rem;min-height:30rem;padding:2rem;background-color:#0f161d;border-radius:6rem;margin-left:4rem}
+.panelSize button {flex:1 1 0;font-weight:600;padding:5rem 0;font-size:11rem;background-color:transparent}
+.panelSize button:first-child {flex:1 1 0rem}
+.signMounts .signActive,.panelSize button[aria-pressed="true"],.signSpeed .signActive,.removeExtra .signActive,.signFilters .signActive {
+ background-color:#285b78;color:#f4f7fa}
+.signMounts .signActive {border-color:#6ccbff}
+.modularRow {margin-top:3rem}
+.modularRow button {flex:1 1 0;min-height:27rem}
+.signSpeed {min-height:39rem;flex-wrap:wrap}
+.signSpeed>span {flex:1 1 auto}
+.signSpeed button {font-size:11rem;padding:4rem 7rem;margin-left:3rem}
+.signSpeed button.speedSwitch {display:flex;justify-content:flex-start;width:35rem;height:20rem;min-width:35rem;
+ padding:0;margin:0 8rem;flex-shrink:0;background-color:#414d5c;border-radius:10rem;transition:background-color 140ms ease-out}
+.signSpeed .speedSwitch span {pointer-events:none;position:relative;left:2.5rem;width:15rem;height:15rem;border-radius:8rem;
+ background-color:white;transition:left 160ms ease-out}
+.signSpeed .speedSwitch[aria-checked="true"] {background-color:#418af7}
+.signSpeed .speedSwitch[aria-checked="true"] span {left:17.5rem}
+@media (prefers-reduced-motion:reduce) {.signSpeed button.speedSwitch,.signSpeed .speedSwitch span {transition:none}}
+.removeExtra {margin:5rem 0}
+.removeExtra button {width:100%}
+.modularRow+.favoriteSearch {margin-top:6rem}
+.favoriteSearch input {height:32rem}
+.favoriteSearch button {top:1rem;padding:0;background-color:transparent}
+.quickBar {margin:3rem 0 4rem}
+.quickBar button {padding:4rem 7rem;font-size:12rem}
+.quickBar button.starTab {margin-left:auto;flex-direction:row;align-items:center}
+.quickBar button.advicePin {flex:0 0 26rem;width:26rem;height:25rem;margin-left:3rem;justify-content:center;align-items:center;
+ border:1rem solid transparent;border-radius:5rem;padding:0;background-color:#293641;color:#c1d3df}
+.quickBar .advicePin svg {width:17rem;height:17rem;pointer-events:none}
+.quickBar button.advicePin:hover {background-color:#405363;color:white}
+.quickBar button.advicePin[aria-pressed="true"] {background-color:#285b78;color:#b8ebff;border-color:#6ccbff}
+[dir="rtl"] .quickBar button.advicePin {margin-left:0;margin-right:3rem}
+.starTab svg {width:14rem;height:14rem;margin-right:4rem}
+.starTab[aria-pressed="true"] svg {color:#ffd36a}
+.signFilters {margin:4rem 0}
+.signFilters button {flex:1 1 auto;padding:4rem 3rem;margin:0 2rem}
+/* Gameface can resolve percentage heights against the scroll viewport.
+   Keep row, cell and button independent of the height of the whole catalog. */
+.plateList {display:flex;flex-direction:column;align-items:stretch;flex:0 0 auto;min-width:0}
+.modularGrid,.signRecent {flex-wrap:nowrap;min-width:0;margin:0 0 4rem}
+.plateList .favoriteItem,.plateList .emptyPlate {display:flex;flex-direction:column;width:0;min-width:0;flex:1 1 0rem;margin:0 2rem}
+.modularGrid,.modularGrid .favoriteItem {height:88rem;min-height:88rem;max-height:88rem;flex-shrink:0}
+.signRecent,.signRecent .favoriteItem {height:47rem;min-height:47rem;max-height:47rem;flex-shrink:0}
+.plateList .favoriteItem .plateCard {display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;
+ height:88rem;min-height:88rem;max-height:88rem;flex-shrink:0;box-sizing:border-box;padding:3rem 1rem;border-radius:6rem;border:1rem solid transparent;
+ background-color:#2c3742;color:#f4f7fa;white-space:normal}
+.plateList .favoriteItem .plateCard:hover {background-color:#405363}
+.plateList .favoriteItem .plateCard[aria-pressed="true"] {background-color:#285b78;border-color:#6ccbff}
+.plateList .favoriteItem .plateCard {position:relative;overflow:hidden;padding:0;justify-content:flex-start}
+.modularPanel .signRecent .plateCard {height:47rem;min-height:47rem;max-height:47rem;justify-content:center}
+/* Imported sign thumbnails are square. Gameface stretches rectangular img boxes. */
+.plateCard .plateImage {width:70rem;height:70rem;flex-shrink:0;align-self:center;pointer-events:none}
+.assetThumb {width:100%;height:62rem;flex-shrink:0;object-fit:contain;pointer-events:none;margin-top:3rem}
+.signRecent .plateCard .plateImage {width:38rem;height:38rem}
+.plateCaption {position:absolute;left:0;right:0;bottom:0;height:38rem;display:flex;align-items:flex-end;justify-content:center;
+ padding:0 2rem 3rem;box-sizing:border-box;pointer-events:none;background-image:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.72) 44%,rgba(0,0,0,.93))}
+.plateLabel {flex-shrink:0;font-size:10.5rem;line-height:12rem;max-height:24rem;max-width:100%;overflow:hidden;white-space:normal;text-align:center;
+ word-break:keep-all;overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:white}
+.shortRow .plateCaption {position:relative;height:auto;background-image:none;padding:0;align-items:center}
+.plateList .shortRow,.shortRow .favoriteItem,.plateList .shortRow .plateCard {height:39rem;min-height:39rem;max-height:39rem}
+.plateList .shortRow .plateCard {flex-direction:row;justify-content:center;padding:2rem 18rem 2rem 2rem}
+.shortRow .assetThumb {margin-top:0;width:24rem;height:24rem;margin-right:5rem}
+.shortRow .plateLabel {font-size:11rem;line-height:16rem;margin-top:0;white-space:nowrap}
+.shortRow .favoriteItem button.favoriteStar {width:18rem;height:18rem}
+.shortRow .favoriteItem button.favoriteStar svg {width:13rem;height:13rem}
+[dir="rtl"] .plateList .shortRow .plateCard {padding:2rem 2rem 2rem 18rem}
+
+.plateList .favoriteItem button.favoriteStar {margin:0;padding:0}
+
+.signRecent .favoriteItem button.favoriteStar {top:0;right:0;width:16rem;height:16rem;border-radius:4rem}
+.signRecent .favoriteItem button.favoriteStar svg {width:11rem;height:11rem}
+.menuShell .signPanel .signSizes button[aria-pressed="true"],.menuShell .pavingPicker .pavingMode[aria-pressed="true"] {
+ background-color:#285b78;color:white;border-color:#6ccbff}
+.menuShell .pavingPicker .pavingTab[aria-selected="true"] {background-color:#243e51;color:#bce7ff;border-bottom-color:#6ccbff}
+
+.menuShell.horizontal .hardware .signMounts {flex-grow:3}
+.menuShell.horizontal .signMounts button {flex-direction:row}
+.menuShell.horizontal .mountShape {margin-right:4rem}
+.menuShell.horizontal .signSpeed>span {flex:0 0 auto;margin-right:5rem}
+.menuShell.horizontal .signSpeed .speedSwitch {margin-right:auto}
+[dir="rtl"] .signSpeed .speedSwitch {direction:ltr}
+[dir="rtl"] .quickBar button.starTab {margin-left:0;margin-right:auto}
+
+.stackBox {display:flex;flex-direction:column;background-color:#203746;border-radius:7rem;margin:6rem 0;padding:3rem 0}
+.stackBox .signSummary {margin:0}
+.stackOrder,.stackList,.stackKeys,.stackCommit,.stackOrder button,.stackList button,.stackCommit button,.signNotice {
+ display:flex;flex-direction:row;align-items:center;flex-shrink:0;min-width:0
+}
+.stackOrder {margin:3rem 0}
+.stackOrder span {color:#8bd7fe;font-size:12rem;margin-right:5rem}
+.stackOrder button {width:24rem;height:23rem;padding:4rem;margin-left:4rem;justify-content:center;background-color:#354c5c;border-radius:4rem}
+.stackOrder svg {width:15rem;height:15rem}
+.stackList {padding:3rem 6rem 4rem}
+.stackList button {flex:1 1 0;height:34rem;justify-content:center;background-color:#2b4354;border-radius:5rem;padding:1rem}
+.stackList button+button,.stackCommit button+button {margin-left:4rem}
+.stackList button[aria-pressed="true"] {border:1rem solid #80d5ff;background-color:#325d79;color:#fff}
+.stackList .slotIcon {width:30rem;height:30rem;flex-shrink:0;margin:0 4rem;pointer-events:none}
+.stackList span {font-size:11rem;font-weight:700}
+.stackKeys {justify-content:center;min-height:24rem;color:#c5d5e0;font-size:11rem;margin-top:3rem}
+.stackKeys span,.stackCommit span {font-size:10rem;line-height:14rem;font-weight:700;color:#edf7fc;border:1rem solid #647a8b;border-bottom-width:2rem;background-color:#2a3b47;border-radius:4rem;padding:0 4rem;margin-right:5rem}
+.stackKeys span+span {margin-left:16rem}
+.stackCommit {margin-bottom:5rem}
+.stackCommit button {flex:1 1 0;justify-content:center;min-height:29rem}
+.stackCommit span {margin:0 0 0 7rem}
+.stackCommit button:last-child {background-color:#296586;color:#fff}
+.signNotice {color:#ffd2a9;flex-wrap:wrap;padding:3rem 0;font-size:12rem}
+.signNotice [data-ui-quantity] {margin-left:5rem}
+
+.signRecent .plateCard .stackBadge {top:1rem;left:1rem;border-radius:3rem;min-width:10rem;padding:0 1rem;line-height:11rem;font-size:9rem}
+.plateCard .stackBadge {position:absolute;top:3rem;left:3rem;padding:1rem 4rem;min-width:16rem;line-height:14rem;border-radius:5rem;
+ font-size:10rem;font-weight:700;background-color:#89dcff;color:#102a3c;text-align:center;pointer-events:none}

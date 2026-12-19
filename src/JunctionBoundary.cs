@@ -41,6 +41,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
   var nodeLanes=Lanes(node);
   List<(Geometry.Arc Arc,float2 Width)> through=null;
   JunctionObstacleIndex traffic=null;
+  SplitCarriagewayPolicy split=null;
   bool guideInterior=false;
   bool ramp=false;
   if(owners.Count>=3&&!RoundaboutNode(node)){
@@ -49,6 +50,7 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
    guideInterior=JunctionSeamPolicy.GuideInterior(roads.Count,ramp,RoundaboutNode(node),HasAutoGuideCleanup(node));
    // Guide choices can be stale after upgrades. Verify current lane geometry
    // instead of using the presence of saved guide pairs as a crossing test.
+   if(main==null&&crossings.Count==0)split=SplitCarriageway(node,roads,nodeLanes);
    if(main!=null&&!guideInterior)through=StraightGuideRoutes(main,nodeLanes);
   }
   foreach(var owner in owners){
@@ -74,6 +76,9 @@ namespace RoadStyleIntoKorea { public partial class StyleSystem {
     // Native node dividers already belong to this junction. A crossing on
     // only one arm must not preserve the opposite half of its interior.
     bool nodeDivider=owner==node&&MarkingPolicy.IsGuideDivider(name);
+    if(nodeDivider&&split!=null&&MarkingPolicy.IsLaneDivider(name)&&split.IsDivider(source)){
+     TestTrace.Count("guide.splitDividerPreserved");continue;
+    }
     bool throughDivider=nodeDivider&&through!=null&&MarkingPolicy.IsLaneDivider(name)&&JunctionSeamPolicy.FollowsThroughDivider(source,through);
     if(throughDivider){
      // These are exactly the stored native node spans. Segment lanes

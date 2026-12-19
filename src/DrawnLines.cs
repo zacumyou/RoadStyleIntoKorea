@@ -266,8 +266,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   foreach(var piece in DrawnLinePolicy.RenderPieces(curve,period))PaintRoadHeightLane(owner,record,asset,piece);
  }
  void PaintRoadHeightLane(Entity owner,Record record,Entity asset,Bezier4x3 curve){
-  int first=record.Paint.Count;PaintLane(owner,record,asset,curve);
-  for(int i=first;i<record.Paint.Count;i++)EntityManager.AddComponentData(record.Paint[i],new Game.Net.Elevation{m_Elevation=new float2(0)});
+  PaintLane(owner,record,asset,curve); // The shared lane archetype now includes Elevation.
  }
 }}
 

@@ -10,8 +10,12 @@ namespace RoadStyleIntoKorea {
    return math.abs(delta)>=.001f?delta:delta<0?-.001f:.001f;
   }
   internal static bool MatchesCourse(Bezier4x3 actual,Bezier4x3 expected){
-   if(math.distancesq(actual.a,expected.d)<math.distancesq(actual.a,expected.a))expected=Geometry.Reverse(expected);
-   for(int i=0;i<=4;i++)
+   float first=math.distancesq(actual.a,expected.a),last=math.distancesq(actual.a,expected.d);
+   if(!(math.min(first,last)<=.01f))return false;
+   if(last<first)expected=Geometry.Reverse(expected);
+   // Keep the five-point tolerance, rejecting unrelated endpoints before cubic evaluation.
+   if(!(math.distancesq(actual.d,expected.d)<=.01f))return false;
+   for(int i=1;i<=3;i++)
     if(!(math.distancesq(Geometry.Position(actual,i*.25f),Geometry.Position(expected,i*.25f))<=.01f))return false;
    return true;
   }
@@ -90,6 +94,7 @@ namespace RoadStyleIntoKorea {
   internal static float MeshPadding(Bounds3 bounds,Line3.Segment ray,float limit,out float depth){
    depth=0;
    if(MathUtils.Intersect(bounds,ray,out float2 exact)){depth=math.max(0,exact.x);return 0;}
+   if(limit==0)return float.PositiveInfinity;
    float lo=0,hi=limit;
    if(!MathUtils.Intersect(new Bounds3(bounds.min-hi,bounds.max+hi),ray,out float2 entry))return float.PositiveInfinity;
    depth=math.max(0,entry.x);
