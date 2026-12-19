@@ -6,9 +6,11 @@
 
 - **시설 → 교통표지 설치**에서 도로에 커서를 올리면 주변 교차로와 도로 모양에 맞는 표지를 추천해 드립니다. 추천 목록은 커서를 패널로 옮겨도 남아 있습니다.
 - **Shift + 클릭**으로 표지를 최대 세 장까지 골라 막대에는 세로로, 램프에는 가로로 달 수 있습니다. 표지마다 보조표지를 따로 고르거나, **부착하기**로 기존 가로등과 신호등 기둥을 활용해 보세요.
+- **시설 → 갈매기표지**에서 **자동**을 선택하면 커브와 진행 방향에 맞춰 표지가 놓입니다. 밤에도 잘 보이게 하려면 **발광 자동**을 선택하세요.
 - **모두 추가**로 도로에 맞는 교통표지를 함께 설치할 수 있습니다. 횡단보도는 양방향 합계 4차로 이상이면 두 줄, 그보다 좁으면 한 줄로 배치하고 2차로 이하에서는 화살표를 생략합니다.
 - 자주 쓰는 에셋은 별표로 모아 두세요. 평행 넷레인은 **Ctrl**을 누르고 배치하면 양쪽 끝을 조절한 뒤 **Enter**로 확정할 수 있습니다.
 - 합류·분기 구간에서 차선이 끊기거나 경사로에서 중앙선이 가려지는 현상을 줄였습니다.
+- Move It으로 교차로를 옮기면 드래그를 마친 뒤 유도선과 채우기가 새 위치에 맞춰집니다. 불도저로 표지를 철거하거나 여러 구간의 보도블록을 한꺼번에 바꿀 때도 처리 부담을 줄였습니다.
 
 English
 
@@ -16,9 +18,11 @@ English
 
 - Open **Road facilities → Traffic signs** and hover over a road for suggestions based on nearby junctions and bends. The suggestions stay visible when you move back to the panel.
 - **Shift-click** to choose up to three signs. Stack them vertically on a post or side by side on a lamp arm. Pick a supplementary plate for each sign or use **Attach** to mount signs on existing streetlights and traffic signal poles.
+- In **Road facilities → Chevron signs**, choose **Automatic** to match the bend and direction of travel, or **LED Automatic** for signs that light up at night.
 - **Add all** can now place traffic signs along with road markings. Automatic crosswalks use two rows on roads with four or more lanes in total and one row on narrower roads. Roads with one or two lanes omit pedestrian arrows.
 - Star frequently used assets to find them again. Hold **Ctrl** when placing a parallel net lane to adjust both ends, then press **Enter** to confirm.
 - Lane lines connect more consistently at merges and forks, and center lines are easier to see on slopes.
+- When you move a junction with Move It, guidance lines and fills realign after you finish dragging. Bulldozing signs and changing paving across many road sections also take less processing time.
 
 # 0.1.521
 
