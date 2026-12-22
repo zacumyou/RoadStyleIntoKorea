@@ -132,7 +132,9 @@ namespace RoadStyleIntoKorea {
    if(!FillRegionCurrent(region))yield break;
    var owners=new HashSet<Entity>();foreach(var e in region.Edges)owners.Add(e.Owner);var surface=ColorGuideRoadSurface(owners);yield return 0;
    var arcs=new List<Geometry.Arc>();foreach(var e in region.Edges)arcs.Add(new Geometry.Arc(e.Curve));
-   float3 Point(float2 p){var world=region.Origin+new float3(p.x,0,p.y);if(surface!=null&&surface.TryHeight(world,out float y,8)){world.y=y;return world;}
+   float3 Point(float2 p){var world=region.Origin+new float3(p.x,0,p.y);if(region.ShoulderRails!=null)world.y=ShoulderHeight(region,world);
+    if(surface!=null&&surface.TryHeight(world,out float y,region.ShoulderRails!=null ? .85f : 8)){world.y=y;return world;}
+    if(region.ShoulderRails!=null)return world;
     float best=float.MaxValue;for(int i=0;i<arcs.Count;i++){var q=Geometry.Position(region.Edges[i].Curve,arcs[i].Nearest(world));float d=math.distancesq(q.xz,world.xz);if(d<best){best=d;world.y=q.y;}}return world;
    }
    if(!FillRegionCurrent(region))yield break;
@@ -157,7 +159,8 @@ namespace RoadStyleIntoKorea {
      }
     }
    }else{
-    foreach(var polygon in PolygonFillGeometry.Bands(region.Boundary,mode,spacing,mirror,angle,strokeWidth)){if(polygon.Count>=3)AddSurface(polygon);yield return 0;}
+    var bands=region.Edges[0].KeepClear?PolygonFillGeometry.KeepPaint(region.Boundary):mode==2&&region.ShoulderRails!=null?ContinuousShoulderBands(region,spacing,mirror,angle,strokeWidth):PolygonFillGeometry.Bands(region.Boundary,mode,spacing,mirror,angle,strokeWidth);
+    foreach(var polygon in bands){if(polygon.Count>=3)AddSurface(polygon);yield return 0;}
    }
    TestTrace.Event("POLYGON_FILL_SURFACE",$"mode={mode} nativeAreas={visual.Areas.Count} nativeLines={visual.Lines.Paint.Count}");
    }finally{if(!FillRegionCurrent(region)){ReleaseFillVisual(visual);record.Fills.Remove(visual);}}

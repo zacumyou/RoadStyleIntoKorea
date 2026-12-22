@@ -17,8 +17,6 @@ namespace RoadStyleIntoKorea
         internal float2[] NativeCurbDepths;
         internal System.Func<float3,float> NativeHeight;
         internal System.Func<float3,float> PavingTopHeight;
-        internal float[] GroundHeights;
-        internal float GroundSpan;
         internal float NativeTop(float3 p){
             float y=PavingTopHeight!=null?PavingTopHeight(p):NativeHeight==null?float.NaN:NativeHeight(p);
             return math.isfinite(y)?y:Geometry.Position(Road.Curve,Road.Nearest(p)).y+Top;
@@ -32,11 +30,11 @@ namespace RoadStyleIntoKorea
             if(math.isfinite(paving))y=math.max(y,paving);
             return y;
         }
-        float CutHeight(float along,float depth){
+        float CutHeight(float roadY,float depth){
             // Clipping changes the footprint, not the vertical placement.
             // Match the established uncut apron instead of descending to terrain
             // under raised sidewalks (which can hide the apron and its markings).
-            return RawPoint(along,depth).y+math.lerp(Bottom,Top,math.smoothstep(0,Ramp,depth));
+            return roadY+math.lerp(Bottom,Top,math.smoothstep(0,Ramp,depth));
         }
         internal float3 CutBoundary(int end,float depth){
             var p=CutBoundaryPlan(end,depth);p.y=SurfaceHeight(p);return p;
@@ -78,7 +76,7 @@ namespace RoadStyleIntoKorea
         internal float SurfaceHeight(float3 point){
             float t=Road.Nearest(point);var center=Geometry.Position(Road.Curve,t);
             float depth=math.dot(point-center,Geometry.Left(Geometry.Tangent(Road.Curve,t)))*Side-Inner;
-            return CutSurface?CutHeight(Road.Distance(t)-Distance,depth):UncutHeight(point,center.y,depth);
+            return CutSurface?CutHeight(RawPoint(Road.Distance(t)-Distance,depth).y,depth):UncutHeight(point,center.y,depth);
         }
         internal float HalfSpan(float depth)=>Width*.5f+Radius-math.sqrt(math.max(0,Radius*Radius-math.pow(Radius-math.clamp(depth,0,Radius),2)));
         // Same piecewise boundary as the native clipping cells, including the
@@ -92,7 +90,7 @@ namespace RoadStyleIntoKorea
         internal float3 Point(float along,float depth)
         {
             var p=RawPoint(along,depth);
-            p.y=CutSurface?CutHeight(along,depth):UncutHeight(p,p.y,depth);
+            p.y=CutSurface?CutHeight(p.y,depth):UncutHeight(p,p.y,depth);
             return p;
         }
         internal Bezier4x3 Bend(int end,float inset)

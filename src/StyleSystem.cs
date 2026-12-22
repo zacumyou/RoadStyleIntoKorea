@@ -85,7 +85,7 @@ namespace RoadStyleIntoKorea
         Settings S=>Mod.Options;
         protected override void OnCreate()
         {
-            base.OnCreate();nativePaintVisibility=NativePaintVisibility.Install(World,EntityManager);nativeObjectVisibility=NativePaintVisibility.InstallObjects(World,EntityManager);CreateNewRoadQuery();CreateRefreshQueries();
+            base.OnCreate();nativePaintVisibility=NativePaintVisibility.Install(World,EntityManager);nativeObjectVisibility=NativePaintVisibility.InstallObjects(World,EntityManager);CreateNewRoadQuery();CreateChoiceQuery();CreatePendingRoadQuery();CreateRefreshQueries();
             roads=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<Edge>(),ComponentType.ReadOnly<Game.Net.Road>(),ComponentType.ReadOnly<PrefabRef>()},None=new[]{ComponentType.ReadOnly<Deleted>(),ComponentType.ReadOnly<Temp>()}});
             dirty=GetEntityQuery(new EntityQueryDesc{All=new[]{ComponentType.ReadOnly<Edge>(),ComponentType.ReadOnly<Game.Net.Road>()},Any=new[]{ComponentType.ReadOnly<Created>(),ComponentType.ReadOnly<Updated>()},None=new[]{ComponentType.ReadOnly<Temp>()}});
             generated=GetEntityQuery(ComponentType.ReadOnly<GeneratedPaint>());CreatePaintRegistrationQuery();CreatePreviewVisibilityQueries();
@@ -97,7 +97,8 @@ namespace RoadStyleIntoKorea
         protected override void OnGamePreload(Purpose purpose,GameMode mode)
         {
             // Entities from the previous world must not be interpreted in the new save.
-            bridgeCommands.Clear();bridgeResults.Clear();bridgeObserved.Clear();ResetPresetSession();Clear();ResetFillGroupIndex();ready=false;assets.Named.Clear();assets.Names.Clear();
+            walls.Clear();wallIndexReady=false;chevronCenter=null;chevronHoverRoad=Entity.Null;chevronCached=false;
+            ResetSaveState();bridgeCommands.Clear();bridgeResults.Clear();bridgeObserved.Clear();ResetPresetSession();Clear();ResetFillGroupIndex();ready=false;assets.Named.Clear();assets.Names.Clear();
             if(S!=null)S.Enabled=true;base.OnGamePreload(purpose,mode);BeginCityLoading(purpose,mode);
         }
         protected override void OnGameLoadingComplete(Purpose purpose,GameMode mode)
@@ -122,11 +123,18 @@ namespace RoadStyleIntoKorea
         }
         internal void RequestApply(int scope=0){if(!CannotReplaceAll){defaultsScope=math.clamp(scope,0,2);applyRequested=true;}}
         internal void RequestRestore(){restoreRequested=true;}
-        internal void Inspect()
+        internal void Inspect(bool includeSigns=false)
         {
             if(!ready){Status="도시를 먼저 불러오세요 / Load a city first";return;}
             assets.Refresh(EntityManager,World.GetExistingSystemManaged<PrefabSystem>());
             var missing=assets.Missing(EntityManager,S);
+            if(includeSigns){
+                int count=MissingSignParts(out int total);
+                if(count!=0){
+                    missing=new List<string>(missing);
+                    missing.Add($"CS KR Modular Road Signs (172898) [{count}/{total}]");
+                }
+            }
             Status=missing.Count==0?"필요 에셋 확인 완료 / Required assets available":"누락 / Missing: "+string.Join(", ",missing);
         }
         void Begin()
@@ -179,6 +187,10 @@ namespace RoadStyleIntoKorea
             double restoreBudget=LoadBudgetPolicy.RestoreBudget(UnityEngine.Time.unscaledDeltaTime,previousStyleWorkMs,LoadingThroughput);
             bool LoadTimeRemaining()=>!loadBatchActive||frameWork.Milliseconds<restoreBudget;
             bool localFrame=!restoreRequested&&S.Enabled&&TickLocalStyles();
+            bool dragFrame=!localFrame&&!restoreRequested&&S.Enabled&&!restoring&&!defaultsReplacing&&dragStyleCommands.Count>0;
+            if(dragFrame){
+                try{userCommandScope=true;TickDraggedStyles();localFrame=true;}finally{userCommandScope=false;}
+            }
             PromoteUserWork();
             bool guideFrame=!restoreRequested&&(guideCommands.Count>0||guideDirty.Count>0);
             if(!restoreRequested&&S.Enabled&&(guideCommands.Count>0||!localFrame&&LoadTimeRemaining()&&WorkSchedulingPolicy.GuidesFirst(UnityEngine.Time.frameCount,queue.Count>0)))TickGuides();
@@ -195,7 +207,9 @@ namespace RoadStyleIntoKorea
                 }
             if(loadBatchActive&&guideFrame&&frameWork.Milliseconds>=restoreBudget)return;
             bool auxiliaryFrame=WorkSchedulingPolicy.AuxiliaryFirst(UnityEngine.Time.frameCount,queue.Count>0);
-            if(!localFrame&&auxiliaryFrame&&crossingDistancePriority.Count==0&&LoadTimeRemaining()&&!restoreRequested&&S.Enabled)TickAuxiliary();
+            // Let derived work progress during a long drag without taking a second full frame budget.
+            bool spareDragTime=dragFrame&&frameWork.Milliseconds<math.clamp(S.Milliseconds,1,8)*.5;
+            if((!localFrame||spareDragTime)&&auxiliaryFrame&&crossingDistancePriority.Count==0&&LoadTimeRemaining()&&!restoreRequested&&S.Enabled)TickAuxiliary();
             // Advance cheap iterator stages in the same frame, within the shared budget.
             if(defaultsReplacing&&!localFrame&&!restoreRequested&&S.Enabled&&crossingDistancePriority.Count==0){
                 // Bulk application can spend more time per frame than live editing.
@@ -213,7 +227,7 @@ namespace RoadStyleIntoKorea
             if(restoreRequested||(!restoring&&(active||records.Count>0||curbRecords.Count>0||manualRecords.Count>0||guideRecords.Count>0||approachRecords.Count>0||approachStopRecords.Count>0||nativePavingBindings.Count>0||queue.Count>0)&&!S.Enabled))
             {
                 foreach(var workOwner in new List<Entity>(ownerWork.Keys))CancelOwnerWork(workOwner);crossRefreshWindows.Clear();
-                ResetPresetSession();crossingDistanceEdits.Clear();crossingDistancePriority.Clear();localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();CancelDefaultReplacement();dragStyleCommands.Clear();newRoadStyles.Clear();targetedActive=false;bulkRoads.Clear();restoreRequested=false;applyRequested=false;active=false;pavingActive=false;restoring=true;crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();queue.Clear();pending.Clear();edgeOnlyPending.Clear();pavingOnlyPending.Clear();markingsOnlyPending.Clear();
+                ResetPresetSession();crossingDistanceEdits.Clear();crossingDistancePriority.Clear();localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();CancelDefaultReplacement();dragStyleCommands.Clear();ClearAutoRoads();targetedActive=false;bulkRoads.Clear();restoreRequested=false;applyRequested=false;active=false;pavingActive=false;restoring=true;crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();queue.Clear();pending.Clear();edgeOnlyPending.Clear();pavingOnlyPending.Clear();markingsOnlyPending.Clear();
                 foreach(var owner in records.Keys)Enqueue(owner);
             }
             if(restoring)
@@ -226,8 +240,6 @@ namespace RoadStyleIntoKorea
             if(applyRequested){applyRequested=false;Begin();}
             TickDefaultReplacement();
             TickBulk();
-            try{userCommandScope=true;TickDraggedStyles();}finally{userCommandScope=false;}
-            TickNewRoadStyles();
             if(!active&&!pavingActive&&!targetedActive&&queue.Count==0)return;
             var watch=frameWork;int count=0;
             int ownerLimit=defaultsReplacing?ApplyAllPolicy.OwnerLimit:loadBatchActive?64:math.clamp(S.RoadsPerFrame,1,64);
@@ -873,8 +885,8 @@ namespace RoadStyleIntoKorea
             CancelFillEditNow();fillCommandPending=false;fillRestoreOwners.Clear();fillSurfaceQueue.Clear();fillPreviewSurfaces=0;ClearRenderReuse();hiddenBundleOwners.Clear();RestorePreviewAttachments();previewVisibleOwners.Clear();nextAssetRefresh=0;crossingDistanceEdits.Clear();crossingDistancePriority.Clear();
             EntityManager.CompleteAllTrackedJobs();
             junctionTrafficCache.Clear();nodeSurfaceCandidates.Clear();nodeSurfaceStamps.Clear();nodeSurfaceRevision=-1;ClearDriveways();
-            RestoreWalkHeights();removedPaint.Clear();paintAudit.Clear();mainAuditCursor=null;nextPaintAudit=0;localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();restoreRequested=false;ClearMoveBatch();laneRefreshStamps.Clear();ownerShapes.Clear();nativeCrossingRequests.Clear();nativeCrossingWaiting.Clear();
-            CancelDefaultReplacement();dragStyleCommands.Clear();newRoadStyles.Clear();targetedActive=false;bulkRoads.Clear();crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();RestoreDividerMeshes();RestoreTransportMaterials();transportScanned=false;transportSettingsSeen=false;ClearNewRoadStyles();renderRepair.Clear();renderRepairPending.Clear();
+            RestoreWalkHeights();removedPaint.Clear();paintAudit.Clear();mainAuditCursor=null;nextPaintAudit=0;localStyleCommands.Clear();ClearCurbs();ClearManual();ClearApproaches();ClearGuides();CancelLoadRestore();restoreRequested=false;ClearMoveBatch();laneRefreshStamps.Clear();stampedLanes.Clear();stampCursor=stampChecks=idleStampTick=0;refreshRoads.Clear();ownerShapes.Clear();nativeCrossingRequests.Clear();nativeCrossingWaiting.Clear();
+            CancelDefaultReplacement();dragStyleCommands.Clear();targetedActive=false;bulkRoads.Clear();crossOnlyPending.Clear();trafficReclipOnly.Clear();centerOnlyPending.Clear();RestoreDividerMeshes();RestoreTransportMaterials();transportScanned=false;transportSettingsSeen=false;ClearNewRoadStyles();renderRepair.Clear();renderRepairPending.Clear();
             captureOwners.Clear();
             sidewalkGutters.Clear();decalArchetypes.Clear();paintRegistration.Clear();paintRegistrationPending.Clear();socketRoads.Clear();looseRegistration.Clear();looseRecheck.Clear();lastLooseParts=null;lastLooseItems=null;
             using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<StyleHidden>()))EntityManager.RemoveComponent<StyleHidden>(q);saveProtectedHidden.Clear();refreshTrace.Clear();
@@ -906,7 +918,7 @@ namespace RoadStyleIntoKorea
             CancelApproachWork(owner);
             approachPending.Remove(owner);approachStopsPending.Remove(owner);approachVisualOnly.Remove(owner);
             guideDirty.Remove(owner);Release(owner);ReleaseGuides(owner);ReleaseApproach(owner);ReleaseManual(owner);ReleaseCurb(owner);
-            manualDirty.Remove(owner);colorManualChoices.Remove(owner);ownerShapes.Remove(owner);
+            manualDirty.Remove(owner);colorManualChoices.Remove(owner);ownerShapes.Remove(owner);upgradeSignRoads.Remove(owner);
         }
         internal void EnforceVisibility()
         {using(TestTrace.Measure("StyleSystem.EnforceVisibility")){
@@ -940,10 +952,79 @@ namespace RoadStyleIntoKorea
         }}
         readonly List<Entity> saveHidden=new List<Entity>();
         readonly List<Entity> saveProtectedHidden=new List<Entity>();
+        // Only references to this save's generated snapshot are removed.
+        readonly HashSet<Entity> savePaintSet=new HashSet<Entity>(),saveParents=new HashSet<Entity>();
+        void ResetSaveState(){
+            // No previous-world entity may be resumed in the incoming city.
+            saving=false;ResetPendingRoadSave();saveTemps.Clear();saveHidden.Clear();saveProtectedHidden.Clear();saveFlow.Clear();
+            savePaintSet.Clear();saveParents.Clear();
+        }
+        void SuspendGeneratedPaint(){
+            using(var paint=generated.ToEntityArray(Allocator.Temp)){
+                if(paint.Length==0)return;
+                var selected=paint;int count=0;
+                try{
+                    foreach(var e in paint){
+                        savePaintSet.Add(e);
+                        var original=EntityManager.GetComponentData<GeneratedPaint>(e).CreationOwner;
+                        if(original!=Entity.Null)saveParents.Add(original);
+                        if(EntityManager.HasComponent<Owner>(e)){
+                            var parent=EntityManager.GetComponentData<Owner>(e).m_Owner;
+                            if(parent!=Entity.Null)saveParents.Add(parent);
+                        }
+                        if(!EntityManager.HasComponent<Temp>(e)){selected[count++]=e;saveTemps.Add(e);}
+                    }
+                    foreach(var parent in saveParents)DetachSavedPaint(parent);
+                }finally{savePaintSet.Clear();saveParents.Clear();}
+                if(count>0)EntityManager.AddComponent<Temp>(paint.GetSubArray(0,count));
+            }
+        }
+        void DetachSavedPaint(Entity parent){
+            if(!EntityManager.Exists(parent))return;
+            if(EntityManager.HasBuffer<Game.Areas.SubArea>(parent)){
+                var b=EntityManager.GetBuffer<Game.Areas.SubArea>(parent);int n=0;
+                for(int i=0;i<b.Length;i++){var item=b[i];if(savePaintSet.Contains(item.m_Area))continue;if(n!=i)b[n]=item;n++;}
+                if(n!=b.Length)b.ResizeUninitialized(n);
+            }
+            if(EntityManager.HasBuffer<SubLane>(parent)){
+                var b=EntityManager.GetBuffer<SubLane>(parent);int n=0;
+                for(int i=0;i<b.Length;i++){var item=b[i];if(savePaintSet.Contains(item.m_SubLane))continue;if(n!=i)b[n]=item;n++;}
+                if(n!=b.Length)b.ResizeUninitialized(n);
+            }
+            if(EntityManager.HasBuffer<Game.Objects.SubObject>(parent)){
+                var b=EntityManager.GetBuffer<Game.Objects.SubObject>(parent);int n=0;
+                for(int i=0;i<b.Length;i++){var item=b[i];if(savePaintSet.Contains(item.m_SubObject))continue;if(n!=i)b[n]=item;n++;}
+                if(n!=b.Length)b.ResizeUninitialized(n);
+            }
+        }
+        void ResumeSavedTags(List<Entity> source,bool hidden){
+            if(source.Count==0)return;
+            using(var list=new NativeArray<Entity>(source.Count,Allocator.Temp,NativeArrayOptions.UninitializedMemory)){
+                var items=list;int n=0;
+                foreach(var e in source)if(EntityManager.Exists(e))items[n++]=e;
+                if(n==0)return;
+                var batch=items.GetSubArray(0,n);
+                if(hidden)EntityManager.AddComponent<Hidden>(batch);
+                else EntityManager.RemoveComponent<Temp>(batch);
+                EntityManager.AddComponent<BatchesUpdated>(batch);
+            }
+        }
+        void ResumeProtectedHidden(){
+            if(saveProtectedHidden.Count==0)return;
+            using(var list=new NativeArray<Entity>(saveProtectedHidden.Count,Allocator.Temp,NativeArrayOptions.UninitializedMemory)){
+                var items=list;int count=0;
+                foreach(var e in saveProtectedHidden)
+                    if(Live(e)&&(hiddenOwners.Contains(e)||removedPaint.Contains(e))&&CanProtectHidden(e))items[count++]=e;
+                if(count>0)EntityManager.AddComponent<StyleHidden>(list.GetSubArray(0,count));
+            }
+            saveProtectedHidden.Clear();
+        }
         internal void BeforeSave()
         {using(TestTrace.Measure("StyleSystem.BeforeSave")){
+            if(saving)return;
             Mod.PavingResults?.Flush();Mod.PavingRenders?.Flush();Mod.CurveResults?.Flush();Mod.WalkProofs?.Flush();Mod.CrosswalkCuts?.Flush();Mod.CrossClearResults?.Flush();
-            if(saving)return;TestTrace.Event("SAVE_BEGIN",$"records={records.Count}");
+            TestTrace.Event("SAVE_BEGIN",$"records={records.Count}");
+            PrepareRoadsForSave();
             if(moveHeld)CollectTopology(true);
             RestorePreviewAttachments();previewVisibleOwners.Clear();saving=true;saveTemps.Clear();saveHidden.Clear();EntityManager.CompleteAllTrackedJobs();
             if(drawnWork!=null){var interrupted=drawnWorkOwner;ReleaseManual(interrupted,"save");manualDirty.Add(interrupted);}
@@ -951,21 +1032,20 @@ namespace RoadStyleIntoKorea
             SuspendWalkHeights();SuspendFlowForSave();
             SuspendNativeSideRoadCuts();
             SuspendNativePaving();
-            using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<OriginalPaintHidden>()))using(var list=q.ToEntityArray(Allocator.Temp))foreach(var e in list){
-                if(EntityManager.HasComponent<Hidden>(e)){saveHidden.Add(e);EntityManager.RemoveComponent<Hidden>(e);}
+            using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<OriginalPaintHidden>()))using(var list=q.ToEntityArray(Allocator.Temp)){
+                var selected=list;int count=0;
+                foreach(var e in list)if(EntityManager.HasComponent<Hidden>(e)){selected[count++]=e;saveHidden.Add(e);}
+                if(count>0)EntityManager.RemoveComponent<Hidden>(list.GetSubArray(0,count));
             }
-            using(var paint=generated.ToEntityArray(Allocator.Temp))foreach(var e in paint){
-                DetachPaint(e);
-                if(!EntityManager.HasComponent<Temp>(e)){EntityManager.AddComponent<Temp>(e);saveTemps.Add(e);}
-            }
+            SuspendGeneratedPaint();
         }}
         internal void AfterSave()
         {using(TestTrace.Measure("StyleSystem.AfterSave")){
             if(!saving)return;TestTrace.Event("SAVE_END",$"temporary={saveTemps.Count} hidden={saveHidden.Count}");
             EntityManager.CompleteAllTrackedJobs();
-            foreach(var e in saveTemps)if(EntityManager.Exists(e)){EntityManager.RemoveComponent<Temp>(e);DirtyBatch(e);}
-            foreach(var e in saveHidden)if(EntityManager.Exists(e)){if(!EntityManager.HasComponent<Hidden>(e))EntityManager.AddComponent<Hidden>(e);DirtyBatch(e);}
-            foreach(var e in saveProtectedHidden)if(Live(e)&&(hiddenOwners.Contains(e)||removedPaint.Contains(e)))ProtectHidden(e);saveProtectedHidden.Clear();
+            FinishPendingRoadSave();
+            ResumeSavedTags(saveTemps,false);ResumeSavedTags(saveHidden,true);
+            ResumeProtectedHidden();
             ResumeNativePaving();ResumeNativeSideRoadCuts();ResumeFlowAfterSave();ResumeWalkHeights();saveTemps.Clear();saveHidden.Clear();saving=false;
         }}
     }

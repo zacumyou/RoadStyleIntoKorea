@@ -12,8 +12,8 @@
     "ko": "닫기"
   },
   "RSIK.UI.SearchTools": {
-    "en": "Search tools",
-    "ko": "메뉴 검색"
+    "en": "Search tools and features",
+    "ko": "도구 · 기능 검색"
   },
   "RSIK.UI.NoMatchingTools": {
     "en": "No matching tools",
@@ -1443,6 +1443,26 @@
     "en": "Placement height",
     "ko": "설치 높이"
   },
+  "RSIK.Parallel.Both": {
+    "ko": "양쪽으로",
+    "en": "Both sides"
+  },
+  "RSIK.Parallel.Edit": {
+    "ko": "길이 조절",
+    "en": "Adjust length"
+  },
+  "RSIK.Chevron.Snap": {
+    "ko": "방음벽 안쪽에 맞춤",
+    "en": "Snap inside barrier"
+  },
+  "RSIK.Chevron.Offset": {
+    "ko": "좌우 위치",
+    "en": "Lateral position"
+  },
+  "RSIK.Chevron.Reset": {
+    "ko": "위치 초기화",
+    "en": "Reset position"
+  },
   "RSIK.Parallel.Reverse": {
     "en": "Reverse direction",
     "ko": "방향 반전"
@@ -1480,8 +1500,8 @@
     "ko": "평행 넷레인 만들기"
   },
   "RSIK.Parallel.Remove": {
-    "en": "Click: remove placed group",
-    "ko": "클릭: 설치한 그룹 삭제"
+    "en": "Left click · Adjust length   Right click · Remove",
+    "ko": "좌클릭 · 길이 조절　우클릭 · 삭제"
   },
   "RSIK.Parallel.Connect": {
     "en": "Connect ends",
@@ -1622,5 +1642,21 @@
   "RSIK.UI.Tool.ModularSigns": {
     "ko": "교통표지 설치",
     "en": "Traffic signs"
+  },
+  "RSIK.UI.NoLeft": {
+    "en": "No left turn",
+    "ko": "좌회전 금지"
+  },
+  "RSIK.UI.NoRight": {
+    "en": "No right turn",
+    "ko": "우회전 금지"
+  },
+  "RSIK.UI.NoStraight": {
+    "en": "No straight ahead",
+    "ko": "직진 금지"
+  },
+  "RSIK.UI.NoUTurn": {
+    "en": "No U-turn",
+    "ko": "유턴 금지"
   }
 }

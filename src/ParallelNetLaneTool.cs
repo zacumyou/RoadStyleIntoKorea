@@ -71,9 +71,10 @@ namespace RoadStyleIntoKorea {
      }
     }
    }
+   if(parallelDragging&&system.ParallelBoth&&parallelStroke.Count>0)system.ShowPair(parallelStroke,parallelStrokeRoads,Entity.Null,draw,scale);
    strokeDots.Draw(draw,parallelStroke,new Color(.15f,.75f,1,.70f),scale);
    if(parallelDragging)ParallelDottedOverlay.DrawSnapEndpoint(draw,strokeConnections,pointer,scale);
-   if(parallelDragging&&mouse.leftButton.wasReleasedThisFrame){if(trimModifier||TrimKey()){StartTrim(system);return;}var curves=new List<Bezier4x3>(parallelStroke);var asset=parallelDragAsset;var roads=new List<Entity>(parallelStrokeRoads);TestTrace.Event("PARALLEL_STROKE_COMMIT","curves="+curves.Count);CancelParallelStroke();BeginParallelPlacement(curves,asset,roads);}
+   if(parallelDragging&&mouse.leftButton.wasReleasedThisFrame){if(system.ParallelEdit||trimModifier||TrimKey()){StartTrim(system);return;}var curves=new List<Bezier4x3>(parallelStroke);var asset=parallelDragAsset;var roads=new List<Entity>(parallelStrokeRoads);TestTrace.Event("PARALLEL_STROKE_COMMIT","curves="+curves.Count);CancelParallelStroke();PlaceStroke(system,curves,asset,roads);}
   }
 
   Entity parallelConnectStart;Bezier4x3 parallelConnectCurve;
@@ -156,7 +157,20 @@ namespace RoadStyleIntoKorea {
    CancelParallelPlacement();
    World.GetExistingSystemManaged<StyleSystem>().ParallelStatus="RSIK.Parallel.Blocked";
   }
+  readonly List<Entity> priorSources=new List<Entity>();
   Entity removalRoot;
+  void QueueOldCourses(EntityCommandBuffer commands,List<Entity> old){
+   priorSources.Clear();
+   foreach(var original in old){
+    if(EntityManager.HasComponent<ParallelSourceRoad>(original))priorSources.Add(EntityManager.GetComponentData<ParallelSourceRoad>(original).Road);
+    var edge=EntityManager.GetComponentData<Edge>(original);var curve=EntityManager.GetComponentData<Curve>(original).m_Bezier;
+    var e=commands.CreateEntity();commands.AddComponent(e,new ParallelLaneDefinition());commands.AddComponent(e,new Updated());
+    commands.AddComponent(e,new CreationDefinition{m_Original=original,m_SubPrefab=EntityManager.GetComponentData<Game.Tools.EditorContainer>(original).m_Prefab,m_Flags=CreationFlags.Delete});
+    commands.AddComponent(e,new NetCourse{m_Curve=curve,m_Length=Colossal.Mathematics.MathUtils.Length(curve),m_FixedIndex=-1,
+     m_StartPosition=new CoursePos{m_Entity=edge.m_Start,m_Position=curve.a,m_Rotation=NetUtils.GetNodeRotation(Geometry.Tangent(curve,0)),m_CourseDelta=0},
+     m_EndPosition=new CoursePos{m_Entity=edge.m_End,m_Position=curve.d,m_Rotation=NetUtils.GetNodeRotation(Geometry.Tangent(curve,1)),m_CourseDelta=1}});
+   }
+  }
   void BeginParallelRemoval(Entity target){
    if(ParallelPending||!OwnedParallel(target))return;
    removalRoot=target;parallelLane=EntityManager.GetComponentData<Game.Tools.EditorContainer>(target).m_Prefab;
@@ -169,14 +183,7 @@ namespace RoadStyleIntoKorea {
     parallelPlaced.Add(value);parallelRequested.Add(EntityManager.GetComponentData<Curve>(value).m_Bezier);
    }
    var commands=World.GetOrCreateSystemManaged<ToolOutputBarrier>().CreateCommandBuffer();
-   foreach(var original in parallelPlaced){
-    var edge=EntityManager.GetComponentData<Edge>(original);var curve=EntityManager.GetComponentData<Curve>(original).m_Bezier;
-    var e=commands.CreateEntity();commands.AddComponent(e,new ParallelLaneDefinition());commands.AddComponent(e,new Updated());
-    commands.AddComponent(e,new CreationDefinition{m_Original=original,m_SubPrefab=EntityManager.GetComponentData<Game.Tools.EditorContainer>(original).m_Prefab,m_Flags=CreationFlags.Delete});
-    commands.AddComponent(e,new NetCourse{m_Curve=curve,m_Length=Colossal.Mathematics.MathUtils.Length(curve),m_FixedIndex=-1,
-     m_StartPosition=new CoursePos{m_Entity=edge.m_Start,m_Position=curve.a,m_Rotation=NetUtils.GetNodeRotation(Geometry.Tangent(curve,0)),m_CourseDelta=0},
-     m_EndPosition=new CoursePos{m_Entity=edge.m_End,m_Position=curve.d,m_Rotation=NetUtils.GetNodeRotation(Geometry.Tangent(curve,1)),m_CourseDelta=1}});
-   }
+   QueueOldCourses(commands,parallelPlaced);
    parallelDeleting=true;parallelStage=3;parallelDeadline=UnityEngine.Time.realtimeSinceStartup+8;applyMode=ApplyMode.Clear;
    TestTrace.Event("PARALLEL_REMOVE_BEGIN","edges="+parallelPlaced.Count);
   }
@@ -191,10 +198,10 @@ namespace RoadStyleIntoKorea {
    }
   }
   void CancelParallelPlacement(){ClearTrim();parallelEndpointRevision=-1;parallelEndpoints.Clear();parallelConnectStart=Entity.Null;CancelParallelStroke();if(ParallelSafety.CanClear(parallelStage)){ClearParallelDefinitions();applyMode=ApplyMode.Clear;}
-   parallelStage=0;parallelPlaced.Clear();parallelRequested=null;parallelRequestedRoads=null;}
+   replacingGroup=null;splitPair=0;parallelStage=0;parallelPlaced.Clear();parallelRequested=null;parallelRequestedRoads=null;}
   List<Bezier4x3> parallelRequested;
   List<Entity> parallelRequestedRoads;
-  void BeginParallelPlacement(List<Bezier4x3> curves,Entity asset,List<Entity> roads=null){
+  void BeginParallelPlacement(List<Bezier4x3> curves,Entity asset,List<Entity> roads=null,InstalledTrim existing=null,int split=0){
    if(ParallelPending||curves==null||curves.Count==0||curves.Count>64||asset==Entity.Null)return;
    var system=World.GetExistingSystemManaged<StyleSystem>();
    if(!system.Live(asset)||!EntityManager.HasComponent<NetLaneGeometryData>(asset)||roads!=null&&roads.Count!=curves.Count||HasPriorPreview()){
@@ -216,6 +223,8 @@ namespace RoadStyleIntoKorea {
    }
    parallelRequested=curves;parallelRequestedRoads=roads;
    var commands=World.GetOrCreateSystemManaged<ToolOutputBarrier>().CreateCommandBuffer();
+   replacingGroup=existing;splitPair=split;
+   if(existing!=null)QueueOldCourses(commands,existing.Members);
    int courseIndex=0;
    foreach(var curve in curves){
     var level=levels[courseIndex];float start=level.x,middle=level.y,end=level.z;
@@ -238,16 +247,26 @@ namespace RoadStyleIntoKorea {
     if(!system.Live(parallelLane)||!EntityManager.HasComponent<NetLaneGeometryData>(parallelLane)){RejectParallel("prefab retired");return;}
     if(parallelRequestedRoads!=null)foreach(var road in parallelRequestedRoads)if(road!=Entity.Null&&!system.Live(road)){RejectParallel("source retired "+road);return;}
     if(UnityEngine.InputSystem.Mouse.current?.rightButton.wasPressedThisFrame==true){CancelParallelPlacement();system.ParallelStatus="RSIK.Parallel.Pick";return;}
-    using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Temp>(),ComponentType.ReadOnly<Edge>(),ComponentType.ReadOnly<Game.Tools.EditorContainer>()))using(var entities=q.ToEntityArray(Allocator.Temp)){
+    using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Temp>(),ComponentType.ReadOnly<Edge>()))using(var entities=q.ToEntityArray(Allocator.Temp)){
      parallelPlaced.Clear();
+     var removing=new HashSet<Entity>();
+     if(replacingGroup!=null&&!GroupCurrent(replacingGroup)){RejectParallel("original changed during trim");return;}
      foreach(var e in entities){
-      if(!StandalonePreview(e))continue;
       var temp=EntityManager.GetComponentData<Temp>(e);
+      if(replacingGroup!=null&&replacingGroup.Members.Contains(temp.m_Original)){
+       if(!ParallelSafety.Remove(temp.m_Flags)||!removing.Add(temp.m_Original)){RejectParallel("conflicting edit");return;}
+       continue;
+      }
+      if(!EntityManager.HasComponent<Game.Tools.EditorContainer>(e)||!StandalonePreview(e))continue;
       if(EntityManager.GetComponentData<Game.Tools.EditorContainer>(e).m_Prefab!=parallelLane||
          !ParallelSafety.Fresh(temp.m_Flags,temp.m_Original!=Entity.Null,EntityManager.HasBuffer<ParallelLaneMember>(e)||EntityManager.HasComponent<ParallelSourceRoad>(e))){
        RejectParallel("mixed preview "+e+" flags="+temp.m_Flags);return;
       }
       parallelPlaced.Add(e);
+     }
+     if(replacingGroup!=null&&removing.Count!=replacingGroup.Members.Count){
+      if(UnityEngine.Time.realtimeSinceStartup>parallelDeadline)RejectParallel("edit preview incomplete");
+      return;
      }
     }
     if(parallelPlaced.Count>parallelExpected){RejectParallel("extra previews");return;}
@@ -269,12 +288,21 @@ namespace RoadStyleIntoKorea {
       var road=parallelRequestedRoads[sources[i]];
       if(road!=Entity.Null&&system.IsRoad(road))EntityManager.AddComponentData(parallelPlaced[i],new ParallelSourceRoad{Road=road});
      }
-     foreach(var e in parallelPlaced){var buffer=EntityManager.AddBuffer<ParallelLaneMember>(e);foreach(var member in parallelPlaced)buffer.Add(new ParallelLaneMember{Value=member});}
+     // Each side remains independently editable. Keep the original stroke order.
+     var ordered=new Entity[parallelExpected];
+     for(int i=0;i<parallelPlaced.Count;i++)ordered[sources[i]]=parallelPlaced[i];
+     for(int i=0;i<ordered.Length;i++){
+      var buffer=EntityManager.AddBuffer<ParallelLaneMember>(ordered[i]);
+      for(int j=0;j<ordered.Length;j++)if((i<splitPair)==(j<splitPair))buffer.Add(new ParallelLaneMember{Value=ordered[j]});
+     }
      applyMode=ApplyMode.Apply;ClearParallelDefinitions();parallelStage=2;return;
     }
    }else if(parallelStage==2){
     bool complete=parallelPlaced.Count>0;foreach(var e in parallelPlaced)if(!EntityManager.Exists(e)||EntityManager.HasComponent<Temp>(e)||EntityManager.HasComponent<Deleted>(e))complete=false;
+    if(replacingGroup!=null)foreach(var old in replacingGroup.Members)if(EntityManager.Exists(old)&&!EntityManager.HasComponent<Deleted>(old))complete=false;
     if(complete){
+     system.InvalidateChevronWalls();
+     replacingGroup=null;splitPair=0;
      system.PlayStyleSound(StyleSound.Build);parallelPickUntil=0;TestTrace.Event("PARALLEL_APPLIED","standalone edges="+parallelPlaced.Count);parallelStage=0;parallelPlaced.Clear();system.ParallelStatus="RSIK.Parallel.Created";return;}
    }
    if(parallelDeleting&&parallelStage==3){
@@ -291,7 +319,7 @@ namespace RoadStyleIntoKorea {
     if(found.Count==parallelPlaced.Count){if(!GetAllowApply()){CancelParallelPlacement();system.ParallelStatus="RSIK.Parallel.Blocked";return;}applyMode=ApplyMode.Apply;ClearParallelDefinitions();parallelStage=4;return;}
    }else if(parallelDeleting&&parallelStage==4){
     bool complete=true;foreach(var e in parallelPlaced)if(EntityManager.Exists(e)&&!EntityManager.HasComponent<Deleted>(e))complete=false;
-    if(complete){system.PlayStyleSound(StyleSound.Remove);parallelPickUntil=0;TestTrace.Event("PARALLEL_REMOVED","edges="+parallelPlaced.Count);parallelStage=0;parallelPlaced.Clear();system.ParallelStatus="RSIK.Parallel.Pick";return;}
+    if(complete){system.InvalidateChevronWalls();system.PlayStyleSound(StyleSound.Remove);parallelPickUntil=0;TestTrace.Event("PARALLEL_REMOVED","edges="+parallelPlaced.Count);parallelStage=0;parallelPlaced.Clear();system.ParallelStatus="RSIK.Parallel.Pick";return;}
    }
    if(UnityEngine.Time.realtimeSinceStartup>parallelDeadline){CancelParallelPlacement();system.ParallelStatus="RSIK.Parallel.Unavailable";TestTrace.Event("PARALLEL_TIMEOUT","no automatic retry");}
   }

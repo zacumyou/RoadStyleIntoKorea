@@ -135,9 +135,10 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
     bool sideRoad=EntityManager.HasBuffer<SideRoadChoice>(edge);
     bool nodeSideRoad=EntityManager.HasBuffer<NodeSideRoadChoice>(edge);
     if(nodeSideRoad)pavingActive=true;
+    // A removed last item can leave an empty buffer. SideRoadChoice also carries native cutting state.
     SavedRoadLoad.Masks(
-     EntityManager.HasBuffer<CurbChoice>(edge)||EntityManager.HasBuffer<GutterChoice>(edge),
-     EntityManager.HasBuffer<ManualDecalChoice>(edge),
+     EntityManager.HasBuffer<CurbChoice>(edge)&&EntityManager.GetBuffer<CurbChoice>(edge,true).Length>0||EntityManager.HasBuffer<GutterChoice>(edge)&&EntityManager.GetBuffer<GutterChoice>(edge,true).Length>0,
+     EntityManager.HasBuffer<ManualDecalChoice>(edge)&&EntityManager.GetBuffer<ManualDecalChoice>(edge,true).Length>0,
      EntityManager.HasComponent<ApproachChoice>(edge)&&EntityManager.GetComponentData<ApproachChoice>(edge).Enabled,
      EntityManager.HasComponent<CenterChoice>(edge)||EntityManager.HasComponent<UTurnChoice>(edge),
      EntityManager.HasComponent<EdgeChoice>(edge),
@@ -181,13 +182,13 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   using(TestTrace.Measure("LoadRestore.DrawnSelections"))owners=LoadOwners(EntityManager.CreateEntityQuery(ComponentType.ReadOnly<DrawnLineChoice>()));
   for(int i=0;i<owners.Length;i++){
    if(!fillGroupIndexReady)RefreshFillOwner(owners[i]);
-   if(LineOwner(owners[i])&&EntityManager.HasBuffer<DrawnLineChoice>(owners[i]))manualDirty.Add(owners[i]);
+   if(LineOwner(owners[i])&&EntityManager.HasBuffer<DrawnLineChoice>(owners[i])&&EntityManager.GetBuffer<DrawnLineChoice>(owners[i],true).Length>0)manualDirty.Add(owners[i]);
    if((i&31)==31)yield return 0;
   }
   fillGroupIndexReady=true;
   owners=LoadOwners(EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Node>(),ComponentType.ReadOnly<ManualDecalChoice>()));
   for(int i=0;i<owners.Length;i++){
-   if(Live(owners[i])&&EntityManager.HasBuffer<ManualDecalChoice>(owners[i]))DeferLoad(owners[i],64);
+   if(Live(owners[i])&&EntityManager.HasBuffer<ManualDecalChoice>(owners[i])&&EntityManager.GetBuffer<ManualDecalChoice>(owners[i],true).Length>0)DeferLoad(owners[i],64);
    if((i&31)==31)yield return 0;
   }
  }

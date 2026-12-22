@@ -18,6 +18,11 @@ namespace RoadStyleIntoKorea {
      Height=new float2(b.y-a.y,c.y-a.y),Det=v.x*w.y-v.y*w.x};
    }
   }
+  static float2 DefaultDepths(SideRoadOpening opening)=>new float2(opening.CurbJoinDepth-.2f,opening.CurbJoinDepth);
+  internal float2 CurbDepths(SideRoadOpening opening,int end){
+   if(triangles.Length==0)return DefaultDepths(opening);
+   return CurbDepths(opening,end,Sample);
+  }
   internal static float2 CurbDepths(SideRoadOpening opening,int end,System.Func<float3,float> stoneHeight){
    float length=opening.Outer-opening.Inner,step=length/128f;
    System.Func<float,bool> inside=depth=>{
@@ -33,7 +38,7 @@ namespace RoadStyleIntoKorea {
     if(inside(d)){if(first<0)first=d;last=d;}
     else if(first>=0)break;
    }
-   if(first<0)return new float2(opening.CurbJoinDepth-.2f,opening.CurbJoinDepth);
+   if(first<0)return DefaultDepths(opening);
    float lo=math.max(0,first-step),hi=first;
    for(int i=0;i<10;i++){float mid=(lo+hi)*.5f;if(inside(mid))hi=mid;else lo=mid;}
    float front=(lo+hi)*.5f;lo=last;hi=math.min(length,last+step);

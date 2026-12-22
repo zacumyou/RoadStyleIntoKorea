@@ -33,7 +33,7 @@ namespace RoadStyleIntoKorea {internal static class RefreshPolicy {
   Geometry.SameCurve(a.m_Right.m_Left,b.m_Right.m_Left)&&Geometry.SameCurve(a.m_Right.m_Right,b.m_Right.m_Right)&&Geometry.SameCurve(a.m_Middle,b.m_Middle)&&
   math.all(math.abs(a.m_SyncVertexTargetsLeft-b.m_SyncVertexTargetsLeft)<.000001f)&&math.all(math.abs(a.m_SyncVertexTargetsRight-b.m_SyncVertexTargetsRight)<.000001f)&&math.abs(a.m_MiddleRadius-b.m_MiddleRadius)<.001f;
  internal static bool PedestrianSide(PedestrianLaneFlags flags)=>(flags&PedestrianLaneFlags.SideConnection)!=0;
- internal const CarLaneFlags VisualFlags=CarLaneFlags.PublicOnly|CarLaneFlags.Forward|CarLaneFlags.TurnLeft|CarLaneFlags.TurnRight|CarLaneFlags.GentleTurnLeft|CarLaneFlags.GentleTurnRight|CarLaneFlags.UTurnLeft|CarLaneFlags.UTurnRight|CarLaneFlags.Forbidden|CarLaneFlags.SideConnection|CarLaneFlags.Twoway|CarLaneFlags.LeftLimit|CarLaneFlags.RightLimit;
+ internal const CarLaneFlags VisualFlags=CarLaneFlags.Invert|CarLaneFlags.Highway|CarLaneFlags.PublicOnly|CarLaneFlags.Forward|CarLaneFlags.TurnLeft|CarLaneFlags.TurnRight|CarLaneFlags.GentleTurnLeft|CarLaneFlags.GentleTurnRight|CarLaneFlags.UTurnLeft|CarLaneFlags.UTurnRight|CarLaneFlags.Forbidden|CarLaneFlags.SideConnection|CarLaneFlags.Twoway|CarLaneFlags.LeftLimit|CarLaneFlags.RightLimit;
  internal static HashSet<T> DirectScope<T>(IEnumerable<T> roots,Func<T,IEnumerable<T>> neighbors){var seeds=new List<T>(roots);var result=new HashSet<T>(seeds);foreach(var seed in seeds)foreach(var neighbor in neighbors(seed))result.Add(neighbor);return result;}
  // Pedestrian path height is maintained by the walk-height queue. Native lane
  // replacement may retain that height without the old entity's WalkBase stamp.
@@ -47,14 +47,17 @@ namespace RoadStyleIntoKorea {internal static class RefreshPolicy {
   return Geometry.SameCurve(x,y)||Geometry.SameCurve(x,Geometry.Reverse(y));
  }
  internal static bool LanesChanged(List<(Bezier4x3 Curve,Entity Prefab,float Width,bool Pedestrian)> previous,List<(Bezier4x3 Curve,Entity Prefab,float Width,bool Pedestrian)> current)=>!SameLanes(previous,current);
- internal static bool SameLanes(List<(Bezier4x3 Curve,Entity Prefab,float Width,bool Pedestrian)> previous,List<(Bezier4x3 Curve,Entity Prefab,float Width,bool Pedestrian)> current){
+ internal static bool SameLanes(List<(Bezier4x3 Curve,Entity Prefab,float Width,bool Pedestrian)> previous,List<(Bezier4x3 Curve,Entity Prefab,float Width,bool Pedestrian)> current,
+   List<(CarLaneFlags Flags,bool Reverse,int Limit)> before=null,List<(CarLaneFlags Flags,bool Reverse,int Limit)> after=null){
+  // Match the rules with the actual lane, even if the game reordered the buffer.
+  bool Matches(int i,int j)=>(before==null||before[i].Equals(after[j]))&&SamePaintLane(previous[i],current[j]);
   if(previous.Count!=current.Count)return false;
   // Native lane buffers usually keep their order. Avoid the quadratic matching
   // and allocation for the overwhelmingly common unchanged-order case.
-  bool ordered=true;for(int i=0;i<previous.Count;i++){var a=previous[i];var b=current[i];if(!SamePaintLane(a,b)){ordered=false;break;}}
+  bool ordered=true;for(int i=0;i<previous.Count;i++){if(!Matches(i,i)){ordered=false;break;}}
   if(ordered)return true;
   var matched=new bool[current.Count];
-  foreach(var a in previous){bool found=false;for(int i=0;i<current.Count;i++){var b=current[i];if(!matched[i]&&SamePaintLane(a,b)){matched[i]=true;found=true;break;}}if(!found)return false;}return true;
+  for(int j=0;j<previous.Count;j++){bool found=false;for(int i=0;i<current.Count;i++){if(!matched[i]&&Matches(j,i)){matched[i]=true;found=true;break;}}if(!found)return false;}return true;
  }
 }}
 

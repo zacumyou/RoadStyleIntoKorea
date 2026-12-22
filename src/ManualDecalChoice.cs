@@ -4,6 +4,7 @@ namespace RoadStyleIntoKorea {
  public struct ManualDecalChoice:IBufferElementData,ISerializable {
   internal const int BridgeJoint=11, Chevron=12, Modular=13, ChevronGap=14;
   internal static bool IsTransverse(int kind)=>kind==8||kind==BridgeJoint;
+  // Road chevrons use v9 Direction.x for driver-right metres, Direction.y=2 reads placement-time offsets. Older rows never follow wall edits.
   public bool AutomaticSign;
   // Junction hits can extend beyond the end of the owning road's curve.
   public float SignAlong;
@@ -66,7 +67,7 @@ namespace RoadStyleIntoKorea {
     return;
    }
    Symbol=math.clamp(Symbol,0,Kind==Chevron?7:Kind==BridgeJoint?0:Kind==8?1:Kind==5?38:
-    Kind==6?RoadSignPolicy.TextValueCount-1:Kind==7?(v>=7?7:6):9);
+    Kind==6?RoadSignPolicy.TextValueCount-1:Kind==7?(v>=7?7:6):Kind==2?13:9);
   }
  }
 }

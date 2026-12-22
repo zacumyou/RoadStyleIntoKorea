@@ -10,7 +10,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void BeginDrawnWork(Entity owner){
   if(drawnWork!=null)throw new InvalidOperationException("Concurrent drawn line restore");
   drawnWorkStarted=System.Diagnostics.Stopwatch.GetTimestamp();drawnWorkSteps=0;drawnRegistrationWait=0;
-  drawnWorkOwner=owner;drawnWorkPrefab=Prefab(owner);drawnWorkChoices=ChoiceBuffer<DrawnLineChoice>(owner);drawnWorkManual=ChoiceBuffer<ManualDecalChoice>(owner);
+  shoulderWorkInvalid=false;drawnWorkOwner=owner;drawnWorkPrefab=Prefab(owner);drawnWorkChoices=ChoiceBuffer<DrawnLineChoice>(owner);drawnWorkManual=ChoiceBuffer<ManualDecalChoice>(owner);
   LineFrame(owner,out drawnOrigin,out drawnForward,out drawnLength,out drawnWidth);drawnRoad=IsRoad(owner);drawnCurve=drawnRoad?CurveOf(owner):default;
   drawnManualChanged=manualGeometryChanged;drawnWork=new FrameSteps(BuildDrawnLineSteps(owner).GetEnumerator());TestTrace.Count("manual.drawnWorkStarted");
  }
@@ -32,6 +32,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  internal static bool SameManualChoice(ManualDecalChoice a,ManualDecalChoice b)=>a.Kind==b.Kind&&a.Symbol==b.Symbol&&a.T.Equals(b.T)&&a.Offset.Equals(b.Offset)&&a.Height.Equals(b.Height)&&a.Width.Equals(b.Width)&&a.Reverse==b.Reverse&&a.NodePlacement==b.NodePlacement&&a.LocalPosition.Equals(b.LocalPosition)&&a.Direction.Equals(b.Direction);
  bool DrawnWorkCurrent()=>DrawnWorkInvalidReason()==null;
  string DrawnWorkInvalidReason(){
+  if(shoulderWorkInvalid)return "shoulder-run";
   var owner=drawnWorkOwner;if(!LineOwner(owner))return "owner-invalid";
   if(Prefab(owner)!=drawnWorkPrefab||IsRoad(owner)!=drawnRoad)return "prefab-or-type";
   LineFrame(owner,out var origin,out var forward,out var length,out var width);

@@ -21,7 +21,7 @@ namespace RoadStyleIntoKorea {
   internal string ModularFailure="";
   Entity modularRoad;
   SignRoad modularLayout;
-  EdgeGeometry modularShape;
+  SignSurface modularShape;
   int modularRevision;
   internal string ModularIcons(){
    var icons=new Dictionary<string,string>();var ps=World.GetExistingSystemManaged<PrefabSystem>();
@@ -32,14 +32,48 @@ namespace RoadStyleIntoKorea {
    }
    return Newtonsoft.Json.JsonConvert.SerializeObject(icons);
   }
+  // Snapshot only the four edge curves used by BuildSignRoad, the traffic axis and
+  // the composition. Avoid boxed EdgeGeometry comparisons on every hover frame.
+  bool SignRoadUnchanged(Entity road,SignSurface expected){
+   if(!IsRoad(road)||!EntityManager.HasComponent<EdgeGeometry>(road)||!EntityManager.HasComponent<Curve>(road)||InvisibleStyleEdge(road))return false;
+   return expected.Matches(this,road,EntityManager.GetComponentData<EdgeGeometry>(road));
+  }
+  readonly struct SignSurface {
+   readonly EdgeGeometry shape;
+   readonly Entity composition;
+   readonly Colossal.Mathematics.Bezier4x3 axis;
+   static Entity CompositionOf(StyleSystem s,Entity road)=>s.EntityManager.HasComponent<Composition>(road)?
+    s.EntityManager.GetComponentData<Composition>(road).m_Edge:Entity.Null;
+   internal SignSurface(StyleSystem s,Entity road,EdgeGeometry geometry){
+    shape=geometry;composition=CompositionOf(s,road);axis=s.modularLayout.Axis.Curve;
+   }
+   internal bool Matches(StyleSystem s,Entity road,EdgeGeometry current)=>
+    Geometry.ExactCurve(shape.m_Start.m_Left,current.m_Start.m_Left)&&Geometry.ExactCurve(shape.m_Start.m_Right,current.m_Start.m_Right)&&
+    Geometry.ExactCurve(shape.m_End.m_Left,current.m_End.m_Left)&&Geometry.ExactCurve(shape.m_End.m_Right,current.m_End.m_Right)&&
+    composition==CompositionOf(s,road)&&Geometry.ExactCurve(axis,s.CurveOf(road));
+  }
+  // Explicit inspection only. Never block unrelated road styles or city restoration.
+  internal int MissingSignParts(out int total){
+   var names=new HashSet<string>(StringComparer.Ordinal);
+   names.UnionWith(ModularSignCatalog.Names);names.UnionWith(ModularSignCatalog.LargeNames);
+   names.UnionWith(ModularSignCatalog.LedNames);names.UnionWith(ModularSignCatalog.LargeLedNames);
+   names.Remove("");
+   SignPlan.AddMounts(names);
+   for(int mount=0;mount<4;mount++)foreach(int size in new[]{0,ModularSignSpec.Large})
+    SignParts(ModularSignSpec.Pack(mount,Array.IndexOf(ModularSignCatalog.Names,"CSKRSpeedLimitPanel50"),0)|size,
+     2.05f,(name,offset)=>names.Add(name));
+   total=names.Count;int missing=0;
+   foreach(var name in names)if(!RoadSignReady(name))missing++;
+   return missing;
+  }
   bool ModularTool(Entity road,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer overlay,bool apply,bool reset,bool freeSign,SocketPick socket=default){
    if(EditingSign)return true;
    ModularTarget=0;
-   if(!IsRoad(road)||!EntityManager.HasComponent<EdgeGeometry>(road)||InvisibleStyleEdge(road))return false;
+   if(!IsRoad(road)||!EntityManager.HasComponent<EdgeGeometry>(road)||!EntityManager.HasComponent<Curve>(road)||InvisibleStyleEdge(road))return false;
    var shape=EntityManager.GetComponentData<EdgeGeometry>(road);
-   if(modularRoad!=road||modularRevision!=toolRevision||!shape.Equals(modularShape)){
+   if(modularRoad!=road||modularRevision!=toolRevision||!modularShape.Matches(this,road,shape)){
     modularLayout=BuildSignRoad(road,shape);
-    modularRoad=road;modularShape=shape;modularRevision=toolRevision;
+    modularRoad=road;modularShape=new SignSurface(this,road,shape);modularRevision=toolRevision;
    }
    var modularCenter=modularLayout.Axis;
    if(modularLayout.Drives.Count==0)return false;
@@ -128,12 +162,22 @@ namespace RoadStyleIntoKorea {
     if(!ReadyToInstall(choice)){ModularFailure="asset";return false;}
    }
    ModularFailure="";
+   QueueSign(road,modularShape,old,choice,reset,attaching,host,pos,pointer,desired,socketHeight);
+   return true;
+  }
+  void QueueSign(Entity road,SignSurface shape,ManualDecalChoice old,ManualDecalChoice choice,bool reset,
+   bool attaching,Entity host,float3 pos,float pointer,float desired,float socketHeight){
    localStyleCommands.Enqueue(()=>{
-    if(!IsRoad(road)||old.Kind!=0&&!EditCurrent(road,old,out _))return;
+    if(!SignRoadUnchanged(road,shape)||old.Kind!=0&&!EditCurrent(road,old,out _)){
+     ModularFailure="changed";return;
+    }
+    if(!reset&&!ReadyToInstall(choice)){ModularFailure="asset";return;}
     if(attaching){
-     if(SocketHost(road,pos,SocketMatch,out _)!=host)return;
+     if(SocketHost(road,pos,SocketMatch,out var baseNow)!=host||math.distancesq(pos,baseNow)>.0001f){
+      ModularFailure="changed";return;
+     }
      if(!SocketSlot(road,host,pos,pointer,desired,choice.Symbol,reset,out var current,out float checkedHeight)||
-        !current.SignKey.Equals(old.SignKey)||math.abs(checkedHeight-socketHeight)>.001f)return;
+        !current.SignKey.Equals(old.SignKey)||math.abs(checkedHeight-socketHeight)>.001f){ModularFailure="changed";return;}
     }
     if(!EntityManager.HasBuffer<ManualDecalChoice>(road)){if(reset)return;EntityManager.AddBuffer<ManualDecalChoice>(road);}
     var list=EntityManager.GetBuffer<ManualDecalChoice>(road);
@@ -153,7 +197,6 @@ namespace RoadStyleIntoKorea {
     if(attaching)TestTrace.Event("SOCKET_APPLY",$"road={road} host={host} prefab={Prefab(host)} remove={reset} height={socketHeight} spec={choice.Symbol}");
     MarkUserWork(road);manualDirty.Add(road);targetedActive=true;
    });
-   return true;
   }
   // A batch occupies one continuous vertical interval. Persist ordinary sockets
   // so that each height can still be picked, changed and removed independently.
@@ -206,8 +249,9 @@ namespace RoadStyleIntoKorea {
    return true;
   }
   void QueueSockets(Entity road,Entity host,float3 pos,SocketBatch batch){
+   var expected=modularShape;
    localStyleCommands.Enqueue(()=>{
-    if(!IsRoad(road)||SocketHost(road,pos,SocketMatch,out var current)!=host||
+    if(!SignRoadUnchanged(road,expected)||SocketHost(road,pos,SocketMatch,out var current)!=host||
        math.distancesq(pos,current)>.0001f){ModularFailure="changed";return;}
     float top=SocketTop(host);
     if(batch.Span.y>top+.00001f||!SocketSpace(road,host,pos,top,batch.Span)){

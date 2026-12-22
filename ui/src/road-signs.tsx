@@ -20,12 +20,12 @@ const signIcons$=bindValue<string>('RoadStyleIntoKorea','signIcons','{}');
 const brush$=bindValue<number>('RoadStyleIntoKorea','brush',0);
 export const textSigns=[['버스전용','Bus only'],['어린이','Children'],['도시대교','City / bridge'],['입구','Entrance'],['출구','Exit'],['고속도로','Expressway'],['진입금지','No entry'],['일방통행','One way'],['보호구역','Protection zone'],['천천히','Slow'],['비보호','Unprotected turn'],['하이패스','Hi-pass'],['톨게이트','Toll gate'],['화물차','Truck'],['노인','Elderly'],['공항','Airport'],['장애인','Disabled'],['주차장','Parking lot']];
 export function signName(speed:boolean,value:number,ko:boolean,t:LocalText){const index=speed?value%13:textIndex(value);return speed?(index===0?(t("RSIK.UI.RoadSpeed")):index*10+'\u00a0km/h'):t('RSIK.UI.Sign.'+index);}
-export const symbolKeys=['Straight','Left','Right','StraightLeft','StraightRight','LeftRight','StraightLeftRight','DiagonalLeft','DiagonalRight','LeftUTurn','UTurnMarking','DiamondMarking'];
-export const symbolIcons=['Straight','Left','Right','StraightLeft','StraightRight','LeftRight','StraightLeftRight','DiagonalLeft','DiagonalRight','LeftUTurn','UTurn'];
+export const symbolKeys=['Straight','Left','Right','StraightLeft','StraightRight','LeftRight','StraightLeftRight','DiagonalLeft','DiagonalRight','LeftUTurn','UTurnMarking','DiamondMarking','NoLeft','NoRight','NoStraight','NoUTurn'];
+export const symbolIcons=['Straight','Left','Right','StraightLeft','StraightRight','LeftRight','StraightLeftRight','DiagonalLeft','DiagonalRight','LeftUTurn','UTurn','Diamond','NoLeft','NoRight','NoStraight','NoUTurn'];
 export function RoadSigns({motion,speed,symbols=false,ko,anchor,placementKey}:{motion:ReturnType<typeof useSurfaceMotion<string>>["props"];speed:boolean,symbols?:boolean,ko:boolean,anchor:React.RefObject<HTMLDivElement>,placementKey:string}){
  const {translate}=useLocalization();const t=localize(translate,ko);
  const icons=JSON.parse(useValue(signIcons$)||'{}') as Record<string,string>;
- const value=useValue(brush$),[query,setQuery]=useState('');const count=symbols?12:speed?13:textSigns.length,index=symbols?value:speed?value%count:textIndex(value),size=speed?Math.floor(value/count):textGroup(value);
+ const value=useValue(brush$),[query,setQuery]=useState('');const count=symbols?symbolKeys.length:speed?13:textSigns.length,index=symbols?value:speed?value%count:textIndex(value),size=speed?Math.floor(value/count):textGroup(value);
  const {recent,remember}=useRecent('text-signs',id=>textSigns.some((_,i)=>String(i)===id));
  const choose=(v:number)=>{if(!speed&&!symbols)remember(String(textIndex(v)));trigger('RoadStyleIntoKorea',symbols?'symbolBrush':speed?'speedBrush':'textBrush',v);};
  useEffect(()=>()=>{trigger('RoadStyleIntoKorea','signFocus',false);},[]);
@@ -52,7 +52,8 @@ export function RoadSigns({motion,speed,symbols=false,ko,anchor,placementKey}:{m
  const showRecent=hasHistory&&recentOnly&&!fav.only;
  const shown=showRecent?recent.map(Number).filter(i=>results.includes(i)):results;
  function renderSign(i:number){
-  const label=symbols?t('RSIK.UI.'+symbolKeys[i]):signName(speed,i,ko,t);
+  // The grid supplies a catalog index. Only the brush hint receives a saved width-coded ID.
+  const label=symbols?t('RSIK.UI.'+symbolKeys[i]):speed?signName(true,i,ko,t):t('RSIK.UI.Sign.'+i);
   const icon=symbols?(i===11?'coui://rsik/HintDiamond.svg':'coui://rsik/HintArrow'+symbolIcons[i]+'.svg')
    :speed?(i===0?autoIcon:undefined):icons[textValue(i,size)]||placeholderIcon;
   return <AssetCard key={i} id={assetId(i)} fav={fav} label={label} icon={icon} fallback={placeholderIcon} selected={index===i}

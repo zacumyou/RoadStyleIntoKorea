@@ -53,7 +53,7 @@ Open **Road facilities → Traffic signs** and hover over a road for suggestions
 
 ## Build
 
-This source snapshot corresponds to 0.1.566. Both asset packs are maintained separately.
+This source snapshot corresponds to 0.1.593. Both asset packs are maintained separately.
 
 Requires Windows, the official Cities: Skylines II modding toolchain (with its CSII_* environment variables), .NET SDK, .NET Framework 4.8 targeting support, and Node.js 18+.
 

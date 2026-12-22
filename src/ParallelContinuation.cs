@@ -13,7 +13,7 @@ namespace RoadStyleIntoKorea {
    internal Bezier4x3 Incoming;
   }
   struct EndMatch {
-   internal bool Found;
+   internal bool Found,Through;
    internal float Error;
    internal Bezier4x3 Incoming;
   }
@@ -131,7 +131,7 @@ namespace RoadStyleIntoKorea {
   }
   EndMatch FindContinuation(Entity owner,Entity asset,Bezier4x3 outgoing){
    var result=new EndMatch();var point=outgoing.a;
-   var lo=EndCell(point-16.2f);var hi=EndCell(point+16.2f);
+   var lo=EndCell(point-24.2f);var hi=EndCell(point+24.2f);
    var edge=EntityManager.GetComponentData<Edge>(owner);
    var shape=EntityManager.GetComponentData<EdgeGeometry>(owner);
    float startDistance=EndSectionDistance(shape,true,point),endDistance=EndSectionDistance(shape,false,point);
@@ -144,9 +144,9 @@ namespace RoadStyleIntoKorea {
     if(!installedEnds.TryGetValue(new int2(x,z),out var ends))continue;
     foreach(var end in ends){
      if(end.Asset!=asset)continue;
-     float error=ParallelHoverGeometry.ContinuationError(end.Incoming,outgoing);
+     float error=ParallelHoverGeometry.ContinuationError(end.Incoming,outgoing,degree==2);
      if(!math.isfinite(error)||(result.Found&&error>=result.Error)||!SourceMatches(end,owner,node,neighbour,degree)||OccupiedEnd(end))continue;
-     result=new EndMatch{Found=true,Error=error,Incoming=end.Incoming};
+     result=new EndMatch{Found=true,Through=degree==2,Error=error,Incoming=end.Incoming};
     }
    }
    return result;
@@ -165,7 +165,7 @@ namespace RoadStyleIntoKorea {
     var node=start?edge.m_Start:edge.m_End;
     int degree=NeighbourAt(node,owner,out var neighbour);
     if(degree!=1&&degree!=2)return;
-    var lo=EndCell(math.min(left,right)-17f);var hi=EndCell(math.max(left,right)+17f);
+    var lo=EndCell(math.min(left,right)-25f);var hi=EndCell(math.max(left,right)+25f);
     for(int x=lo.x;x<=hi.x;x++)for(int z=lo.y;z<=hi.y;z++){
      if(!installedEnds.TryGetValue(new int2(x,z),out var ends))continue;
      foreach(var end in ends){
@@ -177,7 +177,7 @@ namespace RoadStyleIntoKorea {
       var first=Between(shape.m_Start.m_Left,shape.m_Start.m_Right,t,0);
       var last=Between(shape.m_End.m_Left,shape.m_End.m_Right,t,0);
       var outward=RenderReusePolicy.Raise(start?first:Geometry.Reverse(last),ParallelHeight);
-      if(!math.isfinite(ParallelHoverGeometry.ContinuationError(end.Incoming,outward))||
+      if(!math.isfinite(ParallelHoverGeometry.ContinuationError(end.Incoming,outward,degree==2))||
          !SourceMatches(end,owner,node,neighbour,degree)||OccupiedEnd(end))continue;
       int i=0;while(i<paths.Extensions.Count&&math.abs(paths.Extensions[i].CrossFraction-t)*math.length(span)>.02f)i++;
       if(i<used)continue;
@@ -213,7 +213,7 @@ namespace RoadStyleIntoKorea {
     var outgoing=start?continuedPlacement[index]:Geometry.Reverse(continuedPlacement[index]);
     var incoming=match.Incoming;
     // Recheck the fitted world heights. Only the winner has its deck mesh sampled.
-    if(!math.isfinite(ParallelHoverGeometry.ContinuationError(incoming,outgoing)))return;
+    if(!math.isfinite(ParallelHoverGeometry.ContinuationError(incoming,outgoing,match.Through)))return;
     previewConnections.Add(incoming.d);
     var delta=outgoing.a-incoming.d;
     var tangent=math.normalizesafe(outgoing.b-outgoing.a);

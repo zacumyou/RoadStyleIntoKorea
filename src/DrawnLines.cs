@@ -19,7 +19,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  internal string LineAssetStatus=>assets.Get(DrawnLinePolicy.Assets[SelectedLineStyle])==Entity.Null?"line.missing":"";
  internal int LineBrush;internal void CycleLineBrush(){LineBrush=(LineBrush+1)%DrawnLinePolicy.LineCount;}
  internal void CancelLineDrag(){lineDragIndex=-1;strokeDrag=null;}
- internal void EndLineEdit(){lineEditSession++;CancelLineDrag();CancelFillEdit();LineFillHint="";fillPreview.Clear();fillRevision=-1;redPavingMode=false;RedPavingHint="";routeRevision=-1;lineRoute.Clear();lineMutationPending=false;lineStarted=false;lineDragIndex=-1;lineContext=Entity.Null;freePointLanes.Clear();linePoints.Clear();lineOwners.Clear();lineHits.Clear();}
+ internal void EndLineEdit(){CancelShoulderStroke();hoverFork=null;lineEditSession++;CancelLineDrag();CancelFillEdit();LineFillHint="";fillPreview.Clear();fillRevision=-1;redPavingMode=false;RedPavingHint="";routeRevision=-1;lineRoute.Clear();lineMutationPending=false;lineStarted=false;lineDragIndex=-1;lineContext=Entity.Null;freePointLanes.Clear();linePoints.Clear();lineOwners.Clear();lineHits.Clear();}
  bool LineOwner(Entity e)=>Live(e)&&(GuideRoad(e)||GuideNode(e));
  internal Entity LineTarget(Entity hit,Entity owner,bool colorGuide=false){
   bool Allowed(Entity e)=>colorGuide?LineOwner(e):Live(e)&&(IsRoad(e)||SafeNode(e));
@@ -33,8 +33,13 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   width=1;length=1;forward=new float3(0,0,1);
   if(EntityManager.HasComponent<Edge>(owner)){
    var c=CurveOf(owner);origin=c.a;forward=math.normalizesafe(new float3(c.d.x-c.a.x,0,c.d.z-c.a.z),forward);length=math.max(1,math.distance(c.a.xz,c.d.xz));
-   if(EntityManager.HasComponent<Composition>(owner)){var cp=EntityManager.GetComponentData<Composition>(owner).m_Edge;if(EntityManager.HasComponent<Game.Prefabs.NetCompositionData>(cp))width=math.max(1,EntityManager.GetComponentData<Game.Prefabs.NetCompositionData>(cp).m_Width);}
+   width=StrokeWidth(owner);
   }else origin=EntityManager.GetComponentData<Node>(owner).m_Position;
+ }
+ float StrokeWidth(Entity owner){
+  float width=1;
+  if(EntityManager.HasComponent<Composition>(owner)){var cp=EntityManager.GetComponentData<Composition>(owner).m_Edge;if(EntityManager.HasComponent<Game.Prefabs.NetCompositionData>(cp))width=math.max(1,EntityManager.GetComponentData<Game.Prefabs.NetCompositionData>(cp).m_Width);}
+  return width;
  }
  Bezier4x3 LineTransform(Entity owner,Bezier4x3 c,bool encode){
   LineFrame(owner,out var o,out var f,out float length,out float width);var left=Geometry.Left(f);

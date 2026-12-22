@@ -21,8 +21,115 @@ namespace RoadStyleIntoKorea {
    var path=new List<IntPoint>{Point(a),Point(b),Point(c)};
    Positive(path);deck.Add(path);
   }
+  internal void Ribbon(Bezier4x3 left,Bezier4x3 right){
+   var a=left.a;var b=right.a;
+   for(int i=1;i<=32;i++){
+    var c=Geometry.Position(left,i/32f);var d=Geometry.Position(right,i/32f);
+    Triangle(a,b,d);Triangle(a,d,c);a=c;b=d;
+   }
+  }
   static bool Straight(Bezier4x3 c)=>math.distancesq(c.b,math.lerp(c.a,c.d,1f/3))<1e-6f&&math.distancesq(c.c,math.lerp(c.a,c.d,2f/3))<1e-6f;
   static int Steps(Bezier4x3 c)=>math.clamp((int)math.ceil((math.distance(c.a,c.b)+math.distance(c.b,c.c)+math.distance(c.c,c.d))/1.5f),4,96);
+  // Two half-sections of an arm start together, then diverge towards
+  // neighbouring arms. Only their inner seams can bound the central pavement.
+  List<IntPoint> core;
+  internal bool AddCore(List<(Bezier4x3 A,Bezier4x3 B)> arms,bool requireCenter=true){
+   if(arms.Count<3||arms.Count>8)return false;
+   bool Close(float3 a,float3 b)=>math.distancesq(a,b)<.05f*.05f;
+   var path=new List<IntPoint>();var used=new bool[arms.Count];
+   var first=arms[0].A.d;var end=first;
+   void Append(Bezier4x3 c){
+    for(int i=0;i<32;i++)path.Add(Point(Geometry.Position(c,i/32f)));
+   }
+   for(int k=0;k<arms.Count;k++){
+    int next=-1;bool flip=false;
+    for(int i=0;i<arms.Count;i++){
+     if(used[i])continue;
+     var pair=arms[i];
+     if(!Close(pair.A.a,pair.B.a))return false;
+     if(k==0&&i!=0)continue;
+     if(!Close(pair.A.d,end)&&!Close(pair.B.d,end))continue;
+     if(next!=-1)return false;
+     next=i;flip=Close(pair.B.d,end);
+    }
+    if(next<0)return false;
+    used[next]=true;
+    var a=arms[next].A;var b=arms[next].B;
+    Append(Geometry.Reverse(flip?b:a));Append(flip?a:b);
+    end=flip?a.d:b.d;
+   }
+   if(!Close(end,first))return false;
+   var clean=Clipper.CleanPolygon(path,2);
+   var loop=clean.ConvertAll(p=>new float2(p.X*.001f,p.Y*.001f));
+   if(!PolygonFillGeometry.Valid(loop)||(requireCenter&&!PolygonFillGeometry.Contains(loop,float2.zero)))return false;
+   Positive(path);core=path;deck.Add(core);return true;
+  }
+  internal bool InCore(float2 p){
+   if(core==null)return false;
+   var at=new IntPoint((long)math.round(1000*p.x),(long)math.round(1000*p.y));
+   return Clipper.PointInPolygon(at,core)!=0;
+  }
+  internal static bool PaintedPair(Bezier4x3 a,Bezier4x3 b,float limit,out Bezier4x3 x,out Bezier4x3 y){
+   x=a;y=b;
+   if(math.min(math.distancesq(a.d,b.a),math.distancesq(a.d,b.d))<
+      math.min(math.distancesq(a.a,b.a),math.distancesq(a.a,b.d)))x=Geometry.Reverse(a);
+   if(math.distancesq(x.a,b.d)<math.distancesq(x.a,b.a))y=Geometry.Reverse(b);
+   if(math.distance(x.a.xz,y.a.xz)>.35f||math.abs(x.a.y-y.a.y)>.45f)return false;
+   var d=x.d.xz-y.d.xz;float gap=math.length(d);
+   if(gap<.55f||gap>limit||math.abs(x.d.y-y.d.y)>1.25f)return false;
+   var u=x.d.xz-x.a.xz;var v=y.d.xz-y.a.xz;
+   var axis=math.normalizesafe(u+v);
+   if(math.abs(math.dot(axis,d))>gap*.7f||math.min(math.length(u),math.length(v))<2||
+      math.max(math.length(u),math.length(v))>128||math.dot(math.normalizesafe(u),math.normalizesafe(v))<.60f)return false;
+   float prev=0;int side=0;
+   for(int i=1;i<=8;i++){
+    var p=Geometry.Position(x,i/8f);var q=Geometry.Position(y,i/8f);
+    float spread=PolygonFillGeometry.Cross(axis,p.xz-q.xz);
+    if(math.abs(p.y-q.y)>1.25f||math.abs(spread)+.35f<prev)return false;
+    if(math.abs(spread)>.2f){
+     int sign=spread>0?1:-1;if(side!=0&&side!=sign)return false;
+     side=sign;
+    }
+    prev=math.abs(spread);
+   }
+   return side!=0;
+  }
+  // Match the two painted sides to distinct travel lanes. Neither line
+  // direction nor the order of lanes in the buffer indicates traffic flow.
+  internal static bool MatchPaint(Bezier4x3 x,Bezier4x3 y,float wx,float wy,List<Bezier4x3> paint,out Bezier4x3 a,out Bezier4x3 b){
+   a=x;b=y;
+   if(paint.Count>48)return false;
+   bool Adjacent(Bezier4x3 lane,Bezier4x3 mark,float half){
+    var delta=Geometry.Position(lane,.5f)-Geometry.Position(mark,.5f);
+    return math.abs(math.length(delta.xz)-half)<.75f&&math.abs(delta.y)<.55f&&
+           math.abs(math.distance(lane.a.xz,mark.a.xz)-half)<.6f&&
+           math.abs(math.distance(lane.d.xz,mark.d.xz)-half)<.6f&&
+           math.abs(lane.a.y-mark.a.y)<.55f&&math.abs(lane.d.y-mark.d.y)<.55f;
+   }
+   float best=1.5f;bool found=false;
+   foreach(var p in paint){
+    var u=math.distancesq(p.a.xz,x.a.xz)<math.distancesq(p.d.xz,x.a.xz)?p:Geometry.Reverse(p);
+    if(!Adjacent(x,u,wx*.5f))continue;
+    foreach(var q in paint){
+     var v=math.distancesq(q.a.xz,y.a.xz)<math.distancesq(q.d.xz,y.a.xz)?q:Geometry.Reverse(q);
+     if(!Adjacent(y,v,wy*.5f)||!PaintedPair(u,v,128,out var left,out var right))continue;
+     float error=math.abs(math.distance(left.d.xz,right.d.xz)-(math.distance(x.d.xz,y.d.xz)-(wx+wy)*.5f));
+     if(error>=best)continue;
+     best=error;a=left;b=right;found=true;
+    }
+   }
+   return found;
+  }
+  internal bool FitsDeck(List<float2> outline){
+   var path=outline.ConvertAll(p=>new IntPoint((long)math.round(p.x*1000),(long)math.round(p.y*1000)));
+   Positive(path);
+   var expanded=new ClipperOffset();expanded.AddPath(path,JoinType.jtRound,EndType.etClosedPolygon);
+   var tree=new PolyTree();expanded.Execute(ref tree,400);var margin=Clipper.ClosedPathsFromPolyTree(tree);
+   if(margin.Count!=1)return false;
+   foreach(var outside in Clip(margin,deck,ClipType.ctDifference))
+    if(System.Math.Abs(Clipper.Area(outside))>10000)return false;
+   return true;
+  }
   internal void MergeDeck(){
    var merged=Clip(deck,new List<List<IntPoint>>(),ClipType.ctUnion);
    deck.Clear();deck.AddRange(merged);
@@ -65,6 +172,15 @@ namespace RoadStyleIntoKorea {
    }
    Positive(p);traffic.Add(p);
   }
+  // Positive local X is driver-right, positive local Y is forward.
+  // The hatch renderer adds its own 45 degrees to the stored rotation.
+  internal static float? ForkRotation(Bezier4x3 a,Bezier4x3 b){
+   var u=math.normalizesafe(Geometry.Tangent(a,.5f).xz);
+   var v=math.normalizesafe(Geometry.Tangent(b,.5f).xz);
+   if(math.dot(u,v)<.55f)return null;
+   var forward=u+v;
+   return PolygonFillGeometry.NormalizeAngle(math.degrees(math.atan2(-forward.x,forward.y)));
+  }
   internal static bool Orient(Lane a,Lane b,float limit,out Bezier4x3 x,out Bezier4x3 y){
    x=a.Curve;y=b.Curve;
    float start=math.distance(x.a.xz,y.a.xz),end=math.distance(x.d.xz,y.d.xz);
@@ -99,6 +215,10 @@ namespace RoadStyleIntoKorea {
    }
    if(best==null||area>4096e6)return null;
    var clean=Clipper.CleanPolygon(best,5);
+   // A four-way split shares the owner's 128 saved sides across three
+   // wedges. Use 12 mm cleanup only for dense outlines, within the
+   // 50 mm traffic allowance. Keep the original save limit.
+   if(clean.Count>42)clean=Clipper.CleanPolygon(best,12);
    if(clean.Count>64)return null;
    var result=new List<float2>(clean.Count);
    foreach(var v in clean)result.Add(new float2(v.X*.001f,v.Y*.001f));

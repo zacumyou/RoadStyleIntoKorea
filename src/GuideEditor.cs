@@ -10,7 +10,7 @@ using UnityEngine;
 namespace RoadStyleIntoKorea {
  public partial class StyleSystem {
   sealed class GuideCandidate {internal Bezier4x3 Source,Paint;internal CarLaneFlags Flags;internal int SourceLanes;internal bool Automatic;internal Geometry.Arc Arc;internal GuideChoice Route;}
-  struct GuideCommand {internal Entity Node;internal GuideChoice Choice;internal int Kind;internal bool Crosswalks;}
+  struct GuideCommand {internal bool FromDrag;internal Entity Node;internal GuideChoice Choice;internal int Kind;internal bool Crosswalks;}
   readonly WorkQueue<GuideCommand> guideCommands=new WorkQueue<GuideCommand>();
   readonly HashSet<Entity> guideDirty=new HashSet<Entity>();
   readonly Dictionary<Entity,Record> guideRecords=new Dictionary<Entity,Record>();

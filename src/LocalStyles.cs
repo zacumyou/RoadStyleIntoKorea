@@ -8,11 +8,26 @@ namespace RoadStyleIntoKorea {
   readonly WorkQueue<Action> localStyleCommands=new WorkQueue<Action>();
   bool TickLocalStyles(){using(TestTrace.Measure("LocalStyles.TickLocalStyles")){{
    try{userCommandScope=true;if(TickCrossingDistanceEdits())return true;}finally{userCommandScope=false;}
-   if(localStyleCommands.Count==0)return false;
-   EntityManager.CompleteAllTrackedJobs();
-   try{userCommandScope=true;localStyleCommands.Dequeue()();}catch(Exception traceError){TestTrace.Event("ERROR", "LocalStyles.cs "+traceError);}finally{userCommandScope=false;}
-   return true;
+   if(localStyleCommands.Count==0)return TickNewRoadStyles();
+   RunLocalStyle(Entity.Null);return true;
   }}}
+  void RunLocalStyle(Entity fresh){
+   EntityManager.CompleteAllTrackedJobs();
+   try{
+    userCommandScope=true;
+    if(fresh==Entity.Null)localStyleCommands.Dequeue()();
+    else ApplyNewRoadDefaults(fresh);
+   }catch(Exception traceError){TestTrace.Event("ERROR", "LocalStyles.cs "+traceError);}
+   finally{userCommandScope=false;}
+  }
+  void ApplyNewRoadDefaults(Entity road){
+   // No enqueue/dequeue or captured callback for this same-frame operation.
+   targetedActive=true;Status="선택 범위 모두 추가 대기 / Apply local styles queued";
+   ApplyLocalLines(road,false,true,knownFresh:true);
+   ApplyLocalPaving(road,false,true);
+   if(S.Crosswalks)ApplyLocalCrossings(road,true,road);
+   ChooseApproach(road,false,true);
+  }
   internal bool LocalStyleTarget(Entity target)=>StyleRoad(target)||SafeNode(target)&&EntityManager.HasBuffer<ConnectedEdge>(target);
   internal bool ChooseLocalStyles(Entity target,bool remove,bool defaults=false,bool suppressRoadSigns=false,bool roadPhaseOnly=false){
    if(!S.Enabled||!LocalStyleTarget(target))return false;
@@ -20,67 +35,88 @@ namespace RoadStyleIntoKorea {
    bool segment=StyleRoad(target);
    if(segment){roadsHere.Add(target);var ends=EntityManager.GetComponentData<Edge>(target);nodesHere.Add(ends.m_Start);nodesHere.Add(ends.m_End);}
    else {nodesHere.Add(target);foreach(var c in EntityManager.GetBuffer<ConnectedEdge>(target,true))if(StyleRoad(c.m_Edge)&&!roadsHere.Contains(c.m_Edge))roadsHere.Add(c.m_Edge);}
+   // A restore also cancels defaults before the first choice exists, including a save this tick.
+   bool cancelled=false;
+   if(remove&&autoDue.Count>0)foreach(var road in roadsHere)cancelled|=autoDue.Remove(road);
    bool affected=!remove||localStyleCommands.Count>0;
-   foreach(var road in roadsHere)affected|=EntityManager.HasBuffer<SideRoadChoice>(road)||EntityManager.HasBuffer<DrawnLineChoice>(road)||EntityManager.HasBuffer<ManualDecalChoice>(road)||(EntityManager.HasBuffer<CurbChoice>(road)||EntityManager.HasBuffer<GutterChoice>(road));
-   foreach(var road in roadsHere)affected|=EntityManager.HasComponent<CenterChoice>(road)||EntityManager.HasComponent<EdgeChoice>(road)||EntityManager.HasComponent<CrosswalkChoice>(road)||EntityManager.HasComponent<UTurnChoice>(road)||EntityManager.HasComponent<ApproachChoice>(road)||EntityManager.HasBuffer<PavingChoice>(road);
-   foreach(var node in nodesHere)affected|=Live(node)&&EntityManager.HasBuffer<ManualDecalChoice>(node)||Live(node)&&EntityManager.HasBuffer<DrawnLineChoice>(node)||Live(node)&&EntityManager.HasBuffer<GuideChoice>(node)&&EntityManager.GetBuffer<GuideChoice>(node,true).Length>0;
-   if(!affected)return false;
+   if(!affected)foreach(var road in roadsHere){
+    if(awaitingMap.ContainsKey(road)||HasRoadStyleChoice(road)){affected=true;break;}
+   }
+   if(!affected)foreach(var node in nodesHere){
+    if(!Live(node))continue;
+    if(EntityManager.HasBuffer<ManualDecalChoice>(node)||EntityManager.HasBuffer<DrawnLineChoice>(node)||
+       EntityManager.HasBuffer<GuideChoice>(node)&&EntityManager.GetBuffer<GuideChoice>(node,true).Length>0){affected=true;break;}
+   }
+   if(!affected)return cancelled;
    foreach(var road in roadsHere){
     var owner=road;
     if(remove){
      localStyleCommands.Enqueue(()=>RemoveLocalRoad(owner,segment,target));
      continue;
     }
+    // Keep the four choices for this segment together across save and topology boundaries.
     localStyleCommands.Enqueue(()=>{
-     if(!StyleRoad(owner))return;PrepareToolTarget(owner);var ends=EntityManager.GetComponentData<Edge>(owner);
-     if(remove){EntityManager.RemoveComponent<CurbChoice>(owner);EntityManager.RemoveComponent<GutterChoice>(owner);EntityManager.RemoveComponent<RemovedPaintChoice>(owner);EnqueueCurb(owner);EntityManager.RemoveComponent<ManualDecalChoice>(owner);RemoveDrawnChoices(owner);manualDirty.Add(owner);EntityManager.RemoveComponent<CenterChoice>(owner);EntityManager.RemoveComponent<CenterPathChoice>(owner);EntityManager.RemoveComponent<EdgeChoice>(owner);EntityManager.RemoveComponent<UTurnChoice>(owner);}
-     else {
-      int center=defaults?(int)S.DefaultCenter:(int)(CenterDivided(owner)?EdgeStyle.YellowSolid:EdgeStyle.YellowDouble);
-      int edge=defaults?(int)(S.EdgeLines?S.DefaultEdge:EdgeStyle.Original):(int)S.Brush;if(!defaults&&edge<2)edge=(int)EdgeStyle.YellowSolid;
-      if(!EntityManager.HasComponent<CenterChoice>(owner))EntityManager.AddComponent<CenterChoice>(owner);
-      EntityManager.RemoveComponent<CenterPathChoice>(owner);EntityManager.SetComponentData(owner,new CenterChoice{Left=center+1,Right=center+1});
-      if(!EntityManager.HasComponent<EdgeChoice>(owner))EntityManager.AddComponent<EdgeChoice>(owner);
-      EntityManager.SetComponentData(owner,new EdgeChoice{Left=edge+1,Right=edge+1});
-      if((!defaults||S.UTurnZones)&&ManualUTurnAllowed(owner)){if(!EntityManager.HasComponent<UTurnChoice>(owner))EntityManager.AddComponent<UTurnChoice>(owner);EntityManager.SetComponentData(owner,new UTurnChoice{Position=.5f,Length=UTurnRoutePolicy.ClampLength(S.UTurnZoneLength),Automatic=true});}
-     }
-     EnqueueCenterOnly(owner);EnqueueCenterOnly(ends.m_Start);EnqueueCenterOnly(ends.m_End);
-     EnqueueEdgeOnly(owner);EnqueueEdgeOnly(ends.m_Start);EnqueueEdgeOnly(ends.m_End);InvalidateToolPreview();
+     if(!ApplyRoadChoices(owner,segment,target,defaults,suppressRoadSigns,roadPhaseOnly))return;
+     if(!defaults&&S.AutoTrafficSigns)ApplyTrafficSigns(owner,segment?Entity.Null:target,!suppressRoadSigns);
     });
-    localStyleCommands.Enqueue(()=>{
-     if(!StyleRoad(owner))return;
-     if(remove){EntityManager.RemoveComponent<PavingChoice>(owner);EnqueuePaving(owner);var e=EntityManager.GetComponentData<Edge>(owner);EnqueuePaving(e.m_Start);EnqueuePaving(e.m_End);}
-     else {bool pave=S.AutoPaving&&(!HighwayRoad(owner)||S.HighwayPaving);
-      var regions=pave?PavingRegions(owner):null;
-      ApplyBulkStructures(owner,defaults,regions);if(!pave)return;
-      var old=S.PavingBrush;try{if(defaults)S.PavingBrush=S.DefaultPaving;ApplyPavingRegions(owner,regions,true);}finally{S.PavingBrush=old;}}
-    });
-    // A drag handles its selected junction endpoints separately. Other local
-    // and new-road commands style native crossings without creating new ones.
-    if(!roadPhaseOnly&&S.Crosswalks)localStyleCommands.Enqueue(()=>{
-     if(!S.Crosswalks||!StyleRoad(owner))return;
-     var ends=EntityManager.GetComponentData<Edge>(owner);
-     bool start=segment||ends.m_Start==target,end=segment||ends.m_End==target;
-     if(!start&&!end)return;
-     var c=EntityManager.HasComponent<CrosswalkChoice>(owner)?EntityManager.GetComponentData<CrosswalkChoice>(owner):default;
-     if(start){c.Start=CrosswalkStylePolicy.Automatic;c.ForceStartArrows=false;}
-     if(end){c.End=CrosswalkStylePolicy.Automatic;c.ForceEndArrows=false;}
-     if(!EntityManager.HasComponent<CrosswalkChoice>(owner))EntityManager.AddComponent<CrosswalkChoice>(owner);
-     EntityManager.SetComponentData(owner,c);
-     crossingPlans.Clear();crossingSizes.Clear();crossingTrafficPlans.Clear();InvalidateToolPreview();
-     if(start)RefreshCrosswalkDependents(owner,ends.m_Start);
-     if(end&&(!start||ends.m_End!=ends.m_Start))RefreshCrosswalkDependents(owner,ends.m_End);
-    });
-    localStyleCommands.Enqueue(()=>{if(!StyleRoad(owner))return;ChooseApproach(owner,remove,defaults||suppressRoadSigns);
-     if(remove)EntityManager.RemoveComponent<ApproachChoice>(owner);
-     else if(!defaults&&S.AutoTrafficSigns)ApplyTrafficSigns(owner,segment?Entity.Null:target,!suppressRoadSigns);});
    }
    foreach(var node in nodesHere){if(segment&&!remove)continue;var owner=node;localStyleCommands.Enqueue(()=>{if(remove){EntityManager.RemoveComponent<RemovedPaintChoice>(owner);EntityManager.RemoveComponent<ManualDecalChoice>(owner);RemoveDrawnChoices(owner);manualDirty.Add(owner);}if(SafeNode(owner)&&(remove||IsGuideJunction(owner)))guideCommands.Enqueue(new GuideCommand{Node=owner,Kind=remove?3:1});});}
    if(!remove&&!defaults&&S.TLIKCompatibility)foreach(var node in nodesHere){var owner=node;localStyleCommands.Enqueue(()=>{if(S.TLIKCompatibility&&!StyleBlocked(owner))TrafficLightCompatibility.Apply(World,owner);});}
    targetedActive=true;Status=remove?"선택 범위 모두 복원 대기 / Restore local styles queued":"선택 범위 모두 추가 대기 / Apply local styles queued";
    return true;
   }
+  bool ApplyRoadChoices(Entity owner,bool segment,Entity target,bool defaults,bool suppressRoadSigns,bool roadPhaseOnly){
+   if(!StyleRoad(owner))return false;
+   ApplyLocalLines(owner,false,defaults);
+   ApplyLocalPaving(owner,false,defaults);
+   if(!roadPhaseOnly&&S.Crosswalks)ApplyLocalCrossings(owner,segment,target);
+   ApplyApproachOnRoad(owner,false,defaults||suppressRoadSigns);
+   return true;
+  }
+  // Called synchronously after the road guard in TickNewRoadStyles or ApplyRoadChoices.
+  // Only the former also proved that the road has no choices.
+  void ApplyLocalLines(Entity owner,bool remove,bool defaults,bool knownFresh=false){
+   PrepareToolTarget(owner);var ends=EntityManager.GetComponentData<Edge>(owner);
+   if(remove){EntityManager.RemoveComponent<CurbChoice>(owner);EntityManager.RemoveComponent<GutterChoice>(owner);EntityManager.RemoveComponent<RemovedPaintChoice>(owner);EnqueueCurb(owner);EntityManager.RemoveComponent<ManualDecalChoice>(owner);RemoveDrawnChoices(owner);manualDirty.Add(owner);EntityManager.RemoveComponent<CenterChoice>(owner);EntityManager.RemoveComponent<CenterPathChoice>(owner);EntityManager.RemoveComponent<EdgeChoice>(owner);EntityManager.RemoveComponent<UTurnChoice>(owner);}
+   else {
+    int center=defaults?(int)S.DefaultCenter:(int)(CenterDivided(owner)?EdgeStyle.YellowSolid:EdgeStyle.YellowDouble);
+    int edge=defaults?(int)(S.EdgeLines?S.DefaultEdge:EdgeStyle.Original):(int)S.Brush;if(!defaults&&edge<2)edge=(int)EdgeStyle.YellowSolid;
+    // All callers also set ApproachChoice in this same command. A fresh road needs only one move.
+    bool fresh=knownFresh||!HasRoadStyleChoice(owner);
+    if(fresh)EntityManager.AddComponent(owner,new ComponentTypeSet(ComponentType.ReadWrite<CenterChoice>(),ComponentType.ReadWrite<EdgeChoice>(),ComponentType.ReadWrite<ApproachChoice>()));
+    else if(!EntityManager.HasComponent<CenterChoice>(owner))EntityManager.AddComponent<CenterChoice>(owner);
+    EntityManager.RemoveComponent<CenterPathChoice>(owner);EntityManager.SetComponentData(owner,new CenterChoice{Left=center+1,Right=center+1});
+    if(!fresh&&!EntityManager.HasComponent<EdgeChoice>(owner))EntityManager.AddComponent<EdgeChoice>(owner);
+    EntityManager.SetComponentData(owner,new EdgeChoice{Left=edge+1,Right=edge+1});
+    if((!defaults||S.UTurnZones)&&ManualUTurnAllowed(owner)){if(!EntityManager.HasComponent<UTurnChoice>(owner))EntityManager.AddComponent<UTurnChoice>(owner);EntityManager.SetComponentData(owner,new UTurnChoice{Position=.5f,Length=UTurnRoutePolicy.ClampLength(S.UTurnZoneLength),Automatic=true});}
+   }
+   EnqueueCenterOnly(owner);EnqueueCenterOnly(ends.m_Start);EnqueueCenterOnly(ends.m_End);
+   EnqueueEdgeOnly(owner);EnqueueEdgeOnly(ends.m_Start);EnqueueEdgeOnly(ends.m_End);InvalidateToolPreview();
+  }
+  void ApplyLocalPaving(Entity owner,bool remove,bool defaults){
+   if(remove){EntityManager.RemoveComponent<PavingChoice>(owner);EnqueuePaving(owner);var e=EntityManager.GetComponentData<Edge>(owner);EnqueuePaving(e.m_Start);EnqueuePaving(e.m_End);}
+   else {bool highway=HighwayRoad(owner),pave=S.AutoPaving&&(!highway||S.HighwayPaving);
+    var regions=pave?PavingRegions(owner):null;
+    ApplyBulkStructures(owner,defaults,regions,highway);if(!pave)return;
+    var old=S.PavingBrush;try{if(defaults)S.PavingBrush=S.DefaultPaving;ApplyPavingRegions(owner,regions,true);}finally{S.PavingBrush=old;}}
+  }
+  void ApplyLocalCrossings(Entity owner,bool segment,Entity target){
+   if(!S.Crosswalks||!StyleRoad(owner))return;
+   var ends=EntityManager.GetComponentData<Edge>(owner);
+   bool start=segment||ends.m_Start==target,end=segment||ends.m_End==target;
+   if(!start&&!end)return;
+   var c=EntityManager.HasComponent<CrosswalkChoice>(owner)?EntityManager.GetComponentData<CrosswalkChoice>(owner):default;
+   if(start){c.Start=CrosswalkStylePolicy.Automatic;c.ForceStartArrows=false;}
+   if(end){c.End=CrosswalkStylePolicy.Automatic;c.ForceEndArrows=false;}
+   if(!EntityManager.HasComponent<CrosswalkChoice>(owner))EntityManager.AddComponent<CrosswalkChoice>(owner);
+   EntityManager.SetComponentData(owner,c);
+   crossingPlans.Clear();crossingSizes.Clear();crossingTrafficPlans.Clear();InvalidateToolPreview();
+   if(start)RefreshCrosswalkDependents(owner,ends.m_Start);
+   if(end&&(!start||ends.m_End!=ends.m_Start))RefreshCrosswalkDependents(owner,ends.m_End);
+  }
   void RemoveLocalRoad(Entity owner,bool segment,Entity target){using(TestTrace.Measure("LocalStyles.RemoveLocalRoad")){{
    if(!IsRoad(owner))return;
+   if(autoDue.Count>0)autoDue.Remove(owner);
    PrepareToolTarget(owner);var ends=EntityManager.GetComponentData<Edge>(owner);
    // Remove selections together before scheduling any dependent reconstruction.
    EntityManager.RemoveComponent<CurbChoice>(owner);EntityManager.RemoveComponent<GutterChoice>(owner);
@@ -106,8 +142,8 @@ namespace RoadStyleIntoKorea {
    }
    crossingPlans.Clear();crossingSizes.Clear();crossingTrafficPlans.Clear();InvalidateToolPreview();
   }}}
-  void ApplyBulkStructures(Entity road,bool defaults,List<PavingRegion> regions=null){
-   bool highway=HighwayRoad(road),curb=!highway||S.HighwayCurbs;
+  void ApplyBulkStructures(Entity road,bool defaults,List<PavingRegion> regions=null,bool? knownHighway=null){
+   bool highway=knownHighway??HighwayRoad(road),curb=!highway||S.HighwayCurbs;
    if(!curb)return;
    if(regions==null)regions=PavingRegions(road);
    if(curb&&!EntityManager.HasBuffer<CurbChoice>(road))EntityManager.AddBuffer<CurbChoice>(road);

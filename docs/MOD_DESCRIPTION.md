@@ -39,6 +39,10 @@ The mod follows your game language. To choose another, open **Mod Settings → R
 
 ## 주요 기능
 
+* **채우기 → 갓길**에서 이어진 구간을 드래그해 빗금을 그리세요. **정차금지지대**를 선택하면 교차로에 노란 상자를 그려요. 채우기를 우클릭하면 다시 편집할 수 있어요.
+* **평행 넷레인 만들기 → 양쪽으로**를 켜면 양쪽에 방음벽을 놓을 수 있어요. Ctrl+클릭으로 길이를 조절하세요.
+* **노면 표지**에서 좌회전·우회전·직진·유턴 금지 표시를 선택할 수 있어요. 도로 팩 0.1.4 이상이 필요하며 차량의 통행 규칙은 바뀌지 않아요.
+
 * **시설 → 갈매기표지**에서 **자동**을 선택하면 진행 방향과 도로가 굽은 방향에 맞춰 표지가 놓입니다. 밤에 빛나는 표지를 원하면 **발광 자동**을 선택하세요.
 * **차선과 횡단보도** — 한국식 차선과 횡단보도, 유도선을 그릴 수 있습니다. 횡단보도 크기와 목표 거리도 조절할 수 있습니다.
 * **노면 표지와 적색 포장** — 정지선, 화살표, 속도 숫자, 한글 문구를 자동으로 추가하거나 직접 배치하세요. 차로를 따라 적색 포장을 연속으로 깔거나 일정 간격으로 반복할 수 있습니다.
@@ -109,6 +113,10 @@ Open **Road facilities → Traffic signs** and hover over a road for suggestions
 * Use **Attach** to mount signs on streetlights and traffic signal poles. Hold **Ctrl** and point at a pole to set the height. Use the bulldozer to remove individual signs placed on ordinary props or walls.
 
 ## Main features
+
+* **Fill → Shoulder** lets you drag across connected sections to add hatching. Select **Keep clear** to mark a junction. Right-click a fill to edit it.
+* **Parallel net lanes → Both sides** places barriers on both sides in one pass. Ctrl-click to adjust the length.
+* **Road decals** include four prohibition markings for left turns, right turns, straight ahead and U-turns. Visual only. Requires road pack 0.1.4+.
 
 * Under **Road facilities → Chevron signs**, choose **Automatic** to match the signs to the bend and direction of travel. Choose **LED Automatic** for signs that light up at night.
 * **Lane markings and crosswalks** — Draw Korean lane markings, crosswalks and guidance lines. Adjust crosswalk dimensions and target distance.

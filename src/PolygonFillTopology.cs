@@ -18,7 +18,7 @@ namespace RoadStyleIntoKorea {
   sealed class FillSpan {
    internal FillVertex Start,End;
    internal FillEdge Source;
-   internal bool StoreOpening;
+   internal bool StoreOpening,StoreSeam;
    internal Bezier4x3 Curve;
    internal float3 Min,Max;
    internal int Steps;
@@ -84,7 +84,7 @@ namespace RoadStyleIntoKorea {
   foreach(var region in regions){
    var local=hit.xz-region.Origin.xz;
    if(hit.y<region.Low-1.5f||hit.y>region.High+1.5f||math.any(local<region.Min)||math.any(local>region.Max))continue;
-   if(PolygonFillGeometry.Contains(region.Boundary,local))return region;
+   if(PolygonFillGeometry.Contains(region.Boundary,local)&&(region.ShoulderRails==null||math.abs(ShoulderHeight(region,hit)-hit.y)<=1.5f))return region;
   }
    return null;
   }
@@ -106,6 +106,12 @@ namespace RoadStyleIntoKorea {
    var u=first.Direction;var v=second.Direction;
    float det=PolygonFillGeometry.Cross(u.xz,v.xz);
    float forward,back;
+   // Tiny offsets on adjacent drawn curves need not have an exact tangent intersection.
+   if(first.Vertex.Links[0].Source.Fill==0&&gap<=1.5f&&math.dot(u.xz,v.xz)<-.94f&&
+      math.dot(u.xz,delta/gap)>.90f&&math.dot(v.xz,-delta/gap)>.90f&&
+      math.abs(PolygonFillGeometry.Cross(u.xz,delta))<=.35f&&math.abs(PolygonFillGeometry.Cross(v.xz,delta))<=.35f){
+    meeting=(a+b)*.5f;return true;
+   }
    if(math.abs(det)<.02f){
     // Opposing strokes can bridge a short break in a straight painted side.
     if(gap>FillReach||math.dot(u.xz,delta/gap)<.995f||math.dot(v.xz,-delta/gap)<.995f)return false;
@@ -120,7 +126,7 @@ namespace RoadStyleIntoKorea {
    meeting=(p+q)*.5f;return true;
   }
 
-  static void CloseSmallGaps(List<FillVertex> vertices,List<FillSpan> spans,List<FillSpan> saved){
+  static void CloseSmallGaps(List<FillVertex> vertices,List<FillSpan> spans,List<FillSpan> saved,float limit){
    var cells=new Dictionary<int2,List<LooseEnd>>();
    var ends=new List<LooseEnd>();
    foreach(var vertex in vertices){
@@ -134,7 +140,7 @@ namespace RoadStyleIntoKorea {
     for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){
      if(!cells.TryGetValue(cell+new int2(x,z),out var nearby))continue;
      foreach(var other in nearby){
-      if(other.Vertex.Links[0].Source==span.Source||!TryMeeting(end,other,out var meeting))continue;
+      if(other.Vertex.Links[0].Source==span.Source||math.distance(other.Vertex.Position.xz,vertex.Position.xz)>limit||!TryMeeting(end,other,out var meeting))continue;
       end.Candidates++;other.Candidates++;
       end.Partner=other;other.Partner=end;end.Meeting=other.Meeting=meeting;
      }
@@ -143,7 +149,7 @@ namespace RoadStyleIntoKorea {
     bucket.Add(end);ends.Add(end);
    }
    void Join(FillVertex from,FillVertex to,FillEdge source){
-    var link=new FillSpan(from,to,source,Geometry.Line(from.Position,to.Position));
+    var link=new FillSpan(from,to,source,Geometry.Line(from.Position,to.Position)){StoreSeam=source.Fill==0};
     from.Links.Add(link);to.Links.Add(link);spans.Add(link);
    }
    foreach(var end in ends){
@@ -165,8 +171,8 @@ namespace RoadStyleIntoKorea {
   }
   // A cap is only a picking/rendering boundary. Never turn two disconnected
   // strokes into a polygon just because they face each other.
-  const int DefaultFillRange=1;
-  static float FillOpeningLimit(int range)=>range==0?8f:range==2?48f:24f;
+  const int DefaultFillRange=24;
+  static float FillOpeningLimit(int range)=>math.clamp(range,1,48);
   static bool BlocksOpening(FillSpan span,FillVertex start,FillVertex end){
    var a=start.Position;var b=end.Position;
    if(math.any(span.Max<math.min(a,b)-new float3(.2f,.45f,.2f))||
@@ -217,6 +223,8 @@ namespace RoadStyleIntoKorea {
      if(at.Links.Count!=2)break;
      span=at.Links[0]==span?at.Links[1]:at.Links[0];
     }
+    // A single curved stock marking must not invent a chord across a bend.
+    if(count==1&&start.Links[0].Source.Index<0)continue;
     if(at==start||at.Links.Count!=1||start.AmbiguousEnd||at.AmbiguousEnd)continue;
     float gap=math.distance(start.Position.xz,at.Position.xz);
     if(gap<.2f||gap>openingLimit||gap>length*.8f||math.abs(start.Position.y-at.Position.y)>.45f+.18f*math.min(gap,FillOpeningLimit(DefaultFillRange)))continue;
@@ -247,7 +255,140 @@ namespace RoadStyleIntoKorea {
     cap.Start.Links.Add(cap);cap.End.Links.Add(cap);spans.Add(cap);
    }
   }
+  // Split at true planar crossings and at unique forward projections of short T gaps.
+  // Keep exact Bezier slices for persistence. Samples are only used to locate contacts.
+  sealed class FillSegment {
+   internal FillEdge Edge;
+   internal float3 A,B;
+   internal float T,Step,Left,Right;
+  }
+  sealed class FillJoin {
+   internal FillEdge Source,Target;
+   internal float3 A,B;
+   internal float T;
+  }
+  static Dictionary<FillEdge,List<float>> FillIntersections(List<FillEdge> edges,List<FillJoin> joins){
+   var cuts=new Dictionary<FillEdge,List<float>>();
+   var segments=new List<FillSegment>();
+   const float reach=1.5f;
+   foreach(var edge in edges){
+    var span=new FillSpan(null,null,edge,edge.Curve);
+    int n=span.Steps;
+    var a=edge.Curve.a;
+    for(int i=0;i<n;i++){
+     var b=Geometry.Position(edge.Curve,(i+1f)/n);
+     segments.Add(new FillSegment{Edge=edge,A=a,B=b,T=i/(float)n,Step=1f/n,Left=math.min(a.x,b.x),Right=math.max(a.x,b.x)});
+     a=b;
+    }
+   }
+   void Cut(FillEdge e,float t){
+    if(t<=0||t>=1)return;
+    if(!cuts.TryGetValue(e,out var list))cuts[e]=list=new List<float>();
+    list.Add(t);
+   }
+   segments.Sort((a,b)=>a.Left.CompareTo(b.Left));
+   var tips=new Dictionary<(FillEdge,bool),FillJoin>();
+   void Project(FillSegment s,float u,FillSegment target,float v){
+    if(v<0||v>1)return;
+    bool start=u<0;
+    if(start?s.T!=0:u<=1||s.T+s.Step<.99999f)return;
+    var a=start?s.A:s.B;var t=target.T+target.Step*v;
+    var b=Geometry.Position(target.Edge.Curve,t);
+    float gap=math.distance(a.xz,b.xz);
+    if(gap<=.20f||gap>reach||math.abs(a.y-b.y)>.45f||
+       FillContact(b,target.Edge.Curve.a)||FillContact(b,target.Edge.Curve.d))return;
+    var key=(s.Edge,start);
+    if(tips.TryGetValue(key,out var old)){
+     if(old!=null&&!FillContact(old.B,b))tips[key]=null;
+    }else tips[key]=new FillJoin{Source=s.Edge,Target=target.Edge,T=t,A=a,B=b};
+   }
+   int comparisons=0;
+   for(int i=0;i<segments.Count;i++){
+    var a=segments[i];var x=a.B.xz-a.A.xz;
+    for(int j=i+1;j<segments.Count&&segments[j].Left<=a.Right+reach;j++){
+     // Abandon the entire extra pass on pathological overlapping curves.
+     if(++comparisons>2000000)return null;
+     var b=segments[j];if(a.Edge==b.Edge||math.max(a.A.z,a.B.z)+reach<math.min(b.A.z,b.B.z)||math.max(b.A.z,b.B.z)+reach<math.min(a.A.z,a.B.z))continue;
+     var y=b.B.xz-b.A.xz;var d=b.A.xz-a.A.xz;var det=PolygonFillGeometry.Cross(x,y);
+     if(math.abs(det)<.00001f)continue;
+     float u=PolygonFillGeometry.Cross(d,y)/det,v=PolygonFillGeometry.Cross(d,x)/det;
+     if(u<0||u>1||v<0||v>1){
+      if(det*det>.04f*math.lengthsq(x)*math.lengthsq(y)){Project(a,u,b,v);Project(b,v,a,u);}
+      continue;
+     }
+     float t=a.T+u*a.Step,r=b.T+v*b.Step;
+     var p=Geometry.Position(a.Edge.Curve,t);var q=Geometry.Position(b.Edge.Curve,r);
+     if(!FillContact(p,q))continue;
+     if(!FillContact(p,a.Edge.Curve.a)&&!FillContact(p,a.Edge.Curve.d))Cut(a.Edge,t);
+     if(!FillContact(q,b.Edge.Curve.a)&&!FillContact(q,b.Edge.Curve.d))Cut(b.Edge,r);
+    }
+   }
+   foreach(var join in tips.Values)if(join!=null){Cut(join.Target,join.T);joins.Add(join);}
+   return cuts;
+  }
+
+  // Follow the clockwise neighbour of the reverse incoming direction to keep
+  // the bounded face on the left. A shared divider belongs to both faces.
+  static void FillFaces(List<FillSpan> spans,List<FillRegion> result){
+   float Angle(FillSpan link,FillVertex v){
+    var d=link.Start==v?Geometry.Tangent(link.Curve,0):-Geometry.Tangent(link.Curve,1);
+    return math.atan2(d.z,d.x);
+   }
+   var seen=new HashSet<(FillSpan,FillVertex)>();
+   void Walk(FillSpan first,FillVertex start){
+    if(start.Links.Count<2||!start.Links.Contains(first)||seen.Contains((first,start)))return;
+    var at=start;var link=first;bool fork=false;
+    var region=new FillRegion{Origin=start.Position};
+    while(region.Sides.Count<128&&seen.Add((link,at))){
+     fork|=at.Links.Count>2;
+     bool forward=link.Start==at;
+     var side=forward?link.Curve:Geometry.Reverse(link.Curve);
+     region.Sides.Add(side);
+     region.Edges.Add(FillSnapshot(link.Source,side));
+     for(int i=0;i<link.Steps;i++)region.Boundary.Add((Geometry.Position(side,i/(float)link.Steps)-region.Origin).xz);
+     at=forward?link.End:link.Start;
+     var angle=Angle(link,at);FillSpan next=null;float best=7;
+     foreach(var option in at.Links)if(option!=link){
+      float delta=angle-Angle(option,at);if(delta<=0)delta+=2*math.PI;
+      if(delta<best){best=delta;next=option;}
+     }
+     if(next==null)return;
+     link=next;
+     if(at==start&&link==first){
+      if(fork&&PolygonFillGeometry.Area(region.Boundary)>0&&PolygonFillGeometry.ValidFillContour(region.Boundary)){
+       region.ChevronTip=PolygonFillGeometry.HasChevronTip(region.Boundary);result.Add(region);
+      }
+      return;
+     }
+    }
+   }
+   foreach(var s in spans){Walk(s,s.Start);Walk(s,s.End);}
+  }
+  static FillEdge FillSnapshot(FillEdge source,Bezier4x3 side)=>new FillEdge{
+   Owner=source.Owner,Index=-1,Style=source.Style,Spacing=PolygonFillGeometry.Spacing,ManualBoundary=true,Original=source,Curve=side
+  };
   static void TraceFillGroup(List<FillEdge> edges,List<FillRegion> result,List<FillSpan> saved,float openingLimit){
+   if(edges.Count>0&&edges[0].Fill!=0&&edges[0].Shoulder){
+    RestoreShoulder(edges,result);
+    return; // A damaged strip must not be reinterpreted as an ordinary closed area.
+   }
+   // A clipped fork is saved as consecutive straight sides on one owner.
+   // Restore exact closed rings before the 20 cm contact search can turn
+   // a narrow tip into a false T junction. FillEdges sorts by colour.
+   if(edges.Count>=3&&edges.Count<=128&&edges[0].Fill!=0&&edges.TrueForAll(e=>e.Owner==edges[0].Owner)){
+    var ordered=new List<FillEdge>(edges);
+    ordered.Sort((a,b)=>a.Index.CompareTo(b.Index));
+    var ring=new FillRegion{Origin=ordered[0].Curve.a};
+    for(int i=0;i<ordered.Count;i++){
+     var e=ordered[i];var c=e.Curve;
+     if(e.Index!=ordered[0].Index+i||math.distancesq(c.d,ordered[(i+1)%ordered.Count].Curve.a)>.000004f||
+        math.distancesq(c.b,math.lerp(c.a,c.d,1f/3))>.00001f||math.distancesq(c.c,math.lerp(c.a,c.d,2f/3))>.00001f)break;
+     ring.Edges.Add(e);ring.Sides.Add(c);ring.Boundary.Add((c.a-ring.Origin).xz);
+    }
+    if(ring.Edges.Count==edges.Count&&PolygonFillGeometry.Valid(ring.Boundary)){
+     ring.ChevronTip=PolygonFillGeometry.HasChevronTip(ring.Boundary);result.Add(ring);return;
+    }
+   }
    var vertices=new List<FillVertex>();
    var buckets=edges.Count>=24?new Dictionary<int2,List<FillVertex>>():null;
    FillVertex Vertex(float3 p){
@@ -266,6 +407,8 @@ namespace RoadStyleIntoKorea {
     var added=new FillVertex{Position=p};vertices.Add(added);return added;
    }
    var spans=new List<FillSpan>();
+   var joins=new List<FillJoin>();
+   var extra=edges.Count>1&&edges.Count<=256&&edges[0].Fill==0?FillIntersections(edges,joins):null;
    List<float3> endpoints=null;
    if(edges.Count>=24){
     endpoints=new List<float3>(edges.Count*2);
@@ -276,6 +419,7 @@ namespace RoadStyleIntoKorea {
     var curve=edge.Curve;
     Geometry.Arc arc=null;
     var cuts=new List<float>{0,1};
+    if(extra!=null&&extra.TryGetValue(edge,out var more))cuts.AddRange(more);
     var min=math.min(math.min(curve.a,curve.b),math.min(curve.c,curve.d));
     var max=math.max(math.max(curve.a,curve.b),math.max(curve.c,curve.d));
     void Contact(float3 p){
@@ -301,7 +445,15 @@ namespace RoadStyleIntoKorea {
     }
    }
 
-   CloseSmallGaps(vertices,spans,saved);
+   CloseSmallGaps(vertices,spans,saved,openingLimit);
+   foreach(var join in joins){
+    if(math.distance(join.A.xz,join.B.xz)>openingLimit)continue;
+    var start=Vertex(join.A);var end=Vertex(join.B);
+    if(start.Links.Count!=1||start.Links[0].Source!=join.Source||end.Links.Count!=2||
+       !end.Links.Exists(s=>s.Source==join.Target)||OpeningBlocked(start,end,spans,saved)||TipOccupied(end.Position,null,null,saved))continue;
+    var link=new FillSpan(start,end,join.Source,Geometry.Line(start.Position,end.Position));
+    start.Links.Add(link);end.Links.Add(link);spans.Add(link);
+   }
    CloseOpenChains(vertices,spans,saved,openingLimit);
    // Strip dangling continuations first. What remains is independent of the
    // drawing order and of which endpoint was drawn first.
@@ -313,15 +465,23 @@ namespace RoadStyleIntoKorea {
     vertex.Links.Clear();other.Links.Remove(link);
     if(other.Links.Count==1)leaves.Add(other);
    }
+   if(extra!=null&&vertices.Exists(v=>v.Links.Count>2))FillFaces(spans,result);
+   bool maySlice=extra!=null&&extra.Count>0||spans.Exists(s=>s.StoreSeam);
    var visited=new HashSet<FillSpan>();
    foreach(var seed in spans){
     if(seed.Start.Links.Count!=2||!seed.Start.Links.Contains(seed)||visited.Contains(seed))continue;
     var region=new FillRegion{Origin=seed.Start.Position};
     var vertex=seed.Start;var span=seed;
+    List<FillEdge> parts=maySlice?new List<FillEdge>():null;
+    bool sliced=false;
     while(region.Sides.Count<128 && visited.Add(span)){
      var forward=span.Start==vertex;
      var side=forward?span.Curve:Geometry.Reverse(span.Curve);
      region.Sides.Add(side);
+     if(parts!=null){
+      parts.Add(FillSnapshot(span.Source,side));
+      sliced|=span.StoreSeam||extra!=null&&extra.ContainsKey(span.Source);
+     }
      if(span.StoreOpening)region.Opening=side;
      if(!region.Edges.Contains(span.Source))region.Edges.Add(span.Source);
      var steps=span.Steps;
@@ -330,6 +490,7 @@ namespace RoadStyleIntoKorea {
      if(vertex.Links.Count!=2)break;
      if(vertex==seed.Start){
       if(region.Edges.Count>=1&&PolygonFillGeometry.ValidFillContour(region.Boundary)){
+       if(sliced){region.Edges=parts;region.Opening=null;}
        region.ChevronTip=PolygonFillGeometry.HasChevronTip(region.Boundary);result.Add(region);
       }
       break;

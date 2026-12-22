@@ -52,17 +52,63 @@ namespace RoadStyleIntoKorea
             if(!a||!d)QueueDerivedGuide(edge.m_End,owner);
             TestTrace.Count("refresh.endpointGuideScoped");
         }
-        struct LaneRefreshStamp {internal Curve Curve;internal Entity Owner,Prefab;internal CarLaneFlags Flags;internal float Width;internal Unity.Mathematics.float2 ConnectionWidths;internal int Speed;internal bool WalkSide;}
+        struct LaneRefreshStamp {internal Curve Curve;internal Entity Owner,Prefab;internal CarLaneFlags Flags;internal float Width;internal Unity.Mathematics.float2 ConnectionWidths;internal int Speed,Slot,LaneLimit;internal bool WalkSide,Main;}
         readonly Dictionary<Entity,LaneRefreshStamp> laneRefreshStamps=new Dictionary<Entity,LaneRefreshStamp>();
-        bool LaneGeometryChanged(Entity lane){
+        readonly Dictionary<Entity,(int Speed,bool Notified)> refreshRoads=new Dictionary<Entity,(int,bool)>();
+        readonly List<Entity> stampedLanes=new List<Entity>();
+        int stampCursor,stampChecks,idleStampTick;
+        void ForgetLaneStamp(Entity lane,LaneRefreshStamp previous){
+            int last=stampedLanes.Count-1;
+            if(previous.Slot!=last){
+                var moved=stampedLanes[last];var stamp=laneRefreshStamps[moved];
+                stampedLanes[previous.Slot]=moved;stamp.Slot=previous.Slot;laneRefreshStamps[moved]=stamp;
+            }
+            stampedLanes.RemoveAt(last);laneRefreshStamps.Remove(lane);
+        }
+        void RetireLaneStamp(Entity lane){
+            if(!laneRefreshStamps.TryGetValue(lane,out var previous))return;
+            if((previous.Flags&CarLaneFlags.SideConnection)!=0)changedDrivewayOwners.Add(previous.Owner);
+            if(previous.WalkSide)changedWalkOwners.Add(previous.Owner);
+            if(previous.Main)retiredMainOwners.Add(previous.Owner);
+            ForgetLaneStamp(lane,previous);
+        }
+        // Deleted tags can be missed between collections. Probe full versioned IDs,
+        // with a small idle budget and extra work only during lane churn.
+        void SweepLaneStamps(){
+            if(stampedLanes.Count==0){stampChecks=stampCursor=0;return;}
+            if(stampChecks==0&&((++idleStampTick&15)!=0))return;
+            int checks=stampChecks==0?System.Math.Min(16,2+stampedLanes.Count/4096):System.Math.Min(128,stampChecks);
+            checks=System.Math.Min(stampedLanes.Count,checks);
+            stampChecks=System.Math.Max(0,stampChecks-checks);
+            while(checks-->0&&stampedLanes.Count!=0){
+                if(stampCursor>=stampedLanes.Count)stampCursor=0;
+                var lane=stampedLanes[stampCursor];
+                if(!EntityManager.HasComponent<Lane>(lane)||!EntityManager.HasComponent<Owner>(lane))RetireLaneStamp(lane);
+                else stampCursor++;
+            }
+        }
+        bool LaneGeometryChanged(Entity lane,int? sampledSpeed=null){
             if(!Live(lane)||!EntityManager.HasComponent<Curve>(lane))return false;
-            var curve=EntityManager.GetComponentData<Curve>(lane);curve.m_Bezier=SourceCurve(lane);var owner=EntityManager.GetComponentData<Owner>(lane).m_Owner;
-            var prefab=Prefab(lane);var flags=EntityManager.HasComponent<Game.Net.CarLane>(lane)?EntityManager.GetComponentData<Game.Net.CarLane>(lane).m_Flags:0;float width=Width(lane);int speed=RoadKmh(owner);
+            var owner=EntityManager.GetComponentData<Owner>(lane).m_Owner;
+            bool known=laneRefreshStamps.TryGetValue(lane,out var old);
+            return UpdateLaneStamp(lane,owner,sampledSpeed??RoadKmh(owner),known,old,out _);
+        }
+        bool UpdateLaneStamp(Entity lane,Entity owner,int speed,bool known,LaneRefreshStamp old,out LaneRefreshStamp current){
+            var curve=EntityManager.GetComponentData<Curve>(lane);curve.m_Bezier=SourceCurve(lane);
+            bool car=EntityManager.HasComponent<CarLane>(lane);
+            var data=car?EntityManager.GetComponentData<CarLane>(lane):default;
+            int laneLimit=car?RoadSignPolicy.LaneKmh(data.m_DefaultSpeedLimit):0;
+            var prefab=Prefab(lane);var flags=data.m_Flags;float width=Width(lane);
             var connectionWidths=(flags&CarLaneFlags.SideConnection)!=0?DrivewayWidths(lane):default;
             bool walkSide=SidePedestrianConnection(lane);
-            bool changed=laneRefreshStamps.TryGetValue(lane,out var old)&&(old.WalkSide!=walkSide||old.Owner!=owner||old.Prefab!=prefab||(old.Flags&VisualLaneFlags)!=(flags&VisualLaneFlags)||old.Width!=width||!old.ConnectionWidths.Equals(connectionWidths)||old.Speed!=speed||!Geometry.SameCurve(old.Curve.m_Bezier,curve.m_Bezier));
-            if(changed)TestTrace.Event("LANE_DIFF",$"lane={lane} owner={owner} prefabChanged={old.Prefab!=prefab} curveChanged={!Geometry.SameCurve(old.Curve.m_Bezier,curve.m_Bezier)} flagsBefore={old.Flags} flagsAfter={flags} widthBefore={old.Width} widthAfter={width} speedBefore={old.Speed} speedAfter={speed} walkSideBefore={old.WalkSide} walkSideAfter={walkSide}");
-            old.WalkSide=walkSide;old.Curve=curve;old.Owner=owner;old.Prefab=prefab;old.Flags=flags;old.Width=width;old.ConnectionWidths=connectionWidths;old.Speed=speed;laneRefreshStamps[lane]=old;return changed;
+            if(!known){
+                old.Slot=stampedLanes.Count;stampedLanes.Add(lane);
+                stampChecks=System.Math.Min(stampedLanes.Count*2,stampChecks+4);
+            }
+            bool changed=known&&(old.WalkSide!=walkSide||old.Owner!=owner||old.Prefab!=prefab||(old.Flags&VisualLaneFlags)!=(flags&VisualLaneFlags)||old.Width!=width||!old.ConnectionWidths.Equals(connectionWidths)||old.Speed!=speed||old.LaneLimit!=laneLimit||!Geometry.SameCurve(old.Curve.m_Bezier,curve.m_Bezier));
+            if(changed)TestTrace.Event("LANE_DIFF",$"lane={lane} owner={owner} prefabChanged={old.Prefab!=prefab} curveChanged={!Geometry.SameCurve(old.Curve.m_Bezier,curve.m_Bezier)} flagsBefore={old.Flags} flagsAfter={flags} widthBefore={old.Width} widthAfter={width} speedBefore={old.Speed} speedAfter={speed} laneLimitBefore={old.LaneLimit} laneLimitAfter={laneLimit} walkSideBefore={old.WalkSide} walkSideAfter={walkSide}");
+            old.Main=!walkSide&&(flags&CarLaneFlags.SideConnection)==0&&(car||EntityManager.HasComponent<PedestrianLane>(lane));
+            old.WalkSide=walkSide;old.Curve=curve;old.Owner=owner;old.Prefab=prefab;old.Flags=flags;old.Width=width;old.ConnectionWidths=connectionWidths;old.Speed=speed;old.LaneLimit=laneLimit;current=old;laneRefreshStamps[lane]=old;return changed;
         }
         readonly HashSet<Entity> topologyDirty=new HashSet<Entity>();
         internal bool TrackedStyleOwner(Entity owner)=>ownerShapes.ContainsKey(owner)||records.ContainsKey(owner)||approachRecords.ContainsKey(owner)||approachStopRecords.ContainsKey(owner)||manualRecords.ContainsKey(owner)||curbRecords.ContainsKey(owner)||guideRecords.ContainsKey(owner);
@@ -99,25 +145,25 @@ namespace RoadStyleIntoKorea
             return false;
         }
         readonly HashSet<Entity> changedDrivewayOwners=new HashSet<Entity>(),changedWalkOwners=new HashSet<Entity>();
+        readonly HashSet<Entity> retiredMainOwners=new HashSet<Entity>(),newLaneOwners=new HashSet<Entity>(),notifiedOwners=new HashSet<Entity>();
         readonly HashSet<Entity> inspectedTopologyOwners=new HashSet<Entity>();
         void CollectTopology(bool finishMove=false)
         {using(TestTrace.Measure("NetworkRefresh.CollectTopology")){{
             if((!active&&!pavingActive&&!targetedActive)||S==null||!S.UpdateEditedRoads){if(moveHeld)ClearMoveBatch();return;}
             bool ended=PollMoveItDrag(finishMove);
-            inspectedTopologyOwners.Clear();
+            inspectedTopologyOwners.Clear();retiredMainOwners.Clear();newLaneOwners.Clear();notifiedOwners.Clear();
+            void NotifyOnce(Entity owner){if(notifiedOwners.Add(owner))NoteTopology(owner);}
             bool ChangedOnce(Entity owner)=>!HoldingMove(owner)&&ownerShapes.ContainsKey(owner)&&inspectedTopologyOwners.Add(owner)&&OwnerGeometryChanged(owner);
-            if(ended)foreach(var owner in moveScope)if(ChangedOnce(owner))NoteTopology(owner);
-            using(var a=dirty.ToEntityArray(Allocator.Temp))foreach(var e in a)if(ChangedOnce(e))NoteTopology(e);
-            using(var a=changedNodes.ToEntityArray(Allocator.Temp))foreach(var e in a)if(ChangedOnce(e))NoteTopology(e);
+            if(ended)foreach(var owner in moveScope)if(ChangedOnce(owner))NotifyOnce(owner);
+            using(var a=dirty.ToEntityArray(Allocator.Temp))foreach(var e in a)if(ChangedOnce(e))NotifyOnce(e);
+            using(var a=changedNodes.ToEntityArray(Allocator.Temp))foreach(var e in a)if(ChangedOnce(e))NotifyOnce(e);
             changedDrivewayOwners.Clear();changedWalkOwners.Clear();
             using(var dead=staleFlow.ToEntityArray(Allocator.Temp))foreach(var e in dead){
                 if(moveHeld||ended){moveLanes.Remove(e);moveCreated.Remove(e);}
-                if(laneRefreshStamps.TryGetValue(e,out var previous)){
-                    if((previous.Flags&CarLaneFlags.SideConnection)!=0)changedDrivewayOwners.Add(previous.Owner);
-                    if(previous.WalkSide)changedWalkOwners.Add(previous.Owner);
-                    laneRefreshStamps.Remove(e);
-                }
+                RetireLaneStamp(e);
             }
+            SweepLaneStamps();
+            if(refreshRoads.Count!=0)refreshRoads.Clear();
             void VisitLane(Entity e){
                 if(!Live(e)||!EntityManager.HasComponent<Owner>(e))return;
                 var currentOwner=EntityManager.GetComponentData<Owner>(e).m_Owner;
@@ -132,33 +178,50 @@ namespace RoadStyleIntoKorea
                 bool moved=known&&previous.Owner!=currentOwner;
                 // Invalidate the old street even when a building now owns the lane.
                 if(moved){
+                    if(previous.Main)retiredMainOwners.Add(previous.Owner);
                     if(wasSide)changedDrivewayOwners.Add(previous.Owner);
                     if(previous.WalkSide)changedWalkOwners.Add(previous.Owner);
                 }
                 if(!ownerShapes.ContainsKey(currentOwner)){
-                    if(moved)laneRefreshStamps.Remove(e);
+                    if(moved)ForgetLaneStamp(e,previous);
                     return;
                 }
-                bool changed=LaneGeometryChanged(e);
-                bool side=SideVehicleConnection(e),walk=SidePedestrianConnection(e);
+                // Sample once per road in this collection, never across frames.
+                if(!refreshRoads.TryGetValue(currentOwner,out var sample)){
+                    sample=(RoadKmh(currentOwner),false);refreshRoads.Add(currentOwner,sample);
+                }
+                if(!EntityManager.HasComponent<Curve>(e))return;
+                bool changed=UpdateLaneStamp(e,currentOwner,sample.Speed,known,previous,out var current);
+                bool side=(current.Flags&CarLaneFlags.SideConnection)!=0,walk=current.WalkSide;
                 if(!known||changed){
                     if(side||wasSide&&!moved)changedDrivewayOwners.Add(currentOwner);
                     if(EntityManager.HasComponent<PedestrianLane>(e)||known&&previous.WalkSide&&!moved)changedWalkOwners.Add(currentOwner);
                 }
+                // A rebuilt road may have only lane notifications. Check it once.
+                if((!known&&current.Main||known&&(previous.Main!=current.Main||moved&&current.Main))&&ChangedOnce(currentOwner))
+                    NotifyOnce(currentOwner);
                 if(walk){TestTrace.Count("refresh.building-walk-local");return;}
                 if(side)return;
-                if(!known&&(EntityManager.HasComponent<Created>(e)||ended&&moveCreated.Contains(e))){var local=EntityManager.GetComponentData<Owner>(e).m_Owner;if(TrackedStyleOwner(local)){if(EntityManager.HasComponent<CarLane>(e)||EntityManager.HasComponent<PedestrianLane>(e)){RequestApproachStops(local);EnqueueCrossOnly(local,false);}else RefreshSecondaryPaint(local,e);}}
+                if(!known&&(EntityManager.HasComponent<Created>(e)||ended&&moveCreated.Contains(e))){
+                    if(current.Main){
+                        if(newLaneOwners.Add(currentOwner)){RequestApproachStops(currentOwner);EnqueueCrossOnly(currentOwner,false);}
+                    }else RefreshSecondaryPaint(currentOwner,e);
+                }
                 if(!changed||OwnTrafficUpdate(e))return;
-                var owner=EntityManager.GetComponentData<Owner>(e).m_Owner;
-                if(EntityManager.HasComponent<CarLane>(e)||EntityManager.HasComponent<PedestrianLane>(e)){
-                    // Owner snapshots already normalize our traffic/height corrections.
-                    // A native Updated tag or replaced lane ID alone is not a topology change.
+                var owner=currentOwner;
+                if(current.Main){
                     bool shapeChanged=ChangedOnce(owner);
-                    bool semantics=EntityManager.HasComponent<CarLane>(e)&&(previous.Flags&VisualLaneFlags)!=(EntityManager.GetComponentData<CarLane>(e).m_Flags&VisualLaneFlags);
-                    if(!EntityManager.HasComponent<CarLane>(e))semantics=false;
-                    if(shapeChanged||semantics||previous.Speed!=RoadKmh(owner)){
-                        if(semantics||previous.Speed!=RoadKmh(owner))changedOwnerEnds.Remove(owner);
-                        TestTrace.Event("REFRESH_LANE",$"owner={owner} lane={e}");NoteTopology(owner);
+                    bool semantics=(previous.Flags&VisualLaneFlags)!=(current.Flags&VisualLaneFlags);
+                    bool full=semantics||previous.Speed!=sample.Speed;
+                    if(previous.Speed!=sample.Speed&&!sample.Notified)FlagUpgradeSigns(owner);
+                    if(shapeChanged||full){
+                        if(full&&changedOwnerEnds.TryGetValue(owner,out var ends)&&EntityManager.HasComponent<Edge>(owner)){
+                            var edge=EntityManager.GetComponentData<Edge>(owner);ends.Add(edge.m_Start);ends.Add(edge.m_End);
+                        }
+                        if(!sample.Notified){
+                            refreshRoads[owner]=(sample.Speed,true);
+                            TestTrace.Event("REFRESH_LANE",$"owner={owner} lane={e}");NotifyOnce(owner);
+                        }
                     }else TestTrace.Count("refresh.normalizedLaneSkipped");
                 }
                 else {
@@ -172,6 +235,7 @@ namespace RoadStyleIntoKorea
                 changedDrivewayOwners.UnionWith(moveDriveways);changedWalkOwners.UnionWith(moveWalks);
                 topologyUrgent|=moveScope.Count>0&&topologyDirty.Count>0;ClearMoveBatch();
             }
+            foreach(var owner in retiredMainOwners)if(ChangedOnce(owner))NotifyOnce(owner);
             foreach(var owner in changedDrivewayOwners){if(HoldingMove(owner))moveDriveways.Add(owner);else QueueDrivewayEdge(owner);}
             foreach(var owner in changedWalkOwners){if(HoldingMove(owner))moveWalks.Add(owner);else QueueWalkHeight(owner);}
             TickDrivewayEdges();
@@ -180,9 +244,10 @@ namespace RoadStyleIntoKorea
             var affected=RefreshPolicy.DirectScope(topologyDirty,TopologyNeighbors);
             // A neighbor may receive its geometry before its Updated notification.
             // Preserve such real changes; only unchanged neighbors retain paving.
-            foreach(var neighbor in new List<Entity>(affected))
-                if(!HoldingMove(neighbor)&&IsRoad(neighbor)&&!topologyDirty.Contains(neighbor)&&OwnerGeometryChanged(neighbor))topologyDirty.Add(neighbor);
-            affected=RefreshPolicy.DirectScope(topologyDirty,TopologyNeighbors);
+            bool grew=false;
+            foreach(var neighbor in affected)
+                if(!HoldingMove(neighbor)&&IsRoad(neighbor)&&!topologyDirty.Contains(neighbor)&&OwnerGeometryChanged(neighbor))grew|=topologyDirty.Add(neighbor);
+            if(grew)affected=RefreshPolicy.DirectScope(topologyDirty,TopologyNeighbors);
             ScopeTopologyGuides(affected);
             RefreshTopologyFills(affected);
             TestTrace.Count("topology.flushes");TestTrace.Count("topology.sourceOwners",topologyDirty.Count);
@@ -194,6 +259,7 @@ namespace RoadStyleIntoKorea
                 else if(EntityManager.HasBuffer<GuideChoice>(owner))guideDirty.Add(owner);
                 // Node visuals inherit edge choices: records remain authoritative after those edges vanish.
                 if(Live(owner)&&(curbRecords.ContainsKey(owner)||EntityManager.HasBuffer<CurbChoice>(owner)||EntityManager.HasBuffer<GutterChoice>(owner)))EnqueueCurb(owner);
+                if(upgradeSignRoads.Contains(owner))manualDirty.Add(owner);
                 bool refreshPaving=topologyDirty.Contains(owner)||!IsRoad(owner);
                 if(active){if(refreshPaving)Enqueue(owner);else EnqueueMarkings(owner);}
                 else if(EntityManager.Exists(owner)){

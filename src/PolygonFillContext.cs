@@ -22,7 +22,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    HighlightFill(null);DirtyFillRegion(region);PublishFillContext();PlayStyleSound(StyleSound.Select);
   });
  }
- internal void ClearFillHover(){FillRayMiss=true;if(!FillContextOpen&&!FillEditing)HighlightFill(null);}
+ internal void ClearFillHover(){hoverFork=null;FillRayMiss=true;if(!FillContextOpen&&!FillEditing)HighlightFill(null);}
  void HighlightFill(FillRegion region){
   long group=region==null?0:region.Edges[0].Fill;
   if(group==highlightedFill){bool valid=group==0||fillHighlighted.Count>0;foreach(var entity in fillHighlighted)if(!Live(entity)){valid=false;break;}if(valid)return;}

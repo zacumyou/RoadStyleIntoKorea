@@ -45,7 +45,7 @@ namespace RoadStyleIntoKorea
         [SettingsUISection("Apply", "Actions"), SettingsUIButton, SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
         public bool RestoreAll { set { if (value) Mod.Runtime?.RequestRestore(); } }
         [SettingsUISection("Apply", "Actions"), SettingsUIButton, SettingsUIDisableByCondition(typeof(Settings),nameof(FillBusy))]
-        public bool InspectAssets { set { if (value) Mod.Runtime?.Inspect(); } }
+        public bool InspectAssets { set { if (value) Mod.Runtime?.Inspect(includeSigns:true); } }
         [SettingsUISection("Apply", "Actions"), SettingsUIMultilineText, SettingsUIDisplayName(typeof(Settings),nameof(StatusText))]
         public string Status => RoadStyleIntoKorea.StatusText.Display(Mod.Runtime?.Status ?? "도시를 불러오세요 / Load a city");
         [SettingsUISection("Apply", "Actions"), SettingsUIMultilineText, SettingsUIDisplayName(typeof(Settings),nameof(AllRoadProgressText))]

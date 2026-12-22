@@ -80,7 +80,7 @@ namespace RoadStyleIntoKorea {
    if(trim!=null&&trimToken==token&&trimHandle==0)trimConfirm=true;
   }
   void ClearTrim(){
-   trim=null;trimAsset=Entity.Null;trimHandle=0;trimConfirm=false;
+   editingGroup=null;trim=null;trimAsset=Entity.Null;trimHandle=0;trimConfirm=false;
    trimEdges.Clear();trimNodes.Clear();ParallelTrimUI="";
   }
   static bool TrimKey(){
@@ -89,9 +89,9 @@ namespace RoadStyleIntoKorea {
   }
   void StartTrim(StyleSystem system){
    if(parallelStroke.Count==0){CancelParallelStroke();return;}
-   var head=system.TrimExtension(parallelStrokeRoads[0],Geometry.Reverse(parallelStroke[0]),dragGuide.Anchor,parallelStrokeRoads);
+   var head=editingGroup!=null?system.ResumeWall(parallelStrokeRoads[0],Geometry.Reverse(parallelStroke[0]),parallelStrokeRoads):system.TrimExtension(parallelStrokeRoads[0],Geometry.Reverse(parallelStroke[0]),dragGuide.Anchor,parallelStrokeRoads);
    int last=parallelStroke.Count-1;
-   var tail=system.TrimExtension(parallelStrokeRoads[last],parallelStroke[last],dragGuide.Anchor,parallelStrokeRoads);
+   var tail=editingGroup!=null?system.ResumeWall(parallelStrokeRoads[last],parallelStroke[last],parallelStrokeRoads):system.TrimExtension(parallelStrokeRoads[last],parallelStroke[last],dragGuide.Anchor,parallelStrokeRoads);
    if(head.Count>0&&tail.Count>0&&head[head.Count-1].Road==tail[tail.Count-1].Road&&
       !parallelStrokeRoads.Contains(head[head.Count-1].Road))tail.Clear();
    var plan=new ParallelTrim();
@@ -112,7 +112,7 @@ namespace RoadStyleIntoKorea {
    TestTrace.Event("PARALLEL_TRIM_BEGIN","pieces="+trim.Curves.Count+" step="+trim.Step+" samples="+trim.Samples);
   }
   bool TrimValid(StyleSystem system){
-   if(trimAsset!=system.ParallelPrefab()||!system.Live(trimAsset)||system.ParallelConnect)return false;
+   if((editingGroup==null?trimAsset!=system.ParallelPrefab():!GroupCurrent(editingGroup))||!system.Live(trimAsset)||system.ParallelConnect)return false;
    foreach(var pair in trimEdges)if(!system.Live(pair.Key)||!EntityManager.HasComponent<EdgeGeometry>(pair.Key)||
       !pair.Value.Equals(EntityManager.GetComponentData<EdgeGeometry>(pair.Key)))return false;
    foreach(var pair in trimNodes)if(!system.Live(pair.Key)||!EntityManager.HasComponent<Node>(pair.Key)||
@@ -156,9 +156,10 @@ namespace RoadStyleIntoKorea {
    }
    if(focused&&trimHandle==0&&(trimConfirm||keys?.enterKey.wasPressedThisFrame==true||keys?.numpadEnterKey.wasPressedThisFrame==true)){
     if(!TrimValid(system)){ClearTrim();system.ParallelStatus="RSIK.Parallel.Blocked";return;}
-    var plan=trim;var asset=trimAsset;ClearTrim();
+    var plan=trim;var asset=trimAsset;var existing=editingGroup;ClearTrim();
+    if(existing!=null&&plan.Start==plan.OriginalStart&&plan.End==plan.OriginalEnd){system.ParallelStatus="RSIK.Parallel.Pick";return;}
     TestTrace.Event("PARALLEL_TRIM_CONFIRM","curves="+plan.Curves.Count+" length="+(plan.End-plan.Start));
-    BeginParallelPlacement(plan.Curves,asset,plan.Roads);return;
+    PlaceStroke(system,plan.Curves,asset,plan.Roads,existing);return;
    }
    var camera=World.GetExistingSystemManaged<Game.Rendering.CameraUpdateSystem>()?.activeCamera;
    if(camera==null||camera.pixelHeight<1||camera.pixelWidth<1){ParallelTrimUI="";trimHandle=0;return;}
@@ -186,6 +187,7 @@ namespace RoadStyleIntoKorea {
    var render=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();
    var draw=render.GetBuffer(out var writer);writer.Complete();
    float width=math.clamp(ParallelPixelScale(trim.Middle)*3f,.08f,1f);
+   if(editingGroup==null&&system.ParallelBoth)system.ShowPair(trim.Curves,trim.Roads,Entity.Null,draw,ParallelPixelScale(trim.Middle));
    foreach(var c in trim.Curves)draw.DrawCurve(new Color(.16f,.83f,1f,.95f),RenderReusePolicy.Raise(c,.03f),width,new float2(0));
    render.AddBufferWriter(default);
   }

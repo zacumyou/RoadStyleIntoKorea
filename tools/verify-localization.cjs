@@ -3,7 +3,7 @@ const en=JSON.parse(fs.readFileSync(path.join(root,'lang/en-US.json'),'utf8')),k
 assert.deepEqual(Object.keys(en).sort(),Object.keys(ko).sort());
 const signLabel='Options.OPTION[RoadStyleIntoKorea.RoadStyleIntoKorea.Mod.Settings.AutoTrafficSigns]';
 const noHelp=signLabel.replace('OPTION[','OPTION_DESCRIPTION[');
-const valid=(key,value)=>typeof value==='string'&&(value.trim().length>0||key===noHelp&&value==='');
+const valid=(key,value)=>typeof value==='string'&&(value.trim().length>0||(key===noHelp||key===noHelp.replace('AutoTrafficSigns','AutoPaving'))&&value==='');
 for(const locale of [en,ko])for(const [key,value]of Object.entries(locale))assert(valid(key,value),key);
 const catalog=JSON.parse(fs.readFileSync(path.join(root,'localization/ui.json'),'utf8'));for(const [key,v]of Object.entries(catalog)){assert.equal(en[key],v.en,key);assert.equal(ko[key],v.ko,key);}
 for(const file of ['index.tsx','brush-hint.tsx','road-signs.tsx','style-presets.tsx']){const source=fs.readFileSync(path.join(root,'ui/src',file),'utf8');for(const m of source.matchAll(/\bt\(["']([^"']+)["']\)/g))assert(en[m[1]],file+': '+m[1]);}

@@ -5,6 +5,7 @@ namespace RoadStyleIntoKorea
 {
     internal static class Geometry
     {
+        internal static bool ExactCurve(Bezier4x3 x,Bezier4x3 y)=>x.a.Equals(y.a)&&x.b.Equals(y.b)&&x.c.Equals(y.c)&&x.d.Equals(y.d);
         internal static bool SameCurve(Bezier4x3 a,Bezier4x3 b)=>math.distancesq(a.a,b.a)<.000001f&&math.distancesq(a.b,b.b)<.000001f&&math.distancesq(a.c,b.c)<.000001f&&math.distancesq(a.d,b.d)<.000001f;
         internal static Bezier4x3 MoveEndpoints(Bezier4x3 original,float3 start,float3 end)
         {

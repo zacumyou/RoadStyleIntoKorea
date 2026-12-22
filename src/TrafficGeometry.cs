@@ -211,12 +211,15 @@ namespace RoadStyleIntoKorea
         void SuspendFlowForSave()
         {using(TestTrace.Measure("TrafficGeometry.SuspendFlowForSave")){
             saveFlow.Clear();
-            foreach(var pair in flowCurves)if(Live(pair.Key)&&Geometry.SameCurve(EntityManager.GetComponentData<Curve>(pair.Key).m_Bezier,pair.Value.Applied.m_Bezier))
+            foreach(var pair in flowCurves)if(Live(pair.Key)&&EntityManager.HasComponent<Curve>(pair.Key)&&Geometry.SameCurve(EntityManager.GetComponentData<Curve>(pair.Key).m_Bezier,pair.Value.Applied.m_Bezier))
             {saveFlow[pair.Key]=pair.Value.Applied;EntityManager.SetComponentData(pair.Key,pair.Value.Original);}
         }}
         void ResumeFlowAfterSave()
         {using(TestTrace.Measure("TrafficGeometry.ResumeFlowAfterSave")){
-            foreach(var pair in saveFlow)if(Live(pair.Key))EntityManager.SetComponentData(pair.Key,pair.Value);
+            // Another system can replace a lane curve while our adjustment is suspended.
+            foreach(var pair in saveFlow)if(Live(pair.Key)&&EntityManager.HasComponent<Curve>(pair.Key)&&
+                flowCurves.TryGetValue(pair.Key,out var saved)&&Geometry.SameCurve(EntityManager.GetComponentData<Curve>(pair.Key).m_Bezier,saved.Original.m_Bezier))
+                EntityManager.SetComponentData(pair.Key,pair.Value);
             saveFlow.Clear();
         }}
     }

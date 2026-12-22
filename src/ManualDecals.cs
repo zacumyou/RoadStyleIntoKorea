@@ -8,7 +8,7 @@ using Unity.Mathematics;
 using UnityEngine;
 namespace RoadStyleIntoKorea {
  public partial class StyleSystem {
-  internal static readonly string[] ManualArrowSymbols={"Straight","Left","Right","StraightLeft","StraightRight","LeftRight","StraightLeftRight","DiagonalLeft","DiagonalRight","LeftUTurn"};
+  internal static readonly string[] ManualArrowSymbols={"Straight","Left","Right","StraightLeft","StraightRight","LeftRight","StraightLeftRight","DiagonalLeft","DiagonalRight","LeftUTurn","NoLeft","NoRight","NoStraight","NoUTurn"};
   internal int HumpBrush;internal void CycleHump(){HumpBrush=1-HumpBrush;}
   internal int ManualArrowBrush;internal void CycleManualArrow(){ManualArrowBrush=(ManualArrowBrush+1)%ManualArrowSymbols.Length;}
   readonly HashSet<Entity> manualDirty=new HashSet<Entity>();
@@ -86,11 +86,18 @@ namespace RoadStyleIntoKorea {
    else {overlay.DrawCurve(color,Geometry.Line(pos-facing*half,pos+facing*half),.2f);overlay.DrawCurve(color,Geometry.Line(pos+facing*half,pos+facing*(half-1)+left*.7f),.2f);overlay.DrawCurve(color,Geometry.Line(pos+facing*half,pos+facing*(half-1)-left*.7f),.2f);}
   }
   void ReleaseManual(Entity road,string reason="release"){CancelDrawnWork(road,reason);if(!manualRecords.TryGetValue(road,out var r))return;ReleaseSockets(road,r);ReleaseFillVisuals(r);foreach(var surface in r.PavingSurfaces)surface.Dispose();r.PavingSurfaces.Clear();BeginPaintRetirement();try{foreach(var e in r.Paint)RetirePaint(e,road);}finally{EndPaintRetirement();}foreach(var e in r.Hidden)RestoreHidden(e,r);manualRecords.Remove(road);}
-  void ClearManual(){signDeleteCandidates.Clear();bridgeHoverArc=null;CancelDrawnWork(drawnWorkOwner,"clear");manualDeferredScratch.Clear();colorManualChoices.Clear();nodeManualPreview=Entity.Null;nodeManualRevision=-1;nodeManualDrives=null;EndLineEdit();detailSnapRoad=Entity.Null;detailSnapRegion=null;detailSnapRevision=-1;detailSnapOffsets.Clear();humpBoundsRoad=Entity.Null;humpBoundsRevision=-1;humpBounds.Clear();dividerPreviewRoad=Entity.Null;dividerPreview=null;manualDirty.Clear();foreach(var road in new List<Entity>(manualRecords.Keys))ReleaseManual(road);manualPreviewRoad=Entity.Null;manualPreviewRevision=-1;}
+  void ClearManual(){upgradeSignRoads.Clear();signDeleteCandidates.Clear();bridgeHoverArc=null;CancelDrawnWork(drawnWorkOwner,"clear");manualDeferredScratch.Clear();colorManualChoices.Clear();nodeManualPreview=Entity.Null;nodeManualRevision=-1;nodeManualDrives=null;EndLineEdit();detailSnapRoad=Entity.Null;detailSnapRegion=null;detailSnapRevision=-1;detailSnapOffsets.Clear();humpBoundsRoad=Entity.Null;humpBoundsRevision=-1;humpBounds.Clear();dividerPreviewRoad=Entity.Null;dividerPreview=null;manualDirty.Clear();foreach(var road in new List<Entity>(manualRecords.Keys))ReleaseManual(road);manualPreviewRoad=Entity.Null;manualPreviewRevision=-1;}
   bool TickManualCore(Entity road){using(TestTrace.Measure("ManualDecals.TickManual")){{
    // Keep the queued selection and existing visuals until assets are ready.
    if(Live(road)&&!CachedAssetsReady())return false;
-   using(TestTrace.Measure("Sync.ManualDecals"))EntityManager.CompleteAllTrackedJobs();manualDirty.Remove(road);ConsumeDeferredLoad(road,64);TraceUserWorkStart(road);if(StyleBlocked(road)){ReleaseManual(road);return true;}if(TryReuseManualDecals(road))return true;ReleaseManual(road);
+   using(TestTrace.Measure("Sync.ManualDecals"))EntityManager.CompleteAllTrackedJobs();manualDirty.Remove(road);ConsumeDeferredLoad(road,64);TraceUserWorkStart(road);
+   bool upgraded=upgradeSignRoads.Remove(road);
+   if(StyleBlocked(road)){ReleaseManual(road);return true;}
+   if(upgraded&&IsRoad(road)){
+    bool speedFallback=!EntityManager.HasComponent<ApproachChoice>(road)||!EntityManager.GetComponentData<ApproachChoice>(road).SuppressRoadSigns;
+    ApplyTrafficSigns(road,Entity.Null,speedFallback,true);
+   }
+   if(TryReuseManualDecals(road))return true;ReleaseManual(road);
    if(Live(road)&&EntityManager.HasComponent<Node>(road)){try{if(!ownerShapes.ContainsKey(road))ObserveOwnerShape(road);BuildDetailJoins(road);BuildNodeManual(road);BuildDrawnLines(road);}catch(System.Exception traceError){TestTrace.Event("ERROR", "ManualDecals.cs "+traceError);ReleaseManual(road);}return true;}
    QueueDetailJoins(road);
    if(!IsRoad(road)){if(GuideRoad(road)){try{BuildDrawnLines(road);ObserveOwnerShape(road);}catch(System.Exception traceError){TestTrace.Event("ERROR", "ManualDecals.cs "+traceError);ReleaseManual(road);}}return true;}

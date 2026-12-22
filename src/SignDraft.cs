@@ -186,13 +186,10 @@ namespace RoadStyleIntoKorea {
    if(!EditingSign)return;
    var road=signEditOwner;var before=originalSign;
    confirm|=ConfirmSignRequested;ConfirmSignRequested=false;
-   if(!EditCurrent(road,before,out _)||!EntityManager.HasComponent<EdgeGeometry>(road)||InvisibleStyleEdge(road)){
+   if(!EditCurrent(road,before,out _)||!SignRoadUnchanged(road,modularShape)){
     EndSignEdit();ModularFailure="changed";return;
    }
    ManualPose(road,before,out var pos,out var forward);
-   if(!modularShape.Equals(EntityManager.GetComponentData<EdgeGeometry>(road))){
-    EndSignEdit();ModularFailure="changed";return;
-   }
    var c=before;bool valid=Assemble(ref c,editSpeed);
    DrawSignDraft(overlay,pos,forward,c,!valid,SocketRadius);
    if(!confirm)return;
@@ -200,9 +197,13 @@ namespace RoadStyleIntoKorea {
    // A no-op does not migrate a legacy assembly or take ownership of a bulk sign.
    if(before.Symbol==c.Symbol&&before.SecondSign==c.SecondSign&&before.ThirdSign==c.ThirdSign){EndSignEdit();return;}
    if(!ReadyToInstall(c)){ModularFailure="asset";return;}
+   QueueSignEdit(road,modularShape,before,c);
    EndSignEdit();
+  }
+  void QueueSignEdit(Entity road,SignSurface expected,ManualDecalChoice before,ManualDecalChoice c){
    localStyleCommands.Enqueue(()=>{
-    if(!EditCurrent(road,before,out int i)||!ReadyToInstall(c)){ModularFailure="changed";return;}
+    if(!SignRoadUnchanged(road,expected)||!EditCurrent(road,before,out int i)){ModularFailure="changed";return;}
+    if(!ReadyToInstall(c)){ModularFailure="asset";return;}
     var list=EntityManager.GetBuffer<ManualDecalChoice>(road);
     list[i]=c;MarkUserWork(road);manualDirty.Add(road);targetedActive=true;
    });

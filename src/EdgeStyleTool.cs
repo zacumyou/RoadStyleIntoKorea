@@ -90,7 +90,7 @@ namespace RoadStyleIntoKorea
          if(IsEyedropperMode||IsParallelLaneMode||IsSolidDividerMode)return;
          var symbols=World.GetExistingSystemManaged<StyleSystem>();
          if(symbols?.SignSearchFocused==true||ManualDecalKind==ManualDecalChoice.BridgeJoint)return;
-         if(StyleSystem.IsSymbolKind(ManualDecalKind)&&symbols!=null){symbols.SelectSymbol((symbols.SymbolBrush(ManualDecalKind)+(reverse?11:1))%12);return;}
+         if(StyleSystem.IsSymbolKind(ManualDecalKind)&&symbols!=null){symbols.SelectSymbol((symbols.SymbolBrush(ManualDecalKind)+(reverse?StyleSystem.SymbolCount-1:1))%StyleSystem.SymbolCount);return;}
          int count=ManualDecalKind==ManualDecalChoice.Chevron?ChevronPolicy.BrushCount:IsCenterMode?5:IsDrawLineMode?DrawnLinePolicy.LineCount:IsColorGuideMode?DrawnLinePolicy.ColorCount:IsDiagnosticMode?3:IsPavingMode?PavingPolicy.StyleCount:IsSideRoadMode?10:ManualDecalKind==2?StyleSystem.ManualArrowSymbols.Length:ManualDecalKind==5?13:ManualDecalKind==6?RoadSignPolicy.Text.Length:DividerGroup==1?3:DividerGroup==2?5:IsRedPavingMode||IsGutterMode||ManualDecalKind==8?2:4;
          for(int i=0;i<(reverse?count-1:1);i++)CycleSelectionForward();
          World.GetExistingSystemManaged<StyleSystem>()?.PlayStyleSound(StyleSound.Select);
@@ -126,7 +126,7 @@ namespace RoadStyleIntoKorea
             }
             var uiInput=Game.Input.InputManager.instance;
             if(World.GetExistingSystemManaged<StyleSystem>()?.MenuSearchFocused==true||!Application.isFocused||!uiInput.controlOverWorld||uiInput.hasInputFieldFocus||uiInput.overlayActive){
-                deps.Complete();CancelParallelStroke();if(IsParallelLaneMode)World.GetExistingSystemManaged<StyleSystem>()?.ResetParallelHover();if(presetDragging)World.GetExistingSystemManaged<StyleSystem>()?.PresetCommand("clear","");presetDragging=false;CancelStyleDrag();World.GetExistingSystemManaged<StyleSystem>()?.CancelLineDrag();Hover(Entity.Null);return deps;
+                deps.Complete();contextSystem?.CancelShoulderStroke();CancelParallelStroke();if(IsParallelLaneMode)World.GetExistingSystemManaged<StyleSystem>()?.ResetParallelHover();if(presetDragging)World.GetExistingSystemManaged<StyleSystem>()?.PresetCommand("clear","");presetDragging=false;CancelStyleDrag();World.GetExistingSystemManaged<StyleSystem>()?.CancelLineDrag();Hover(Entity.Null);return deps;
             }
             deps.Complete();var system=World.GetExistingSystemManaged<StyleSystem>();if(system!=null)system.ToolResetHandled=false;
             if(detailStroke.Last!=Entity.Null){
@@ -139,7 +139,7 @@ namespace RoadStyleIntoKorea
             var keyboard=UnityEngine.InputSystem.Keyboard.current;
             if(system!=null&&Application.isFocused&&!Game.Input.InputManager.instance.hasInputFieldFocus&&keyboard!=null&&(keyboard.rKey.wasPressedThisFrame||keyboard.tKey.wasPressedThisFrame)&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed)){CycleSelection(keyboard.tKey.wasPressedThisFrame);}
             if(IsDrawLineMode&&system?.MovingStroke==true&&keyboard?.escapeKey.wasPressedThisFrame==true){system.CancelLineDrag();return deps;}
-            if(system!=null&&IsPolygonFillMode&&keyboard?.escapeKey.wasPressedThisFrame==true)system.CloseFillContext();
+            if(system!=null&&IsPolygonFillMode&&keyboard?.escapeKey.wasPressedThisFrame==true){system.CancelShoulderStroke();system.CloseFillContext();}
             if(system!=null&&IsSideRoadMode&&Application.isFocused&&!Game.Input.InputManager.instance.hasInputFieldFocus&&keyboard!=null){
              if(keyboard.numpadPlusKey.wasPressedThisFrame||keyboard.equalsKey.wasPressedThisFrame)system.AdjustSideRoadWidth(1);
              if(keyboard.numpadMinusKey.wasPressedThisFrame||keyboard.minusKey.wasPressedThisFrame)system.AdjustSideRoadWidth(-1);
@@ -152,7 +152,13 @@ namespace RoadStyleIntoKorea
             if(system!=null&&IsEyedropperMode){UpdateEyedropper(system);return deps;}
             if(system!=null&&IsSolidDividerMode){UpdateSolidDividerTool(system,keyboard);return deps;}
             if(system!=null&&UpdateStyleDrag(system))return deps;
-            if(system==null||!StyleRaycast(system,out Entity owner,out RaycastHit hit,out var socket)){if(IsPolygonFillMode)system?.ClearFillHover();if(IsParallelLaneMode){
+            if(system==null||!StyleRaycast(system,out Entity owner,out RaycastHit hit,out var socket)){if(IsPolygonFillMode){
+                 system?.ClearFillHover();
+                 var mouseState=UnityEngine.InputSystem.Mouse.current;
+                 if(mouseState?.rightButton.wasPressedThisFrame==true)system?.CancelShoulderStroke();
+                 else if(mouseState?.leftButton.wasReleasedThisFrame==true)system?.FinishShoulderStroke();
+                 else if(mouseState?.leftButton.isPressed!=true)system?.CancelShoulderStroke();
+                }if(IsParallelLaneMode){
                 system?.ResetParallelHover();
                 if(parallelDragging&&system!=null){
                  var strokeOverlay=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();
@@ -188,7 +194,8 @@ namespace RoadStyleIntoKorea
                 if(placed!=Entity.Null&&!parallelDragging){
                  system.ResetParallelHover();system.ParallelStatus="RSIK.Parallel.Remove";DrawPlacedParallel(placed,draw,scale);
                  render.AddBufferWriter(default);
-                 if(applyAction.WasPressedThisFrame()||secondaryApplyAction.WasPressedThisFrame())BeginParallelRemoval(placed);
+                 if(applyAction.WasPressedThisFrame())EditInstalled(system,placed);
+                 else if(!system.ParallelEdit&&!TrimKey()&&secondaryApplyAction.WasPressedThisFrame())BeginParallelRemoval(placed);
                  return deps;
                 }
                 var target=system.LineTarget(hit.m_HitEntity,owner);
@@ -204,7 +211,12 @@ namespace RoadStyleIntoKorea
  var lineOverlay=World.GetOrCreateSystemManaged<Game.Rendering.OverlayRenderSystem>();var lineBuffer=lineOverlay.GetBuffer(out var lineWriter);lineWriter.Complete();
  var mouse=UnityEngine.InputSystem.Mouse.current;
  if(mouse!=null&&IsRedPavingMode)system.RedPavingTool(target,hit.m_HitPosition,lineBuffer,mouse.leftButton.wasPressedThisFrame,mouse.rightButton.wasPressedThisFrame,keyboard!=null&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed));
- else if(mouse!=null&&IsPolygonFillMode)system.FillTool(target,hit.m_HitPosition,lineBuffer,mouse.leftButton.wasPressedThisFrame,mouse.rightButton.wasPressedThisFrame);
+ else if(mouse!=null&&IsPolygonFillMode){
+  var pointer=hit.m_HitPosition;
+  var camera=World.GetExistingSystemManaged<Game.Rendering.CameraUpdateSystem>()?.activeCamera;
+  if(camera!=null&&!system.FillManualMode)pointer=ParallelHoverGeometry.PointerAtHeight(ToolRaycastSystem.CalculateRaycastLine(camera),pointer);
+  system.FillTool(target,pointer,lineBuffer,mouse.leftButton.wasPressedThisFrame,mouse.rightButton.wasPressedThisFrame,mouse.leftButton.isPressed);
+ }
  else if(mouse!=null)system.DrawLineTool(target,hit.m_HitPosition,lineBuffer,mouse.leftButton.wasPressedThisFrame,mouse.leftButton.isPressed,mouse.leftButton.wasReleasedThisFrame,mouse.rightButton.wasPressedThisFrame,IsColorGuideMode,IsDrawLineMode&&Application.isFocused&&!Game.Input.InputManager.instance.hasInputFieldFocus&&keyboard!=null&&(keyboard.leftCtrlKey.isPressed||keyboard.rightCtrlKey.isPressed));
  lineOverlay.AddBufferWriter(default);return deps;
  }

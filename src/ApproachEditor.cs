@@ -22,7 +22,11 @@ namespace RoadStyleIntoKorea {
   IEnumerator<int> approachWork;Entity approachOwner;RenderReuse approachReuse;
   internal void QueueApproach(Entity road,bool reset){localStyleCommands.Enqueue(()=>ChooseApproach(road,reset));}
   internal void ChooseApproach(Entity road,bool reset,bool suppressRoadSigns=false){
-   if(!StyleRoad(road)||!S.Enabled)return;MarkUserWork(road);
+   if(StyleRoad(road))ApplyApproachOnRoad(road,reset,suppressRoadSigns);
+  }
+  // Only after a same-call StyleRoad check. Deferred edits re-enter ChooseApproach.
+  void ApplyApproachOnRoad(Entity road,bool reset,bool suppressRoadSigns){
+   if(!S.Enabled)return;MarkUserWork(road);
    if(!reset){if(EntityManager.HasBuffer<ManualDecalChoice>(road)){var choices=EntityManager.GetBuffer<ManualDecalChoice>(road);for(int i=choices.Length-1;i>=0;i--)if(choices[i].Kind<5)choices.RemoveAt(i);}manualDirty.Add(road);}
    bool wasEnabled=EntityManager.HasComponent<ApproachChoice>(road)&&EntityManager.GetComponentData<ApproachChoice>(road).Enabled;
    if(!reset&&!wasEnabled)EnqueueCenterOnly(road);

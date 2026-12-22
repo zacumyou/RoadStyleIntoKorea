@@ -30,6 +30,10 @@ namespace RoadStyleIntoKorea {
   static readonly int[] Tubes={19,13,9,6,3,1};
   static readonly string[] Names=Array.ConvertAll(Tubes,n=>"CSKRSignMountExtension"+(n*100));
   static readonly string[] Arms={"CSKRSignMountLampMulti1","CSKRSignMountLampMulti2","CSKRSignMountLampMulti3"};
+  internal static void AddMounts(System.Collections.Generic.HashSet<string> names){
+   names.UnionWith(Names);names.UnionWith(Arms);
+   names.Add("CSKRSignMountHorizontalRail");
+  }
   static readonly int[] Next=Minimum();
   static int[] Minimum(){
    var costs=new int[65];var next=new int[65];

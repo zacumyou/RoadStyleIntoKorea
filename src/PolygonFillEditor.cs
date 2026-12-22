@@ -19,7 +19,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void QueueFillPreview(){if(!FillEditing)return;FillPreviewValid=false;fillEditPending=true;fillEditAt=UnityEngine.Time.realtimeSinceStartup+.08f;}
  bool FillRegionCurrent(FillRegion region){
   if(region.JunctionRevision.HasValue&&region.JunctionRevision.Value!=toolRevision)return false;
-  foreach(var edge in region.Edges){if(edge.Index<0){if(!AutomaticFillEdgeCurrent(edge))return false;continue;}if(!LineOwner(edge.Owner)||!EntityManager.HasBuffer<DrawnLineChoice>(edge.Owner))return false;var b=EntityManager.GetBuffer<DrawnLineChoice>(edge.Owner,true);
+  foreach(var item in region.Edges){var edge=item.Original??item;if(edge.Index<0){if(!AutomaticFillEdgeCurrent(edge))return false;continue;}if(!LineOwner(edge.Owner)||!EntityManager.HasBuffer<DrawnLineChoice>(edge.Owner))return false;var b=EntityManager.GetBuffer<DrawnLineChoice>(edge.Owner,true);
    if(edge.Index>=b.Length)return false;var c=b[edge.Index];if(DrawnLinePolicy.FillColor(c.Style)!=edge.Style||c.FillGroup!=edge.Fill||c.FillMode!=edge.Mode||c.FillDecal!=edge.Decal||c.FillSpacing!=edge.Spacing||c.FillMirror!=edge.Mirror||c.FillAngle!=edge.Angle||PolygonFillGeometry.NormalizeWidth(c.FillWidth)!=edge.StrokeWidth||!Geometry.SameCurve(LineTransform(edge.Owner,c.Local,false),edge.Curve))return false;
   }return true;
  }
@@ -28,6 +28,9 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   id=0;if(!FillRegionCurrent(region))return false;
   id=mode==0?0:region.Edges[0].Fill;if(mode!=0&&id==0)id=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0);
   if(!SaveAutomaticFillEdges(region,mode))return false;
+  var old=region.Edges[0];
+  if(old.Shoulder&&(old.Fill==0||mode!=old.Mode||old.Mirror!=mirror||old.Angle!=angle||old.Spacing!=spacing))
+   InvalidateShoulderRuns(old.Owner);
   region.JunctionRevision=null;
   HashSet<Entity> changedOwners=null;
   foreach(var edge in region.Edges){var b=EntityManager.GetBuffer<DrawnLineChoice>(edge.Owner);var c=b[edge.Index];
@@ -62,6 +65,15 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   }
   if(sound)PlayStyleSound(mode==0?StyleSound.Remove:StyleSound.Build);TestTrace.Event("POLYGON_FILL",$"mode={mode} edges={region.Edges.Count} group={id} spacing={spacing} mirror={mirror} angle={angle}");
  }
+ // A stored right shoulder has the absolute reflection baked into it.
+ // Do not feed that reflection back into the next placement.
+ (bool Mirror,float Angle)? shoulderBrush;
+ void RestoreShoulderBrush(){
+  if(!shoulderBrush.HasValue)return;
+  LineFillMirror=shoulderBrush.Value.Mirror;
+  LineFillAngle=shoulderBrush.Value.Angle;
+  shoulderBrush=null;
+ }
  internal void FillEditCommand(string command){
   if(command!="confirm"&&command!="cancel"&&command!="delete")return;
   var captured=fillEdit;if(captured==null||FillInputLocked)return;int mode=LineFillMode;float spacing=LineFillSpacing,angle=LineFillAngle,strokeWidth=LineFillWidth;bool mirror=LineFillMirror;
@@ -73,20 +85,22 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(!FillRegionCurrent(captured)){CancelFillEditNow();LineFillHint="RSIK.Fill.Changed";return;}
    var preview=command=="confirm"?fillEditVisual:null;
    if(preview!=null)fillEditVisual=null;
-   ClearFillPreview();fillEdit=null;fillEditSaved=false;WriteFill(captured,command=="delete"?0:mode,spacing,mirror,angle,strokeWidth,preview);LineFillHint="RSIK.Fill.Closed";
+   ClearFillPreview();fillEdit=null;RestoreShoulderBrush();fillEditSaved=false;WriteFill(captured,command=="delete"?0:mode,spacing,mirror,angle,strokeWidth,preview);LineFillHint=FillShoulderMode?"":"RSIK.Fill.Closed";
   });
  }
  void ClearFillPreview(){FillPreviewValid=false;fillEditPending=false;fillEditWork?.Dispose();fillEditWork=null;if(fillEditBuilding!=null)ReleaseFillVisuals(fillEditBuilding);if(fillEditVisual!=null)ReleaseFillVisuals(fillEditVisual);fillEditBuilding=fillEditVisual=null;}
  void CancelFillEditNow(bool rollback=false){
+  CancelShoulderStroke();
   manualFillPoints.Clear();var previous=fillEdit;bool restore=rollback&&fillEditSaved&&previous!=null&&FillRegionCurrent(previous);
-  fillEdit=null;ClearFillPreview();fillEditSaved=false;
+  fillEdit=null;RestoreShoulderBrush();ClearFillPreview();fillEditSaved=false;
   if(restore)WriteFill(previous,fillEditOriginalMode,fillEditOriginalSpacing,fillEditOriginalMirror,fillEditOriginalAngle,fillEditOriginalWidth,decal:fillEditOriginalDecal,sound:false);
   else if(previous!=null)DirtyFillRegion(previous);
   if(rollback&&previous!=null)PlayStyleSound(StyleSound.Cancel);
   LineFillHint="";
  }
- internal void CancelFillEdit(){CloseFillContext();HighlightFill(null);manualFillPoints.Clear();if(fillEdit==null)return;var captured=fillEdit;localStyleCommands.Enqueue(()=>{if(fillEdit==captured)CancelFillEditNow();});}
+ internal void CancelFillEdit(){CancelShoulderStroke();CloseFillContext();HighlightFill(null);manualFillPoints.Clear();if(fillEdit==null)return;var captured=fillEdit;localStyleCommands.Enqueue(()=>{if(fillEdit==captured)CancelFillEditNow();});}
  void TickFillEditor(){
+  if(FillShoulderMode&&!FillEditing)LineFillMode=2;
   if(fillContext!=null&&!FillRegionCurrent(fillContext))CloseFillContext();
   if(fillRestoreOwners.Count>0)fillRestoreOwners.RemoveWhere(owner=>!Live(owner)||(!manualDirty.Contains(owner)&&drawnWorkOwner!=owner));
   if(fillEdit==null)return;if(!FillRegionCurrent(fillEdit)){CancelFillEditNow();LineFillHint="RSIK.Fill.Changed";return;}
@@ -110,5 +124,60 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   }}catch(Exception e){ClearFillPreview();LineFillHint="RSIK.Fill.Unavailable";TestTrace.Event("ERROR","Fill preview "+e);}
  }
  void DrawFillRegion(FillRegion region,Game.Rendering.OverlayRenderSystem.Buffer buffer,bool focused){foreach(var side in region.Sides)buffer.DrawCurve(focused?new Color(1,.75f,.1f,.95f):new Color(.1f,.85f,1,.85f),side,.22f);}
- internal void DrawFocusedFill(Game.Rendering.OverlayRenderSystem.Buffer buffer){if(fillContext!=null){HighlightFill(fillContext);DrawFillRegion(fillContext,buffer,true);}if(fillEdit!=null)DrawFillRegion(fillEdit,buffer,true);}
+ readonly ShoulderStroke shoulderStroke=new ShoulderStroke();
+ internal void CancelShoulderStroke()=>shoulderStroke.Clear();
+ bool ShoulderAdjacent(Entity a,Entity b){
+  if(a==b)return true;
+  bool Linked(Entity road,Entity node){
+   if(!LineRoad(road)||!LineNode(node))return false;
+   var e=EntityManager.GetComponentData<Game.Net.Edge>(road);
+   return e.m_Start==node||e.m_End==node;
+  }
+  return Linked(a,b)||Linked(b,a);
+ }
+ internal void FinishShoulderStroke(){
+  if(shoulderStroke.Parts.Count==0)return;
+  var batch=shoulderStroke.Parts.ToArray();shoulderStroke.Clear();
+  if(!FillShoulderMode||FillEditing||FillInputLocked)return;
+  var spacing=LineFillSpacing;var angle=LineFillAngle;var mirror=LineFillMirror;
+  var width=LineFillWidth;int decal=DisplayedFillDecal;
+  fillCommandPending=true;
+  localStyleCommands.Enqueue(()=>{
+   fillCommandPending=false;
+   if(!FillShoulderMode||FillEditing)return;
+   // Check the whole stroke before the first append invalidates toolRevision.
+   var additions=new Dictionary<Entity,int>();
+   foreach(var r in batch){
+    if(!FillRegionCurrent(r)){LineFillHint="RSIK.Fill.Changed";return;}
+    if(r.Edges[0].Fill!=0)continue;
+    var owner=r.Edges[0].Owner;
+    if(!additions.TryGetValue(owner,out int count))count=EntityManager.HasBuffer<DrawnLineChoice>(owner)?EntityManager.GetBuffer<DrawnLineChoice>(owner,true).Length:0;
+    if(count+r.Edges.Count>128){LineFillHint="RSIK.Fill.Changed";return;}
+    additions[owner]=count+r.Edges.Count;
+   }
+   // One direction for the connected stroke. Prefer edge lanes over turning lanes.
+   bool? right=null;
+   foreach(var r in batch){
+    var road=r.Edges[0].Owner;
+    if(!LineRoad(road))continue;
+    right=ShoulderRight(r,RoadBoundaryLanes(road).ConvertAll(CurveOf));
+    if(right.HasValue)break;
+   }
+   if(!right.HasValue){
+    var drives=new List<Colossal.Mathematics.Bezier4x3>();
+    foreach(var road in ShoulderNeighbors(batch[0].Edges[0].Owner))
+     if(LineRoad(road))drives.AddRange(RoadBoundaryLanes(road).ConvertAll(CurveOf));
+    right=ShoulderRight(batch[0],drives);
+   }
+   if(right==true){mirror=!mirror;angle=PolygonFillGeometry.NormalizeAngle(-angle);}
+   foreach(var r in batch){
+    r.JunctionRevision=null;
+    WriteFill(r,2,spacing,mirror,angle,width,decal:decal,sound:false);
+   }
+   PlayStyleSound(StyleSound.Build);
+  });
+ }
+ internal void DrawFocusedFill(Game.Rendering.OverlayRenderSystem.Buffer buffer){
+  foreach(var r in shoulderStroke.Parts)DrawFillRegion(r,buffer,true);
+  if(fillContext!=null){HighlightFill(fillContext);DrawFillRegion(fillContext,buffer,true);}if(fillEdit!=null)DrawFillRegion(fillEdit,buffer,true);}
 }}

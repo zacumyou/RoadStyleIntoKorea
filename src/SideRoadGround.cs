@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Game.Net;
 using Game.Prefabs;
-using Game.Simulation;
 using Unity.Entities;
 using Unity.Mathematics;
 namespace RoadStyleIntoKorea {
@@ -29,7 +28,6 @@ namespace RoadStyleIntoKorea {
    }
    return new SideRoadHeightGeometry(triangles);
   }
-  // Managed snapshots only: never retain TerrainSystem native arrays between frames.
   void PrepareSideRoadHeights(Entity road,List<SideRoadOpening> openings){using(TestTrace.Measure("SideRoadGround.PrepareSideRoadHeights")){{
    if(openings.Count==0)return;
    var cp=EntityManager.GetComponentData<Composition>(road).m_Edge;
@@ -65,13 +63,11 @@ namespace RoadStyleIntoKorea {
      }
     }catch(Exception traceError){TestTrace.Event("ERROR", "SideRoadGround.cs "+traceError);}
    }
-   var terrain=World.GetExistingSystemManaged<TerrainSystem>();
-   var height=terrain!=null?terrain.GetHeightData(false):default;
    var stoneSampler=new SideRoadHeightGeometry(stones);
    var pavingTop=SideRoadPavingTop(road,shape);
    foreach(var opening in openings){
     var min=new float2(float.MaxValue);var max=new float2(float.MinValue);
-    for(int i=0;i<=16;i++)foreach(int end in new[]{-1,1}){
+    for(int i=0;i<=16;i++)for(int end=-1;end<=1;end+=2){
      float depth=(opening.Outer-opening.Inner)*i/16f;
      var p=opening.Point(end*opening.HalfSpan(depth),depth);
      min=math.min(min,p.xz);max=math.max(max,p.xz);
@@ -92,17 +88,9 @@ namespace RoadStyleIntoKorea {
     }
     opening.NativeCurbDepths=new float2[2];
     foreach(int end in new[]{-1,1}){
-     opening.NativeCurbDepths[end<0?0:1]=SideRoadHeightGeometry.CurbDepths(opening,end,stoneSampler.Sample);
+     opening.NativeCurbDepths[end<0?0:1]=stoneSampler.CurbDepths(opening,end);
     }
-    opening.GroundSpan=opening.Width*.5f+opening.Radius;
     opening.HeightsPrepared=true;
-    if(terrain==null)continue;
-    var samples=new float[33];bool valid=true;
-    for(int i=0;i<samples.Length;i++){
-     var p=opening.Point(math.lerp(-opening.GroundSpan,opening.GroundSpan,i/32f),opening.Outer-opening.Inner);
-     samples[i]=TerrainUtils.SampleHeight(ref height,p);valid&=math.isfinite(samples[i]);
-    }
-    if(valid)opening.GroundHeights=samples;
    }
   }}}
  }

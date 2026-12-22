@@ -1,3 +1,29 @@
+# 0.1.593
+
+한국어
+
+이번 업데이트에서는 교차로와 갓길을 더 쉽게 꾸밀 수 있어요.
+
+- **갓길에 빗금을 한 번에 그려 보세요.** ‘채우기 → 갓길’에서 한 구간을 클릭하거나 이어진 구간을 드래그하세요. 바로 적용되며, 양쪽에서 빗금이 대칭을 이루고 곡선과 연결부에서도 간격이 이어져요. 다시 편집하려면 표시를 우클릭하세요.
+- **교차로에 정차금지지대를 추가하세요.** ‘채우기 → 정차금지지대’에서 교차로를 선택하면 노란 테두리와 짧은 빗금이 그려져요. 삼거리에서는 보도와 횡단보도 위치를 고려해 크기를 맞춰요.
+- **합류부와 분기부를 더 쉽게 채울 수 있어요.** 기본 차선과 일부 열린 경계도 인식해요. 경계 사이가 벌어져 있다면 ‘경계 틈 인식 범위’ 슬라이더를 조절하세요. 같은 방향으로 갈라지는 구간에는 사선 빗금이 자동으로 선택돼요.
+- **방음벽을 도로 양쪽에 함께 놓으세요.** ‘평행 넷레인 만들기 → 양쪽으로’를 켜고 좌우 위치를 0.1m씩 조절할 수 있어요. Ctrl을 누른 채 클릭하면 상세 배치에서 길이를 조절할 수 있어요. 교량 연결부에서 드래그가 끊기던 문제도 개선했어요.
+- **갈매기표지**를 새로 놓을 때 ‘방음벽 밀착’을 선택하거나 좌우 위치와 높이를 0.1m씩 조절하세요. 이미 놓은 표지는 그대로 유지돼요.
+- **노면 표지**에 좌회전·우회전·직진·유턴 금지 표시가 추가됐어요. 새 표시가 보이지 않으면 같은 플레이셋에서 CS KR Road Netlane and Decal Pack이 0.1.4 이상으로 업데이트됐는지 확인하세요. 표시는 도로를 꾸미는 용도이며 차량의 통행 규칙은 바뀌지 않아요.
+- **검색창**에 ‘갓길’이나 ‘정차금지지대’처럼 도구 안의 기능 이름을 입력해도 해당 도구를 찾을 수 있어요.
+
+English
+
+This update makes it easier to mark junctions and highway shoulders.
+
+- **Hatch a whole shoulder in one pass.** In Fill → Shoulder, click one section or drag along connected sections. Markings apply immediately. The two sides mirror each other, and spacing follows curves and connections. Right-click a fill to edit it.
+- **Mark a keep-clear area.** Choose Fill → Keep Clear and select a junction to draw a yellow outline with short diagonal strokes. At T-junctions, the box takes sidewalks and crosswalks into account.
+- **Fill merges and forks more easily.** Automatic detection now recognizes built-in markings and some open boundaries. Adjust the gap slider if the lines do not meet. Same-direction forks default to diagonal hatching.
+- **Place barriers on both sides at once.** In Parallel Net Lanes, enable both sides and adjust the lateral offset in 0.1 m steps. Ctrl-click for detailed placement and length adjustments. Dragging across bridge connections is more reliable.
+- **Place new chevron signs** close to a noise barrier or adjust their height and lateral position in 0.1 m steps. Existing signs stay in place.
+- **Four new road decals** show no left turn, no right turn, no straight ahead and no U-turn. If they are missing, check that CS KR Road Netlane and Decal Pack is at version 0.1.4 or later in the same playset. These markings are visual only and do not change traffic rules.
+- **Search** now finds tools by the features inside them. Try “shoulder” or “keep clear”.
+
 # 0.1.566
 
 한국어

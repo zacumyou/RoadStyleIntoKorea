@@ -12,7 +12,7 @@ namespace RoadStyleIntoKorea {public partial class EdgeStyleTool {
   float halfHeight=camera.orthographic?camera.orthographicSize:camera.WorldToScreenPoint((UnityEngine.Vector3)position).z*math.tan(math.radians(camera.fieldOfView)*.5f);
   return math.max(.001f,2f*halfHeight/camera.pixelHeight);
  }
- bool TryParallelPrefabBounds(Entity prefab,out Bounds3 bounds){
+ internal static bool ParallelBounds(EntityManager EntityManager,Entity prefab,out Bounds3 bounds){
    float3 min=new float3(float.MaxValue),max=new float3(float.MinValue);
    if(EntityManager.HasBuffer<SubMesh>(prefab))foreach(var mesh in EntityManager.GetBuffer<SubMesh>(prefab,true))if(EntityManager.HasComponent<MeshData>(mesh.m_SubMesh)){
     var b=EntityManager.GetComponentData<MeshData>(mesh.m_SubMesh).m_Bounds;
@@ -32,7 +32,7 @@ namespace RoadStyleIntoKorea {public partial class EdgeStyleTool {
    var curve=EntityManager.GetComponentData<Curve>(e);
    style?.IndexParallelEnds(e,prefab,road,curve.m_Bezier);
    if(!prefabBounds.TryGetValue(prefab,out var bounds)){
-    if(!TryParallelPrefabBounds(prefab,out bounds))continue;
+    if(!ParallelBounds(EntityManager,prefab,out bounds))continue;
     prefabBounds.Add(prefab,bounds);
    }
    var min=bounds.min;var max=bounds.max;

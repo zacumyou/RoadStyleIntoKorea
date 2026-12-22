@@ -7,6 +7,7 @@ using Unity.Mathematics;
 
 namespace RoadStyleIntoKorea {
  internal static class AutomaticSignPolicy {
+  internal static bool Junction(CompositionFlags flags)=>(flags.m_General&(CompositionFlags.General.Intersection|CompositionFlags.General.Roundabout))!=0;
   // Same side test as LaneSystem on the approach's node composition.
   internal static List<string> Panels(CompositionFlags flags,bool invertedLane,bool entersNode,
     bool leavesNode,bool junction,bool roundabout,int speed,bool speedFallback,bool oneWayJunction=false){
@@ -66,7 +67,7 @@ namespace RoadStyleIntoKorea {
    return crossStreet||controlled||(!highway&&(g&CompositionFlags.General.Intersection)!=0);
   }
 
-  void ApplyTrafficSigns(Entity road,Entity onlyNode,bool speedFallback){
+  void ApplyTrafficSigns(Entity road,Entity onlyNode,bool speedFallback,bool upgrading=false){
    if(!S.AutoTrafficSigns||!StyleRoad(road)||!CachedAssetsReady()||!RoadSignReady("CSKRSignMountPost")||
      !RoadSignReady("CSKRSignMountRail")||!EntityManager.HasComponent<Composition>(road)||
      !EntityManager.HasComponent<EdgeGeometry>(road)||!EntityManager.HasComponent<Curve>(road))return;
@@ -87,6 +88,8 @@ namespace RoadStyleIntoKorea {
      else kept.Add(c);
     }
    }
+   // Recheck after the debounce window. A manual edit or deletion takes priority.
+   if(upgrading&&previous.Count==0)return;
    int retained=kept.Count;
    for(int i=0;i<2;i++){
     bool start=i==0;var node=start?ends.m_Start:ends.m_End;
@@ -94,7 +97,7 @@ namespace RoadStyleIntoKorea {
     var cp=start?composition.m_StartNode:composition.m_EndNode;
     if(!SafeNode(node)||!EntityManager.HasComponent<NetCompositionData>(cp))return;
     var flags=EntityManager.GetComponentData<NetCompositionData>(cp).m_Flags;
-    bool junction=(flags.m_General&(CompositionFlags.General.Intersection|CompositionFlags.General.Roundabout))!=0;
+    bool junction=AutomaticSignPolicy.Junction(flags);
     bool enters=false,leaves=false,inverted=false,laneHighway=false;
     int speed=0;
     var axis=layout.Axis;
@@ -122,17 +125,22 @@ namespace RoadStyleIntoKorea {
      if(panel<=0)continue;
      bool outgoing=name=="CSKRDir328"||name=="CSKRReg211"||name.StartsWith("CSKRSpeedLimitPanel",StringComparison.Ordinal);
      bool reverse=outgoing?!start:start;
-     // Never use the last hovered road for batch work. Keep saved sizes on refresh.
-     int size=SizeFlag(RoadSize(layout,reverse));
+     // Re-evaluate automatic panels against the new carriageway, independently of the tool.
+     int size=upgrading?RoadSize(layout,reverse):SizeFlag(RoadSize(layout,reverse));
      bool saved=false;
-     foreach(var prior in previous)if((prior.T<.5f)==start&&(prior.Symbol&255)==panel){
+     if(!upgrading)foreach(var prior in previous)if((prior.T<.5f)==start&&(prior.Symbol&255)==panel){
       size=prior.Symbol&ModularSignSpec.Large;saved=true;break;
      }
-     if(!saved&&ModularSizeMode==0&&!RoadSignReady(ModularSignSpec.Panels(size)[panel]))size^=ModularSignSpec.Large;
+     if(!saved&&(upgrading||ModularSizeMode==0)&&!RoadSignReady(ModularSignSpec.Panels(size)[panel]))size^=ModularSignSpec.Large;
      if(!RoadSignReady(ModularSignSpec.Panels(size)[panel])){
       // Keep an already saved selection while its panel asset is unavailable.
       foreach(var old in previous)
-       if((old.T<.5f)==start&&(old.Symbol&255)==panel)kept.Add(old);
+       if((old.T<.5f)==start&&(old.Symbol&255)==panel){
+        kept.Add(old);
+        // A retained panel still owns a slot. Otherwise the next valid
+        // restriction is tested at the same position and disappears.
+        if(outgoing)outgoingSlot++;else incomingSlot++;
+       }
       continue;
      }
      int slot=outgoing?outgoingSlot++:incomingSlot++;
@@ -165,7 +173,7 @@ namespace RoadStyleIntoKorea {
    if(!EntityManager.HasBuffer<ManualDecalChoice>(road))EntityManager.AddBuffer<ManualDecalChoice>(road);
    var buffer=EntityManager.GetBuffer<ManualDecalChoice>(road);
    buffer.Clear();foreach(var c in kept)buffer.Add(c);
-   MarkUserWork(road);manualDirty.Add(road);targetedActive=true;
+   if(!upgrading){MarkUserWork(road);manualDirty.Add(road);targetedActive=true;}
   }
   static bool TrySignRim(SignRoad layout,Geometry.Route rim,bool start,bool reverse,int slot,out float3 point){
    point=default;

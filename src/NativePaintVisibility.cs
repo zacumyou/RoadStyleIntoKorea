@@ -62,7 +62,8 @@ namespace RoadStyleIntoKorea {
  public partial class StyleSystem {
   NativePaintVisibility nativePaintVisibility,nativeObjectVisibility;
   internal void RestoreNativeVisibility(){EntityManager.CompleteAllTrackedJobs();nativePaintVisibility?.Dispose();nativePaintVisibility=null;nativeObjectVisibility?.Dispose();nativeObjectVisibility=null;}
-  void ProtectHidden(Entity e){if((EntityManager.HasComponent<Lane>(e)||EntityManager.HasComponent<Game.Objects.Object>(e)&&EntityManager.HasComponent<Game.Common.Owner>(e)&&!EntityManager.HasBuffer<Game.Objects.SubObject>(e)&&!EntityManager.HasComponent<Game.Buildings.Building>(e)&&!EntityManager.HasComponent<Game.Vehicles.Vehicle>(e)&&!EntityManager.HasComponent<Game.Creatures.Creature>(e))&&!EntityManager.HasComponent<StyleHidden>(e))EntityManager.AddComponent<StyleHidden>(e);}
+  bool CanProtectHidden(Entity e)=>(EntityManager.HasComponent<Lane>(e)||EntityManager.HasComponent<Game.Objects.Object>(e)&&EntityManager.HasComponent<Game.Common.Owner>(e)&&!EntityManager.HasBuffer<Game.Objects.SubObject>(e)&&!EntityManager.HasComponent<Game.Buildings.Building>(e)&&!EntityManager.HasComponent<Game.Vehicles.Vehicle>(e)&&!EntityManager.HasComponent<Game.Creatures.Creature>(e))&&!EntityManager.HasComponent<StyleHidden>(e);
+  void ProtectHidden(Entity e){if(CanProtectHidden(e))EntityManager.AddComponent<StyleHidden>(e);}
   void UnprotectHidden(Entity e){if(EntityManager.Exists(e)&&EntityManager.HasComponent<StyleHidden>(e))EntityManager.RemoveComponent<StyleHidden>(e);}
   protected override void OnDestroy(){RestoreNativeVisibility();base.OnDestroy();}
  }

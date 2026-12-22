@@ -42,7 +42,7 @@ namespace RoadStyleIntoKorea {
   static List<float2> Points(List<IntPoint> p){var r=new List<float2>();foreach(var v in p)r.Add(new float2((float)(v.X/Scale),(float)(v.Y/Scale)));return r;}
   // The hatching band is intersected with the ORIGINAL boundary: zero padding.
   internal static List<List<float2>> Build(List<float2> boundary,int mode,float spacing=Spacing,bool mirror=false,float angle=0,float strokeWidth=Width)=>new List<List<float2>>(Bands(boundary,mode,spacing,mirror,angle,strokeWidth));
-  internal static IEnumerable<List<float2>> Bands(List<float2> boundary,int mode,float spacing=Spacing,bool mirror=false,float angle=0,float strokeWidth=Width){
+  internal static IEnumerable<List<float2>> Bands(List<float2> boundary,int mode,float spacing=Spacing,bool mirror=false,float angle=0,float strokeWidth=Width,float phase=0,bool continuous=false){
    if(!Valid(boundary)||mode<1||mode>3)yield break;
    spacing=math.isfinite(spacing)&&spacing>=.5f?math.clamp(spacing,.5f,6):Spacing;
    strokeWidth=NormalizeWidth(strokeWidth);
@@ -64,7 +64,7 @@ namespace RoadStyleIntoKorea {
    }else{
     var direction=HatchDirection(mirror,angle);var normal=new float2(-direction.y,direction.x);float lo=float.MaxValue,hi=float.MinValue,alongLo=lo,alongHi=hi;
     foreach(var p in boundary){float d=math.dot(p,normal),u=math.dot(p,direction);lo=math.min(lo,d);hi=math.max(hi,d);alongLo=math.min(alongLo,u);alongHi=math.max(alongHi,u);}
-    for(float d=(float)Math.Floor(lo/spacing)*spacing;d<=hi;d+=spacing){
+    for(float d=(float)Math.Floor((lo-phase)/spacing)*spacing+phase;d<=hi+(continuous?strokeWidth*.5f:0);d+=spacing){
      var stripe=Path(new List<float2>{direction*(alongLo-1)+normal*(d-strokeWidth/2),direction*(alongHi+1)+normal*(d-strokeWidth/2),direction*(alongHi+1)+normal*(d+strokeWidth/2),direction*(alongLo-1)+normal*(d+strokeWidth/2)});
      var clip=new Clipper();clip.AddPath(path,PolyType.ptSubject,true);clip.AddPath(stripe,PolyType.ptClip,true);var result=new List<List<IntPoint>>();clip.Execute(ClipType.ctIntersection,result);
      foreach(var p in result)if(p.Count>=3)yield return Points(p);

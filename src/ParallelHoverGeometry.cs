@@ -21,7 +21,7 @@ namespace RoadStyleIntoKorea {
   }
   // Compare the gap to the bisector of the two tangents. This allows a gentle
   // bend while rejecting endpoints on the far side of the road or another deck.
-  internal static float ContinuationError(Bezier4x3 incoming,Bezier4x3 outgoing){
+  internal static float ContinuationError(Bezier4x3 incoming,Bezier4x3 outgoing,bool through=false){
    var a=incoming.d-incoming.c;var b=outgoing.b-outgoing.a;
    var forward=math.normalizesafe(a.xz);var next=math.normalizesafe(b.xz);
    float alignment=math.dot(forward,next);
@@ -32,7 +32,7 @@ namespace RoadStyleIntoKorea {
    float lateral=math.abs(axis.x*delta.z-axis.y*delta.x);
    float grade=.5f*(a.y/math.max(.001f,math.length(a.xz))+b.y/math.max(.001f,math.length(b.xz)));
    float vertical=math.abs(delta.y-along*grade);
-   if(along<-.12f||along>16f||lateral>.8f||vertical>.45f)return float.PositiveInfinity;
+   if(along<-.12f||along>(through?24f:16f)||lateral>.8f||vertical>.45f)return float.PositiveInfinity;
    return lateral+vertical+.03f*math.abs(along)+1f-alignment;
   }
   // A drag can span a longer trimmed junction than a snap to an installed end.

@@ -8,7 +8,7 @@ using Unity.Entities;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  readonly HashSet<Entity> moveScope=new HashSet<Entity>(),moveLanes=new HashSet<Entity>(),moveCreated=new HashSet<Entity>();
  readonly HashSet<Entity> moveDriveways=new HashSet<Entity>(),moveWalks=new HashSet<Entity>();
- bool moveHeld;
+ bool moveHeld,moveReadFailed;
  ToolSystem moveTools;
  Type moveToolType;
  PropertyInfo moveState,moveSelection,moveEntities;
@@ -25,19 +25,30 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(type!=null&&type.FullName=="MoveIt.Tool.MIT"){
    try{
     if(type!=moveToolType){
-     moveToolType=type;moveState=type.GetProperty("MITState");moveSelection=type.GetProperty("Selection");
+     moveToolType=type;moveState=null;var stateProperty=type.GetProperty("MITState");moveSelection=type.GetProperty("Selection");
      moveEntities=moveSelection?.PropertyType.GetProperty("Entities");
-     if(moveState!=null){
+     if(stateProperty!=null&&stateProperty.PropertyType.IsEnum&&Enum.IsDefined(stateProperty.PropertyType,"ApplyButtonHeld")&&Enum.IsDefined(stateProperty.PropertyType,"SecondaryButtonHeld")){
+      moveState=stateProperty;
       moveTranslateState=Enum.Parse(moveState.PropertyType,"ApplyButtonHeld");
       moveRotateState=Enum.Parse(moveState.PropertyType,"SecondaryButtonHeld");
      }
     }
     if(moveState!=null&&moveEntities!=null){
      var state=moveState.GetValue(tool);held=Equals(state,moveTranslateState)||Equals(state,moveRotateState);
-     if(held&&!moveHeld&&moveEntities.GetValue(moveSelection.GetValue(tool)) is IEnumerable<Entity> selection)
-      foreach(var e in selection)AddMoveSelection(e);
+     if(held&&!moveHeld){
+      // Selection can be unavailable during activation. Retry on the next held tick.
+      var selected=moveSelection.GetValue(tool);
+      held=false;
+      if(selected!=null&&moveEntities.GetValue(selected) is IEnumerable<Entity> selection)
+       foreach(var e in selection){AddMoveSelection(e);held=true;}
+     }
+     moveReadFailed=false;
     }
-   }catch(Exception ex){moveState=null;held=false;if(!moveHeld)moveScope.Clear();TestTrace.Event("MOVE_IT_STATE",ex.GetType().Name);}
+   }catch(Exception ex){
+    held=false;if(!moveHeld)moveScope.Clear();
+    if(!moveReadFailed)TestTrace.Event("MOVE_IT_STATE",ex.GetType().Name);
+    moveReadFailed=true;
+   }
   }
   bool ended=moveHeld&&!held;moveHeld=held;return ended;
  }

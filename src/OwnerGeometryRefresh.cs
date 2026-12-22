@@ -32,7 +32,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   }return true;
  }
  sealed class OwnerShape {
-  internal Entity Prefab,EdgeComposition,StartComposition,EndComposition;internal float3 Position;
+  internal Entity Prefab,EdgeComposition,StartComposition,EndComposition,Start,End;internal float3 Position;
   internal float2 NodeHeading;
   internal Bezier4x3 RoadCurve;
   internal readonly List<EdgeNodeGeometry> StartSurface=new List<EdgeNodeGeometry>(),EndSurface=new List<EdgeNodeGeometry>();
@@ -41,6 +41,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   internal readonly List<EdgeNodeGeometry> NodeShapes=new List<EdgeNodeGeometry>();
   internal readonly List<Bezier4x3> Curves=new List<Bezier4x3>();
   internal readonly HashSet<Entity> Connections=new HashSet<Entity>();
+  internal readonly List<(CarLaneFlags Flags,bool Reverse,int Limit)> Rules=new List<(CarLaneFlags,bool,int)>();
   internal readonly List<(Bezier4x3 Curve,Entity Prefab,float Width,bool Pedestrian)> Lanes=new List<(Bezier4x3,Entity,float,bool)>();
  }
  readonly Dictionary<Entity,OwnerShape> ownerShapes=new Dictionary<Entity,OwnerShape>();
@@ -48,7 +49,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void AddShape(OwnerShape s,EdgeNodeGeometry g){s.NodeShapes.Add(g);AddShape(s,g.m_Left);AddShape(s,g.m_Right);s.Curves.Add(g.m_Middle);}
  IEnumerable<Entity> ShapeLanes(Entity owner){
   if(!Live(owner)||!EntityManager.HasBuffer<SubLane>(owner))yield break;
-  var list=new List<Entity>();foreach(var item in EntityManager.GetBuffer<SubLane>(owner,true))if(Live(item.m_SubLane)&&EntityManager.HasComponent<Curve>(item.m_SubLane)&&!EntityManager.HasComponent<ManualUTurnRoute>(item.m_SubLane))list.Add(item.m_SubLane);foreach(var lane in list)yield return lane;
+  foreach(var item in EntityManager.GetBuffer<SubLane>(owner,true))if(Live(item.m_SubLane)&&EntityManager.HasComponent<Curve>(item.m_SubLane)&&!EntityManager.HasComponent<ManualUTurnRoute>(item.m_SubLane))yield return item.m_SubLane;
  }
  OwnerShape ReadOwnerShape(Entity owner){using(TestTrace.Measure("OwnerGeometryRefresh.ReadOwnerShape")){
   if(!Live(owner))return null;var s=new OwnerShape{Prefab=Prefab(owner)};
@@ -63,7 +64,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    var node=EntityManager.GetComponentData<Node>(owner);s.Position=node.m_Position;
    s.NodeHeading=NodeStyleRotation.Heading(node.m_Rotation);
   }
-  if(EntityManager.HasComponent<Edge>(owner)){var e=EntityManager.GetComponentData<Edge>(owner);s.Connections.Add(e.m_Start);s.Connections.Add(e.m_End);}
+  if(EntityManager.HasComponent<Edge>(owner)){var e=EntityManager.GetComponentData<Edge>(owner);s.Start=e.m_Start;s.End=e.m_End;s.Connections.Add(s.Start);s.Connections.Add(s.End);}
   if(EntityManager.HasBuffer<ConnectedEdge>(owner))foreach(var e in EntityManager.GetBuffer<ConnectedEdge>(owner,true)){
    var edge=e.m_Edge;
    if(EntityManager.HasComponent<Game.Tools.EditorContainer>(edge)&&!IsRoad(edge)){
@@ -76,14 +77,40 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(EntityManager.HasComponent<StartNodeGeometry>(owner)){var g=EntityManager.GetComponentData<StartNodeGeometry>(owner).m_Geometry;AddShape(s,g);s.StartSurface.Add(g);}
   if(EntityManager.HasComponent<EndNodeGeometry>(owner)){var g=EntityManager.GetComponentData<EndNodeGeometry>(owner).m_Geometry;AddShape(s,g);s.EndSurface.Add(g);}
   // Side connections have their own edge-only invalidation; adding a building must not rebuild all road paint.
-  foreach(var lane in ShapeLanes(owner))if(!SideVehicleConnection(lane)&&!SidePedestrianConnection(lane)&&(EntityManager.HasComponent<CarLane>(lane)||EntityManager.HasComponent<PedestrianLane>(lane)))s.Lanes.Add((SourceCurve(lane),Prefab(lane),Width(lane),EntityManager.HasComponent<PedestrianLane>(lane)&&!EntityManager.HasComponent<CarLane>(lane)));
+  bool edgeOwner=EntityManager.HasComponent<Edge>(owner);
+  if(EntityManager.HasBuffer<SubLane>(owner)){
+   int capacity=System.Math.Min(16,EntityManager.GetBuffer<SubLane>(owner,true).Length);
+   s.Lanes.Capacity=capacity;s.Rules.Capacity=capacity;
+  }
+  foreach(var lane in ShapeLanes(owner)){
+   bool car=EntityManager.HasComponent<CarLane>(lane);
+   var data=car?EntityManager.GetComponentData<CarLane>(lane):default;
+   var flags=data.m_Flags&RefreshPolicy.VisualFlags;
+   if((flags&CarLaneFlags.SideConnection)!=0||SidePedestrianConnection(lane)||!car&&!EntityManager.HasComponent<PedestrianLane>(lane))continue;
+   var curve=SourceCurve(lane);
+   s.Lanes.Add((curve,Prefab(lane),Width(lane),!car));
+   bool reverse=car&&edgeOwner&&math.distancesq(curve.a.xz,s.RoadCurve.a.xz)>math.distancesq(curve.d.xz,s.RoadCurve.a.xz);
+   s.Rules.Add((flags,reverse,car?RoadSignPolicy.LaneKmh(data.m_DefaultSpeedLimit):0));
+  }
   return s;
  }}
+ readonly HashSet<Entity> upgradeSignRoads=new HashSet<Entity>();
+ void FlagUpgradeSigns(Entity owner){
+  if(upgradeSignRoads.Contains(owner)||!IsRoad(owner)||!EntityManager.HasBuffer<ManualDecalChoice>(owner))return;
+  foreach(var c in EntityManager.GetBuffer<ManualDecalChoice>(owner,true))
+   if(c.AutomaticSign){upgradeSignRoads.Add(owner);return;}
+ }
+ static bool ChangedRoadUse(OwnerShape before,OwnerShape after){
+  if(before.Start!=after.Start||before.End!=after.End||before.Prefab!=after.Prefab||before.Rules.Count!=after.Rules.Count)return true;
+  for(int i=0;i<before.Rules.Count;i++)if(!before.Rules[i].Equals(after.Rules[i]))return true;
+  return false;
+ }
  bool OwnerGeometryChanged(Entity owner){using(TestTrace.Measure("OwnerGeometryRefresh.OwnerGeometryChanged")){
   if(!ownerShapes.ContainsKey(owner))return false;
   var current=ReadOwnerShape(owner);if(current==null){bool existed=ownerShapes.Remove(owner);return existed;}
   bool known=ownerShapes.TryGetValue(owner,out var old);ownerShapes[owner]=current;if(!known)return false;
   bool Changed(string reason){
+   if(reason=="composition"||ChangedRoadUse(old,current))FlagUpgradeSigns(owner);
    if(TryTranslateHeight(owner,old,current)){RememberChangedEnds(owner,old,current);foreach(var node in TopologyNeighbors(owner))NoteTopology(node);return false;}
    RememberChangedEnds(owner,old,current);
    if(SameHorizontalOwner(old,current)){
@@ -106,12 +133,18 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    }
    return Changed("composition");
   }
-  if(math.distancesq(old.Position,current.Position)>.000001f||!old.Connections.SetEquals(current.Connections))return Changed("position/connections");
+  if(old.Start!=current.Start||old.End!=current.End||math.distancesq(old.Position,current.Position)>.000001f||!old.Connections.SetEquals(current.Connections))return Changed("position/connections");
   if(old.Curves.Count!=current.Curves.Count||old.Lanes.Count!=current.Lanes.Count)return Changed("curve/lane-count");
   if(old.NodeShapes.Count!=current.NodeShapes.Count)return Changed("node-count");
   for(int i=0;i<old.NodeShapes.Count;i++)if(!RefreshPolicy.SameNodeSurface(old.NodeShapes[i],current.NodeShapes[i])){TestTrace.Event("NODE_SHAPE_DIFF",$"owner={owner} index={i} old={TraceNodeSurface(old.NodeShapes[i])} new={TraceNodeSurface(current.NodeShapes[i])}");return Changed("node-shape");}
   for(int i=0;i<old.Curves.Count;i++)if(!Geometry.SameCurve(old.Curves[i],current.Curves[i]))return Changed("curve");
-  if(RefreshPolicy.LanesChanged(old.Lanes,current.Lanes)){
+  if(!RefreshPolicy.SameLanes(old.Lanes,current.Lanes,old.Rules,current.Rules)){
+   // Same geometry and different per-lane rules affect both approaches. No height
+   // translation or endpoint projection is needed, including for mixed speed limits.
+   if(RefreshPolicy.SameLanes(old.Lanes,current.Lanes)){
+    FlagUpgradeSigns(owner);RememberChangedEnds(owner,old,current,true);
+    return TraceRefresh(owner,"lane-rules");
+   }
    if(TestTrace.Active)for(int i=0;i<System.Math.Max(old.Lanes.Count,current.Lanes.Count);i++){
     string before=i<old.Lanes.Count?TraceShapeLane(old.Lanes[i]):"absent",after=i<current.Lanes.Count?TraceShapeLane(current.Lanes[i]):"absent";
     if(before!=after)TestTrace.Event("OWNER_LANE_DIFF",$"owner={owner} index={i} old={before} new={after}");
@@ -123,7 +156,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   return false;
  }}
  static bool SameHorizontalOwner(OwnerShape a,OwnerShape b){
-  if(a.Prefab!=b.Prefab||!a.Connections.SetEquals(b.Connections)||!SameCompositionShapes(a.Compositions,b.Compositions)||
+  if(a.Start!=b.Start||a.End!=b.End||a.Prefab!=b.Prefab||!a.Connections.SetEquals(b.Connections)||!SameCompositionShapes(a.Compositions,b.Compositions)||
    math.distancesq(a.Position.xz,b.Position.xz)>.000001f||a.Curves.Count!=b.Curves.Count||a.NodeShapes.Count!=b.NodeShapes.Count)return false;
   for(int i=0;i<a.Curves.Count;i++)if(!RenderReusePolicy.Horizontal(a.Curves[i],b.Curves[i]))return false;
   for(int i=0;i<a.NodeShapes.Count;i++){
@@ -133,7 +166,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   var lanesA=new List<(Bezier4x3,Entity,float,bool)>();var lanesB=new List<(Bezier4x3,Entity,float,bool)>();
   foreach(var lane in a.Lanes){var c=lane.Curve;c.a.y=c.b.y=c.c.y=c.d.y=0;lanesA.Add((c,lane.Prefab,lane.Width,lane.Pedestrian));}
   foreach(var lane in b.Lanes){var c=lane.Curve;c.a.y=c.b.y=c.c.y=c.d.y=0;lanesB.Add((c,lane.Prefab,lane.Width,lane.Pedestrian));}
-  return RefreshPolicy.SameLanes(lanesA,lanesB);
+  return RefreshPolicy.SameLanes(lanesA,lanesB,a.Rules,b.Rules);
  }
  bool TraceRefresh(Entity owner,string reason){TestTrace.Count("refresh.reason."+reason);TestTrace.Event("REFRESH_REASON",$"owner={owner} reason={reason}");return true;}
  static string TraceNodeSurface(EdgeNodeGeometry g)=>$"ll={TraceShapeCurve(g.m_Left.m_Left)} lr={TraceShapeCurve(g.m_Left.m_Right)} rl={TraceShapeCurve(g.m_Right.m_Left)} rr={TraceShapeCurve(g.m_Right.m_Right)} middle={TraceShapeCurve(g.m_Middle)} syncLeft={g.m_SyncVertexTargetsLeft} syncRight={g.m_SyncVertexTargetsRight} radius={g.m_MiddleRadius}";
@@ -145,7 +178,13 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(ownerShapes.TryGetValue(owner,out var previous)&&ReorientNodeChoices(owner,previous.NodeHeading,shape.NodeHeading))InvalidateToolPreview();
   ownerShapes[owner]=shape;
   if(EntityManager.HasComponent<Edge>(owner)){var edge=EntityManager.GetComponentData<Edge>(owner);foreach(var node in new[]{edge.m_Start,edge.m_End})if(!ownerShapes.ContainsKey(node)){var baseline=ReadOwnerShape(node);if(baseline!=null)ownerShapes[node]=baseline;}}
-  foreach(var lane in ShapeLanes(owner))if(EntityManager.HasComponent<Lane>(lane)&&EntityManager.HasComponent<Game.Common.Owner>(lane)&&!laneRefreshStamps.ContainsKey(lane))LaneGeometryChanged(lane);
+  int? ownerSpeed=null;
+  foreach(var lane in ShapeLanes(owner)){
+   if(!EntityManager.HasComponent<Lane>(lane)||!EntityManager.HasComponent<Game.Common.Owner>(lane)||laneRefreshStamps.ContainsKey(lane))continue;
+   if(EntityManager.GetComponentData<Game.Common.Owner>(lane).m_Owner!=owner){LaneGeometryChanged(lane);continue;}
+   if(!ownerSpeed.HasValue)ownerSpeed=RoadKmh(owner);
+   LaneGeometryChanged(lane,ownerSpeed.Value);
+  }
  }
 }}
 

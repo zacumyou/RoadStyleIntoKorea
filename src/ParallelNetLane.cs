@@ -12,7 +12,7 @@ using UnityEngine;
 using Newtonsoft.Json;
 namespace RoadStyleIntoKorea {
  public partial class StyleSystem {
-  internal bool ParallelDrawn,ParallelReverse,ParallelConnect;internal float ParallelOffset,ParallelHeight;
+  internal bool ParallelBoth,ParallelEdit,ParallelDrawn,ParallelReverse,ParallelConnect;internal float ParallelOffset,ParallelHeight;
   internal string ParallelAsset="",ParallelStatus="RSIK.Parallel.Pick";
   internal string ParallelCatalog="[]";
   readonly Dictionary<string,Entity> parallelAssets=new Dictionary<string,Entity>(StringComparer.Ordinal);
@@ -46,7 +46,7 @@ namespace RoadStyleIntoKorea {
   }
   internal void SetParallelAsset(string name){if(parallelAssets.ContainsKey(name??""))ParallelAsset=name;}
   internal Entity ParallelPrefab()=>parallelAssets.TryGetValue(ParallelAsset,out var e)&&Live(e)&&EntityManager.HasComponent<NetLaneGeometryData>(e)?e:Entity.Null;
-  internal void SetParallelOffset(float v){if(math.isfinite(v))ParallelOffset=math.clamp(math.round(v*4)/4,-10,10);}
+  internal void SetParallelOffset(float v){if(math.isfinite(v))ParallelOffset=ParallelPair.Offset(v);}
   internal void SetParallelHeight(float v){if(math.isfinite(v))ParallelHeight=math.clamp(math.round(v*10)/10,-3,10);}
   static void AddParallelPath(List<ParallelPath> parallelPaths,params Bezier4x3[] curves)=>AddParallelPath(parallelPaths,ParallelAnchor.Other,curves);
   static void AddParallelPath(List<ParallelPath> parallelPaths,ParallelAnchor anchor,params Bezier4x3[] curves){
@@ -89,6 +89,7 @@ namespace RoadStyleIntoKorea {
    if(EntityManager.HasBuffer<ConnectedEdge>(target)&&!EntityManager.HasComponent<Edge>(target)){
     var edges=new List<Entity>();foreach(var item in EntityManager.GetBuffer<ConnectedEdge>(target,true))if(IsRoad(item.m_Edge)&&!InvisibleStyleEdge(item.m_Edge))edges.Add(item.m_Edge);
     // Actual node geometry is selectable even at long or multi-road junctions.
+    if(edges.Count==2&&ThroughPaths(target,parallelPaths))return;
     AddParallelNodePaths(target,edges,parallelPaths);
     if(edges.Count!=2)return;
     var ends=new List<(Bezier4x3 curve,ParallelAnchor kind)>[2];
@@ -158,6 +159,41 @@ namespace RoadStyleIntoKorea {
   static bool ParallelSurfacePiece(NetCompositionPiece piece)=>
    (piece.m_SectionFlags&(NetSectionFlags.Hidden|NetSectionFlags.HiddenSurface|NetSectionFlags.Underground|NetSectionFlags.Overhead))==0&&
    (piece.m_PieceFlags&(NetPieceFlags.Side|NetPieceFlags.Bottom))==0;
+  bool ThroughDeck(Entity node,out EdgeGeometry deck,out Entity first){
+   deck=default;first=Entity.Null;
+   if(!LineNode(node)||NeighbourAt(node,Entity.Null,out var other)!=2)return false;
+   if(NeighbourAt(node,other,out var road)!=2||road==other||InvisibleStyleEdge(road)||InvisibleStyleEdge(other))return false;
+   if(EntityManager.GetComponentData<Edge>(road).m_Start==node){var tmp=other;other=road;road=tmp;}
+   first=road;
+   bool Half(Entity e,out EdgeNodeGeometry half){
+    half=default;
+    if(EntityManager.GetComponentData<Edge>(e).m_Start==node){
+     if(!EntityManager.HasComponent<StartNodeGeometry>(e))return false;
+     half=EntityManager.GetComponentData<StartNodeGeometry>(e).m_Geometry;
+    }else{
+     if(!EntityManager.HasComponent<EndNodeGeometry>(e))return false;
+     half=EntityManager.GetComponentData<EndNodeGeometry>(e).m_Geometry;
+    }
+    return true;
+   }
+   return Half(road,out var a)&&Half(other,out var b)&&ParallelPair.Through(a,b,out deck);
+  }
+  bool ThroughPaths(Entity node,List<ParallelPath> paths){
+   if(!ThroughDeck(node,out var deck,out var first))return false;
+   bool end=EntityManager.GetComponentData<Edge>(first).m_End==node;
+   var left=deck.m_Start.m_Left.a;var right=deck.m_Start.m_Right.a;
+   var span=right.xz-left.xz;float width=math.lengthsq(span);
+   if(width<1)return false;
+   foreach(var path in CacheParallelPaths(first)){
+    var p=end?path.Curves[path.Curves.Count-1].d:path.Curves[0].a;
+    float f=math.dot(p.xz-left.xz,span)/width;
+    if(f<-.01f||f>1.01f||math.distancesq(p.xz,math.lerp(left.xz,right.xz,f))>.04f)continue;
+    float y=p.y-math.lerp(left.y,right.y,f);
+    AddParallelPath(paths,path.Anchor,Between(deck.m_Start.m_Left,deck.m_Start.m_Right,f,y),
+     Between(deck.m_End.m_Left,deck.m_End.m_Right,f,y));
+   }
+   return paths.Count>0;
+  }
   void AddParallelNodePaths(Entity node,List<Entity> edges,List<ParallelPath> parallelPaths){
    foreach(var edge in edges){
     if(!EntityManager.HasComponent<Composition>(edge))continue;
@@ -324,6 +360,7 @@ namespace RoadStyleIntoKorea {
    if(!drag.Active){
     if(math.abs(ParallelOffset)>.02f||math.abs(ParallelHeight)>.02f)
      sourceDots.Draw(draw,parallelReference,new Color(.70f,.83f,.87f,.45f),scale);
+    if(ParallelBoth&&!ShowPair(result,null,pathOwner,draw,scale)){ParallelStatus="RSIK.Parallel.Blocked";return null;}
     previewDots.Draw(draw,result,new Color(.15f,.75f,1,.70f),scale);
     ParallelDottedOverlay.DrawSnapEndpoint(draw,previewConnections,hit,scale);
    }

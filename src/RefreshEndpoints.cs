@@ -12,9 +12,14 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(changedOwnerEnds.TryGetValue(owner,out var ends))return ends;
   return DirectRefreshNeighbors(owner);
  }
+ readonly List<Entity> expiredGuideScopes=new List<Entity>();
  void PruneRefreshScopes(){
-  foreach(var owner in new List<Entity>(derivedGuideScopes.Keys))
-   if(!OwnerWorkPending(owner))derivedGuideScopes.Remove(owner);
+  if(derivedGuideScopes.Count==0)return;
+  expiredGuideScopes.Clear();
+  foreach(var owner in derivedGuideScopes.Keys)
+   if(!OwnerWorkPending(owner))expiredGuideScopes.Add(owner);
+  foreach(var owner in expiredGuideScopes)derivedGuideScopes.Remove(owner);
+  expiredGuideScopes.Clear();
  }
  void ScopeTopologyGuides(HashSet<Entity> affected){
   foreach(var owner in affected){
@@ -41,17 +46,21 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   if(!Geometry.SameCurve(EndpointRefreshPolicy.Curve(a.RoadCurve,start),EndpointRefreshPolicy.Curve(b.RoadCurve,start)))return false;
   int index=start?1:2;
   return SameCompositionShapes(new List<CompositionShape>{a.Compositions[index]},new List<CompositionShape>{b.Compositions[index]})&&
-   RefreshPolicy.SameLanes(EndpointRefreshPolicy.Lanes(a.Lanes,a.RoadCurve,start),EndpointRefreshPolicy.Lanes(b.Lanes,b.RoadCurve,start));
+   RefreshPolicy.SameLanes(EndpointRefreshPolicy.Lanes(a.Lanes,a.RoadCurve,start),EndpointRefreshPolicy.Lanes(b.Lanes,b.RoadCurve,start),a.Rules,b.Rules);
  }
- void RememberChangedEnds(Entity owner,OwnerShape before,OwnerShape after){
+ void RememberChangedEnds(Entity owner,OwnerShape before,OwnerShape after,bool both=false){
   if(!EntityManager.HasComponent<Edge>(owner))return;
   var edge=EntityManager.GetComponentData<Edge>(owner);var ends=new HashSet<Entity>();
-  bool all=before.Prefab!=after.Prefab||!before.Connections.SetEquals(after.Connections)||
+  bool all=both||before.Start!=after.Start||before.End!=after.End||before.Lanes.Count!=after.Lanes.Count||before.Prefab!=after.Prefab||!before.Connections.SetEquals(after.Connections)||
    !SameCompositionShapes(new List<CompositionShape>{before.Compositions[0]},new List<CompositionShape>{after.Compositions[0]});
   if(all||!SameEndpoint(before,after,true))ends.Add(edge.m_Start);
   if(all||!SameEndpoint(before,after,false))ends.Add(edge.m_End);
   // Retain every changed end across the debounce window, not just the last wave.
-  if(topologyDirty.Contains(owner)&&changedOwnerEnds.TryGetValue(owner,out var previous))ends.UnionWith(previous);
+  if(!before.Connections.SetEquals(after.Connections))ends.UnionWith(before.Connections);
+  if(topologyDirty.Contains(owner)){
+   if(changedOwnerEnds.TryGetValue(owner,out var previous))ends.UnionWith(previous);
+   else {ends.Add(edge.m_Start);ends.Add(edge.m_End);}
+  }
   changedOwnerEnds[owner]=ends;
  }
 }}

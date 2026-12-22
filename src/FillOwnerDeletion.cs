@@ -16,6 +16,9 @@ namespace RoadStyleIntoKorea {
  }
  public partial class StyleSystem {
   HashSet<Entity> lastFillGroupOwners=new HashSet<Entity>(),currentFillGroupOwners=new HashSet<Entity>();
+  readonly HashSet<Entity> retiredFillAnchors=new HashSet<Entity>();
+  readonly HashSet<long> retiredFillGroups=new HashSet<long>();
+  readonly List<Entity> retiredStyleOwners=new List<Entity>();
   // PostTool catches bulldozing; Modification4 catches deletion from network updates.
   // Do this before native LaneSystem reads sublanes, not in Modification5.
   internal void RetireDeletedFillOwners(NativeArray<Entity> owners){
@@ -23,8 +26,8 @@ namespace RoadStyleIntoKorea {
    bool editing=false;if(fillEdit!=null)foreach(var edge in fillEdit.Edges)if(deleted.Contains(edge.Owner)){editing=true;break;}
    
    manualFillPoints.RemoveAll(point=>deleted.Contains(point.Owner));
-   var affected=new HashSet<Entity>();
-   var groups=new HashSet<long>();
+   var affected=retiredFillAnchors;affected.Clear();
+   var groups=retiredFillGroups;groups.Clear();
    foreach(var owner in deleted){
     if(!lastFillGroupOwners.Contains(owner))CollectDeletedFillGroups(owner,groups);
     if(fillBoundaries.TryGet(owner,out var visuals))foreach(var visual in visuals)affected.Add(visual.Anchor);
@@ -32,7 +35,7 @@ namespace RoadStyleIntoKorea {
    DirtyFillGroups(groups);
    currentFillGroupOwners=lastFillGroupOwners;lastFillGroupOwners=deleted;
    if(drawnWork!=null&&deleted.Contains(drawnWorkOwner))affected.Add(drawnWorkOwner);
-   var styled=new List<Entity>();foreach(var owner in deleted)if(TrackedStyleOwner(owner)||ownerWork.ContainsKey(owner)||nativeSideRoadCuts.ContainsKey(owner)||nativePavingBindings.ContainsKey(owner)||nodeSideRoadCuts.ContainsKey(owner)||nodeCutsByRoad.TryGet(owner,out _))styled.Add(owner);
+   var styled=retiredStyleOwners;styled.Clear();foreach(var owner in deleted)if(TrackedStyleOwner(owner)||ownerWork.ContainsKey(owner)||nativeSideRoadCuts.ContainsKey(owner)||nativePavingBindings.ContainsKey(owner)||nodeSideRoadCuts.ContainsKey(owner)||nodeCutsByRoad.TryGet(owner,out _))styled.Add(owner);
    if(affected.Count==0&&!editing&&styled.Count==0)return;
    // Discovery reads ECS via its synchronized query/buffer APIs. Only retirement
    // mutates native buffers and renderer state and needs the explicit global fence.
