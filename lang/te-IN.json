@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "పొడవు సర్దండి",
   "RSIK.Chevron.Offset": "పక్క స్థానం",
   "RSIK.Chevron.Flush": "అడ్డంకికి ఆనించి",
-  "RSIK.Chevron.Snap": "అడ్డంకి లోపల అమర్చండి"
+  "RSIK.Chevron.Snap": "అడ్డంకి లోపల అమర్చండి",
+  "RSIK.UI.LoadApplying": "రహదారి శైలులను వర్తింపజేస్తోంది",
+  "RSIK.UI.LoadPreparing": "అసెట్‌లను తనిఖీ చేస్తోంది",
+  "RSIK.UI.LoadFinishing": "పూర్తవుతోంది",
+  "RSIK.UI.LoadComplete": "రహదారి శైలులను వర్తింపజేసింది",
+  "RSIK.Parallel.Rail": "రెయిలింగ్",
+  "RSIK.Parallel.RailOff": "ఆఫ్",
+  "RSIK.Parallel.RailInside": "లోపల",
+  "RSIK.Parallel.RailCenter": "మధ్య",
+  "RSIK.Parallel.RailOutside": "బయట"
 }

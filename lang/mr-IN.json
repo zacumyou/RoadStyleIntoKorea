@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "लांबी बदला",
   "RSIK.Chevron.Offset": "बाजूचे स्थान",
   "RSIK.Chevron.Flush": "अडथळ्याला लागून",
-  "RSIK.Chevron.Snap": "अडथळ्याच्या आतील बाजूस जुळवा"
+  "RSIK.Chevron.Snap": "अडथळ्याच्या आतील बाजूस जुळवा",
+  "RSIK.UI.LoadApplying": "रस्त्यांच्या शैली लागू होत आहेत",
+  "RSIK.UI.LoadPreparing": "संसाधने तपासत आहे",
+  "RSIK.UI.LoadFinishing": "पूर्ण होत आहे",
+  "RSIK.UI.LoadComplete": "रस्त्यांच्या शैली लागू झाल्या",
+  "RSIK.Parallel.Rail": "कठडा",
+  "RSIK.Parallel.RailOff": "बंद",
+  "RSIK.Parallel.RailInside": "आत",
+  "RSIK.Parallel.RailCenter": "मध्य",
+  "RSIK.Parallel.RailOutside": "बाहेर"
 }

@@ -118,13 +118,13 @@ namespace RoadStyleIntoKorea {
    }
    parallelReference.Clear();parallelPlacement.Clear();
    foreach(var source in path.Curves){
-    if(ParallelDrawn)parallelReference.Add(source);
+    if(ParallelDrawn||path.Anchor==ParallelAnchor.Rail)parallelReference.Add(source);
     else FitParallelSurface(source,Height,parallelReference);
     if(ParallelOffset==0)continue;
     // Compute the lateral offset once per original curve so fit subdivisions do
     // not introduce seams. Sample its new horizontal position before adding height.
     var shifted=DrawnLinePolicy.OffsetFollowing(source,ParallelOffset);
-    if(ParallelDrawn)parallelPlacement.Add(shifted);
+    if(ParallelDrawn||path.Anchor==ParallelAnchor.Rail)parallelPlacement.Add(shifted);
     else FitParallelSurface(shifted,Height,parallelPlacement);
    }
    if(ParallelOffset==0)parallelPlacement.AddRange(parallelReference);

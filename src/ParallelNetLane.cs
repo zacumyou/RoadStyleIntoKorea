@@ -19,7 +19,7 @@ namespace RoadStyleIntoKorea {
   static bool ParallelAnchorMatches(ParallelAnchor a,ParallelAnchor b)=>a==b||
    a==ParallelAnchor.SharedRoadside&&(b==ParallelAnchor.Curb||b==ParallelAnchor.Shoulder)||
    b==ParallelAnchor.SharedRoadside&&(a==ParallelAnchor.Curb||a==ParallelAnchor.Shoulder);
-  sealed class ParallelPath {internal bool FromInstalled;internal float CrossFraction;internal ContinuationCache Continuation;internal ParallelAnchor Anchor;internal ParallelPaths Owner;internal readonly List<Bezier4x3> Curves=new List<Bezier4x3>();internal readonly List<ParallelSnapArc> Arcs=new List<ParallelSnapArc>();}
+  sealed class ParallelPath {internal bool RailRight;internal float2 RailProfile;internal bool FromInstalled;internal float CrossFraction;internal ContinuationCache Continuation;internal ParallelAnchor Anchor;internal ParallelPaths Owner;internal readonly List<Bezier4x3> Curves=new List<Bezier4x3>();internal readonly List<ParallelSnapArc> Arcs=new List<ParallelSnapArc>();}
   sealed class ParallelPaths {
    internal readonly List<ParallelPath> Items=new List<ParallelPath>();
    internal readonly List<ParallelPath> Extensions=new List<ParallelPath>();
@@ -55,7 +55,8 @@ namespace RoadStyleIntoKorea {
    if(path.Curves.Count>0)parallelPaths.Add(path);
   }
   List<ParallelPath> CacheParallelPaths(Entity target){
-   if(parallelRevision!=toolRevision||parallelCachedDrawn!=ParallelDrawn){
+   if(parallelRevision!=toolRevision||parallelCachedDrawn!=ParallelDrawn||cachedRailMode!=RailMode||cachedRailAsset!=ParallelAsset){
+    RefreshRailProfile();
     pathCache.Clear();parallelRevision=toolRevision;parallelCachedDrawn=ParallelDrawn;ResetParallelHover();
    }
    var shape=EntityManager.HasComponent<EdgeGeometry>(target)?EntityManager.GetComponentData<EdgeGeometry>(target):default;
@@ -105,6 +106,7 @@ namespace RoadStyleIntoKorea {
    if(!EntityManager.HasComponent<NetCompositionData>(cp))return;
    var data=EntityManager.GetComponentData<NetCompositionData>(cp);float width=data.m_Width;if(width<1)return;
    void At(float x,float y,ParallelAnchor kind){float t=.5f+x/width;if(t<0||t>1)return;AddParallelPath(parallelPaths,kind,Between(shape.m_Start.m_Left,shape.m_Start.m_Right,t,y),Between(shape.m_End.m_Left,shape.m_End.m_Right,t,y));}
+   AddRailPaths(cp,shape,width,parallelPaths);
    At(0,data.m_SurfaceHeight.min,ParallelAnchor.Center);
    var strips=ParallelRoadsideStrips(cp);
    var lanes=ParallelLaneBounds(cp);
@@ -184,7 +186,9 @@ namespace RoadStyleIntoKorea {
    var left=deck.m_Start.m_Left.a;var right=deck.m_Start.m_Right.a;
    var span=right.xz-left.xz;float width=math.lengthsq(span);
    if(width<1)return false;
+   ThroughRails(node,first,deck,paths);
    foreach(var path in CacheParallelPaths(first)){
+    if(path.Anchor==ParallelAnchor.Rail)continue;
     var p=end?path.Curves[path.Curves.Count-1].d:path.Curves[0].a;
     float f=math.dot(p.xz-left.xz,span)/width;
     if(f<-.01f||f>1.01f||math.distancesq(p.xz,math.lerp(left.xz,right.xz,f))>.04f)continue;
@@ -296,12 +300,14 @@ namespace RoadStyleIntoKorea {
     if(!consideredParallelOwners.Add(owner)||!LineOwner(owner))return;
     if(drag.Active&&!DragAdjacent(drag.Owner,owner))return;
     var ordinary=CacheParallelPaths(owner);
+    bool lockRail=drag.Active&&drag.Anchor==ParallelAnchor.Rail&&ordinary.Exists(p=>p.Anchor==ParallelAnchor.Rail);
     void ScorePath(ParallelPath path,bool extension){
+     if(lockRail&&path.Anchor!=ParallelAnchor.Rail)return;
      float dragCost=-1;
      foreach(var arc in path.Arcs){
      if(!arc.TryPoint(hit,radius,out var point))continue;
-     float distance=ParallelHoverGeometry.Score(point,hit,extension&&!drag.Active?math.min(radius,1.45f):radius,extension||path.Anchor!=ParallelAnchor.Other);
-     if(math.isfinite(distance)&&math.distancesq(point.xz,hit.xz)<4f&&asset!=Entity.Null&&!ParallelDrawn){
+     float distance=path.Anchor==ParallelAnchor.Rail&&!lockRail?ParallelRail.Score(point,hit,radius):ParallelHoverGeometry.Score(point,hit,extension&&!drag.Active?math.min(radius,1.45f):radius,extension||path.Anchor!=ParallelAnchor.Other);
+     if(path.Anchor!=ParallelAnchor.Rail&&math.isfinite(distance)&&math.distancesq(point.xz,hit.xz)<4f&&asset!=Entity.Null&&!ParallelDrawn){
       var match=PathContinuation(owner,path,asset);
       if(match.First.Found||match.Last.Found)distance-=.85f*math.saturate(1f-.55f*match.Error)*math.saturate(2f-math.distance(point.xz,hit.xz));
      }
@@ -353,7 +359,7 @@ namespace RoadStyleIntoKorea {
    if(ParallelHoverGeometry.KeepPrevious(previous,best,scale)){chosen=hoverPath;pathOwner=hoverPathOwner;}
    hoverPath=chosen;hoverPathOwner=pathOwner;target=pathOwner;
    var result=ParallelPlacementCurves(pathOwner,chosen);
-   if(!ParallelDrawn&&asset!=Entity.Null&&result.Count>0){
+   if(chosen.Anchor!=ParallelAnchor.Rail&&!ParallelDrawn&&asset!=Entity.Null&&result.Count>0){
     var matches=PathContinuation(pathOwner,chosen,asset);
     if(matches.First.Found||matches.Last.Found)result=ContinueParallelPath(result,matches);
    }

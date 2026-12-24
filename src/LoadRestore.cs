@@ -8,7 +8,8 @@ using Unity.Collections;
 using Unity.Entities;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  bool loadRestorePending;
- float nextLoadAssetCheck;
+ bool waitingForAssets;
+ bool BlocksInitialSelection=>loadRestorePending&&!waitingForAssets;
  FrameSteps loadPreparation,loadAssetPreparation;
  bool earlyCatalogAttempted;
  int earlyCatalogVersion;
@@ -16,7 +17,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void CancelLoadRestore(){
   loadPreparation?.Dispose();loadPreparation=null;
   loadAssetPreparation?.Dispose();loadAssetPreparation=null;
-  earlyCatalogAttempted=false;loadRestorePending=false;ResetEarlyRoadRestore();CancelProgressiveLoad();
+  earlyCatalogAttempted=false;waitingForAssets=false;loadRestorePending=false;ResetEarlyRoadRestore();CancelProgressiveLoad();
  }
 
  // During native road rebuild, only read registered prefabs. Resume the same
@@ -65,7 +66,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    assets.Named.Clear();assets.Names.Clear();
    TestTrace.Event("LOAD_PREPARE","early catalog invalidated by prefab registration");
   }
-  Mod.CurveResults?.BeginRestoreReads();ResetLoadProgress();loadRestorePending=true;nextLoadAssetCheck=0;
+  Mod.CurveResults?.BeginRestoreReads();ResetLoadProgress();loadRestorePending=true;waitingForAssets=false;
  }}
  // Query only saved selections; untouched roads need no restore work.
  Entity[] LoadOwners(EntityQuery query){
@@ -106,12 +107,22 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  }}
  IEnumerable<int> PrepareLoadSteps(){
   TestTrace.Event("LOAD_PREPARE","start");
+  // No selection snapshot exists yet. Allow edits while missing assets are
+  // pending. Resume from the current selections after registration.
+  float began=UnityEngine.Time.realtimeSinceStartup;
   while(true){
-   if(UnityEngine.Time.realtimeSinceStartup<nextLoadAssetCheck){yield return -1;continue;}
    bool available;using(TestTrace.Measure("LoadRestore.AssetReady"))available=assets.Named.Count>0&&assets.Missing(EntityManager,S).Count==0;
-   if(available)break;
-   nextLoadAssetCheck=UnityEngine.Time.realtimeSinceStartup+2;
-   while(UnityEngine.Time.realtimeSinceStartup<nextLoadAssetCheck)yield return -1;
+   if(available){waitingForAssets=false;break;}
+   float now=UnityEngine.Time.realtimeSinceStartup;
+   if(!waitingForAssets&&now-began>=6f){
+    waitingForAssets=true;
+    Status="누락 / Missing: "+string.Join(", ",assets.Missing(EntityManager,S));
+    TestTrace.Event("LOAD_PREPARE","deferred "+Status);
+    ReleaseCityLoading("missing-assets");
+   }
+   float retry=now+2f;
+   while(UnityEngine.Time.realtimeSinceStartup<retry)yield return -1;
+   if(waitingForAssets&&assets.CatalogCurrent(EntityManager))continue;
    foreach(var step in RefreshLoadCatalog())yield return step;
   }
   // Warm only styles requested by this save. On-demand lookup still handles later edits.

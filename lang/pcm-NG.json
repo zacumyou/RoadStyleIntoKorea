@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "Adjust length",
   "RSIK.Chevron.Offset": "Side position",
   "RSIK.Chevron.Flush": "Near di barrier",
-  "RSIK.Chevron.Snap": "Line am up inside di barrier"
+  "RSIK.Chevron.Snap": "Line am up inside di barrier",
+  "RSIK.UI.LoadApplying": "Dey apply road styles",
+  "RSIK.UI.LoadPreparing": "Dey check assets",
+  "RSIK.UI.LoadFinishing": "Almost finish",
+  "RSIK.UI.LoadComplete": "Road styles don apply",
+  "RSIK.Parallel.Rail": "Rail snap",
+  "RSIK.Parallel.RailOff": "Off",
+  "RSIK.Parallel.RailInside": "Inside",
+  "RSIK.Parallel.RailCenter": "Middle",
+  "RSIK.Parallel.RailOutside": "Outside"
 }

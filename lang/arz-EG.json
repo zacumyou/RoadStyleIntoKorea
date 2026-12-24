@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "ظبط الطول",
   "RSIK.Chevron.Offset": "المكان الجانبي",
   "RSIK.Chevron.Flush": "ملاصق للحاجز",
-  "RSIK.Chevron.Snap": "محاذاة جوّه الحاجز"
+  "RSIK.Chevron.Snap": "محاذاة جوّه الحاجز",
+  "RSIK.UI.LoadApplying": "جاري تطبيق أنماط الطرق",
+  "RSIK.UI.LoadPreparing": "جاري فحص العناصر",
+  "RSIK.UI.LoadFinishing": "قربنا نخلص",
+  "RSIK.UI.LoadComplete": "تم تطبيق أنماط الطرق",
+  "RSIK.Parallel.Rail": "محاذاة السور",
+  "RSIK.Parallel.RailOff": "إيقاف",
+  "RSIK.Parallel.RailInside": "جوه",
+  "RSIK.Parallel.RailCenter": "وسط",
+  "RSIK.Parallel.RailOutside": "بره"
 }

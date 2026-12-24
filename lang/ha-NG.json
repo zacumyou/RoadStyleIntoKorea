@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "Daidaita tsawo",
   "RSIK.Chevron.Offset": "Matsayi a gefe",
   "RSIK.Chevron.Flush": "Jikin shinge",
-  "RSIK.Chevron.Snap": "Daidaita a cikin shinge"
+  "RSIK.Chevron.Snap": "Daidaita a cikin shinge",
+  "RSIK.UI.LoadApplying": "Ana amfani da salon hanyoyi",
+  "RSIK.UI.LoadPreparing": "Ana duba kayan aiki",
+  "RSIK.UI.LoadFinishing": "Ana kammalawa",
+  "RSIK.UI.LoadComplete": "An yi amfani da salon hanyoyi",
+  "RSIK.Parallel.Rail": "Shingen gada",
+  "RSIK.Parallel.RailOff": "A kashe",
+  "RSIK.Parallel.RailInside": "Ciki",
+  "RSIK.Parallel.RailCenter": "Tsakiya",
+  "RSIK.Parallel.RailOutside": "Waje"
 }

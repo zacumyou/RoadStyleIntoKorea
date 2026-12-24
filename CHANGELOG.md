@@ -1,3 +1,17 @@
+# 0.1.596
+
+한국어 · 0.1.596 핫픽스
+
+- 도시를 불러올 때 일부 에셋이 늦게 준비되면 진행 표시가 사라지지 않고 샛길도 적용되지 않던 문제를 수정했어요. 대기가 길어져도 편집을 계속할 수 있고, 에셋이 준비되면 저장된 도로 스타일 복원이 다시 시작돼요.
+- 선택한 보도블록에 필요하지 않은 폭의 에셋이 없어도 해당 보도블록을 적용할 수 있어요. 진행 창에 내부 코드가 보이던 문제도 수정했어요.
+- ‘채우기’가 중앙분리대 사이의 빈 공간을 더 잘 인식해요. ‘평행 넷레인 만들기’에서는 고가도로 난간의 안쪽·중앙·바깥쪽에 맞춰 양쪽으로 드래그할 수 있어요.
+
+English · 0.1.596 Hotfix
+
+- Fixed a loading issue that could leave the progress panel open and prevent side road entrances from being applied. If assets take too long to load, you can keep editing. Saved road styles resume restoring when the assets become available.
+- You can now apply sidewalk paving even if an unused width is missing. The progress panel also shows translated messages instead of internal labels.
+- Fill now detects more gaps between median barriers. When placing parallel net lanes, you can snap to the inside, center or outside of elevated road railings and drag along both sides.
+
 # 0.1.593
 
 한국어

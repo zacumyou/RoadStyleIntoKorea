@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "Rekebisha urefu",
   "RSIK.Chevron.Offset": "Nafasi ya upande",
   "RSIK.Chevron.Flush": "Karibu na kizuizi",
-  "RSIK.Chevron.Snap": "Panga ndani ya kizuizi"
+  "RSIK.Chevron.Snap": "Panga ndani ya kizuizi",
+  "RSIK.UI.LoadApplying": "Inatumia mitindo ya barabara",
+  "RSIK.UI.LoadPreparing": "Inakagua vipengee",
+  "RSIK.UI.LoadFinishing": "Inakamilisha",
+  "RSIK.UI.LoadComplete": "Mitindo ya barabara imetumika",
+  "RSIK.Parallel.Rail": "Reli ya daraja",
+  "RSIK.Parallel.RailOff": "Zima",
+  "RSIK.Parallel.RailInside": "Ndani",
+  "RSIK.Parallel.RailCenter": "Kati",
+  "RSIK.Parallel.RailOutside": "Nje"
 }

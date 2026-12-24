@@ -28,6 +28,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
    if(e.Owner==owner&&e.Fill==0&&!e.ManualBoundary)paint.Add(e.Curve);
   var pairs=new List<(Bezier4x3 X,Bezier4x3 Y,bool Painted,float? Angle)>();
   float limit=FillOpeningLimit(FillRange);
+  if(isNode)AddMedianFill(owner,lanes,EntityManager.GetBuffer<ConnectedEdge>(owner,true).Length,limit);
   for(int i=0;i<lanes.Count;i++)for(int j=i+1;j<lanes.Count;j++)
    if(JunctionFillGeometry.Orient(lanes[i],lanes[j],128,out var x,out var y)){
     if(pairs.Count>=24)return;

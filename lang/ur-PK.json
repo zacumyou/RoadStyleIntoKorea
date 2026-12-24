@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "لمبائی بدلیں",
   "RSIK.Chevron.Offset": "پہلو کی پوزیشن",
   "RSIK.Chevron.Flush": "رکاوٹ سے متصل",
-  "RSIK.Chevron.Snap": "رکاوٹ کے اندر سیدھ میں لائیں"
+  "RSIK.Chevron.Snap": "رکاوٹ کے اندر سیدھ میں لائیں",
+  "RSIK.UI.LoadApplying": "سڑک کے انداز لاگو ہو رہے ہیں",
+  "RSIK.UI.LoadPreparing": "اثاثوں کی جانچ ہو رہی ہے",
+  "RSIK.UI.LoadFinishing": "مکمل ہو رہا ہے",
+  "RSIK.UI.LoadComplete": "سڑک کے انداز لاگو ہو گئے",
+  "RSIK.Parallel.Rail": "ریلنگ",
+  "RSIK.Parallel.RailOff": "بند",
+  "RSIK.Parallel.RailInside": "اندر",
+  "RSIK.Parallel.RailCenter": "درمیان",
+  "RSIK.Parallel.RailOutside": "باہر"
 }

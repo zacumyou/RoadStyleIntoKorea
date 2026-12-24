@@ -34,6 +34,7 @@ namespace RoadStyleIntoKorea
         // disposal during preload/cancellation leaves the previous catalog intact.
         internal IEnumerable<int> RefreshSteps(EntityManager em,PrefabSystem ps)
         {
+            int version=em.GetComponentOrderVersion<PrefabData>();
             Entity[] snapshot;
             using(var q=em.CreateEntityQuery(ComponentType.ReadOnly<PrefabData>()))
             using(var entities=q.ToEntityArray(Allocator.Temp))snapshot=entities.ToArray();
@@ -45,8 +46,10 @@ namespace RoadStyleIntoKorea
                 if(em.Exists(e)&&ps.TryGetPrefab<PrefabBase>(e,out var p)&&p!=null){string name=p.name;named[name]=e;names[e]=name;}
                 if((i&255)==255)yield return 0;
             }
-            prefabSystem=ps;Named=named;Names=names;
+            prefabSystem=ps;Named=named;Names=names;catalogVersion=version;
         }
+        int catalogVersion;
+        internal bool CatalogCurrent(EntityManager em)=>catalogVersion==em.GetComponentOrderVersion<PrefabData>();
         int requirementMask=-1;
         readonly HashSet<string> required=new HashSet<string>();
         readonly List<string> missing=new List<string>();

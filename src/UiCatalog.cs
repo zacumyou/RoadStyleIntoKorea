@@ -416,7 +416,16 @@ internal static readonly Dictionary<string,string> English=new Dictionary<string
 ["RSIK.UI.NoLeft"]="No left turn",
 ["RSIK.UI.NoRight"]="No right turn",
 ["RSIK.UI.NoStraight"]="No straight ahead",
-["RSIK.UI.NoUTurn"]="No U-turn"
+["RSIK.UI.NoUTurn"]="No U-turn",
+["RSIK.UI.LoadApplying"]="Applying road styles",
+["RSIK.UI.LoadPreparing"]="Checking assets",
+["RSIK.UI.LoadFinishing"]="Finishing up",
+["RSIK.UI.LoadComplete"]="Road styles applied",
+["RSIK.Parallel.Rail"]="Rail snap",
+["RSIK.Parallel.RailOff"]="Off",
+["RSIK.Parallel.RailInside"]="Inside",
+["RSIK.Parallel.RailCenter"]="Center",
+["RSIK.Parallel.RailOutside"]="Outside"
 };
 internal static readonly Dictionary<string,string> Korean=new Dictionary<string,string> {
 ["RSIK.UI.VerticalHorizontal"]="세로 / 가로",
@@ -833,7 +842,16 @@ internal static readonly Dictionary<string,string> Korean=new Dictionary<string,
 ["RSIK.UI.NoLeft"]="좌회전 금지",
 ["RSIK.UI.NoRight"]="우회전 금지",
 ["RSIK.UI.NoStraight"]="직진 금지",
-["RSIK.UI.NoUTurn"]="유턴 금지"
+["RSIK.UI.NoUTurn"]="유턴 금지",
+["RSIK.UI.LoadApplying"]="도로 스타일을 적용하고 있어요",
+["RSIK.UI.LoadPreparing"]="에셋을 확인하고 있어요",
+["RSIK.UI.LoadFinishing"]="마무리하고 있어요",
+["RSIK.UI.LoadComplete"]="도로 스타일을 적용했어요",
+["RSIK.Parallel.Rail"]="난간 스냅",
+["RSIK.Parallel.RailOff"]="끄기",
+["RSIK.Parallel.RailInside"]="안쪽",
+["RSIK.Parallel.RailCenter"]="중앙",
+["RSIK.Parallel.RailOutside"]="바깥쪽"
 };
 internal static IEnumerable<KeyValuePair<string,string>> Entries(bool ko)=>ko?Korean:English;
 }}

@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "Изменить длину",
   "RSIK.Chevron.Offset": "Боковое смещение",
   "RSIK.Chevron.Flush": "Вплотную к ограждению",
-  "RSIK.Chevron.Snap": "С внутренней стороны ограждения"
+  "RSIK.Chevron.Snap": "С внутренней стороны ограждения",
+  "RSIK.UI.LoadApplying": "Применение стилей дорог",
+  "RSIK.UI.LoadPreparing": "Проверка ресурсов",
+  "RSIK.UI.LoadFinishing": "Завершение",
+  "RSIK.UI.LoadComplete": "Стили дорог применены",
+  "RSIK.Parallel.Rail": "Ограждение",
+  "RSIK.Parallel.RailOff": "Выкл.",
+  "RSIK.Parallel.RailInside": "Внутри",
+  "RSIK.Parallel.RailCenter": "Центр",
+  "RSIK.Parallel.RailOutside": "Снаружи"
 }

@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "Ajuster la longueur",
   "RSIK.Chevron.Offset": "Position latérale",
   "RSIK.Chevron.Flush": "Contre la barrière",
-  "RSIK.Chevron.Snap": "Aligner à l’intérieur de la barrière"
+  "RSIK.Chevron.Snap": "Aligner à l’intérieur de la barrière",
+  "RSIK.UI.LoadApplying": "Application des styles de route",
+  "RSIK.UI.LoadPreparing": "Vérification des ressources",
+  "RSIK.UI.LoadFinishing": "Finalisation",
+  "RSIK.UI.LoadComplete": "Styles de route appliqués",
+  "RSIK.Parallel.Rail": "Garde-corps",
+  "RSIK.Parallel.RailOff": "Non",
+  "RSIK.Parallel.RailInside": "Intérieur",
+  "RSIK.Parallel.RailCenter": "Centre",
+  "RSIK.Parallel.RailOutside": "Extérieur"
 }

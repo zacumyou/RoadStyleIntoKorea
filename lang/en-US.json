@@ -709,5 +709,14 @@
   "RSIK.UI.YellowDotted": "Yellow dotted",
   "RSIK.UI.YellowSolid": "Yellow solid",
   "RSIK.UI.YellowZigzag": "Yellow zigzag",
-  "RSIK.UTurn.Help": "Paint only; native traffic routes unchanged · Right-click: remove"
+  "RSIK.UTurn.Help": "Paint only; native traffic routes unchanged · Right-click: remove",
+  "RSIK.UI.LoadApplying": "Applying road styles",
+  "RSIK.UI.LoadPreparing": "Checking assets",
+  "RSIK.UI.LoadFinishing": "Finishing up",
+  "RSIK.UI.LoadComplete": "Road styles applied",
+  "RSIK.Parallel.Rail": "Rail snap",
+  "RSIK.Parallel.RailOff": "Off",
+  "RSIK.Parallel.RailInside": "Inside",
+  "RSIK.Parallel.RailCenter": "Center",
+  "RSIK.Parallel.RailOutside": "Outside"
 }

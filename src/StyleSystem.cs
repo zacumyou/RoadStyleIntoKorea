@@ -178,7 +178,7 @@ namespace RoadStyleIntoKorea
             var frameWork=FrameTimer.StartNew();double bulkBudget=defaultsReplacing?DefaultFrameBudget():ApplyAllPolicy.FrameMilliseconds;
             BeginScheduledRestore();
             // Do not consume or replace an incomplete initial selection snapshot.
-            if(loadRestorePending&&!restoreRequested&&S.Enabled)return;
+            if(BlocksInitialSelection&&!restoreRequested&&S.Enabled)return;
             PruneRefreshScopes();CollectTopology();
             AdmitLoadWork();
             // Leave deletion, topology and load work active. Only defer optional background repairs.

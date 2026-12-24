@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "Länge anpassen",
   "RSIK.Chevron.Offset": "Seitliche Position",
   "RSIK.Chevron.Flush": "Direkt an der Wand",
-  "RSIK.Chevron.Snap": "An der Innenseite ausrichten"
+  "RSIK.Chevron.Snap": "An der Innenseite ausrichten",
+  "RSIK.UI.LoadApplying": "Straßenstile werden angewendet",
+  "RSIK.UI.LoadPreparing": "Assets werden geprüft",
+  "RSIK.UI.LoadFinishing": "Wird abgeschlossen",
+  "RSIK.UI.LoadComplete": "Straßenstile angewendet",
+  "RSIK.Parallel.Rail": "Geländer",
+  "RSIK.Parallel.RailOff": "Aus",
+  "RSIK.Parallel.RailInside": "Innen",
+  "RSIK.Parallel.RailCenter": "Mitte",
+  "RSIK.Parallel.RailOutside": "Außen"
 }

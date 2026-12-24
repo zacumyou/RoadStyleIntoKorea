@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "長さを調整",
   "RSIK.Chevron.Offset": "左右の位置",
   "RSIK.Chevron.Flush": "防音壁に密着",
-  "RSIK.Chevron.Snap": "防音壁の内側に合わせる"
+  "RSIK.Chevron.Snap": "防音壁の内側に合わせる",
+  "RSIK.UI.LoadApplying": "道路スタイルを適用中",
+  "RSIK.UI.LoadPreparing": "アセットを確認中",
+  "RSIK.UI.LoadFinishing": "仕上げ中",
+  "RSIK.UI.LoadComplete": "道路スタイルを適用しました",
+  "RSIK.Parallel.Rail": "高架の柵",
+  "RSIK.Parallel.RailOff": "オフ",
+  "RSIK.Parallel.RailInside": "内側",
+  "RSIK.Parallel.RailCenter": "中央",
+  "RSIK.Parallel.RailOutside": "外側"
 }

@@ -1658,5 +1658,41 @@
   "RSIK.UI.NoUTurn": {
     "en": "No U-turn",
     "ko": "유턴 금지"
+  },
+  "RSIK.UI.LoadApplying": {
+    "ko": "도로 스타일을 적용하고 있어요",
+    "en": "Applying road styles"
+  },
+  "RSIK.UI.LoadPreparing": {
+    "ko": "에셋을 확인하고 있어요",
+    "en": "Checking assets"
+  },
+  "RSIK.UI.LoadFinishing": {
+    "ko": "마무리하고 있어요",
+    "en": "Finishing up"
+  },
+  "RSIK.UI.LoadComplete": {
+    "ko": "도로 스타일을 적용했어요",
+    "en": "Road styles applied"
+  },
+  "RSIK.Parallel.Rail": {
+    "ko": "난간 스냅",
+    "en": "Rail snap"
+  },
+  "RSIK.Parallel.RailOff": {
+    "ko": "끄기",
+    "en": "Off"
+  },
+  "RSIK.Parallel.RailInside": {
+    "ko": "안쪽",
+    "en": "Inside"
+  },
+  "RSIK.Parallel.RailCenter": {
+    "ko": "중앙",
+    "en": "Center"
+  },
+  "RSIK.Parallel.RailOutside": {
+    "ko": "바깥쪽",
+    "en": "Outside"
   }
 }

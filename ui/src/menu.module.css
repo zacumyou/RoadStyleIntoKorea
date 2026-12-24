@@ -158,7 +158,14 @@
 
 .parallelPanel {display:flex;flex-direction:column;height:100%;min-height:0}
 .parallelBrowser {flex:1 1 0;min-height:0;overflow:hidden}
-.parallelFooter {flex:0 1 auto;max-height:50%;overflow-y:auto}
+.parallelFooter {flex:0 1 auto;max-height:54%;overflow-y:auto}
+.railTools button {flex:1 1 0;min-width:0;margin-right:3rem;padding:5rem 3rem;white-space:normal;overflow-wrap:anywhere}
+.railTools button:first-child {flex-grow:1.25}
+.railTools button:last-child {margin-right:0}
+.railSnap {align-items:center;margin:8rem 0 0}
+.railSnap span {font-size:12rem;margin:0 9rem 4rem 0}
+.railSnap button {flex:1 0 auto;margin:0 3rem 4rem 0;padding:4rem 6rem}
+.railSnap button:last-child {margin-right:0}
 .parallelViewport {height:100%;overflow-y:auto;overflow-x:hidden;}
 
 .parallelSelectionBar {display:flex;align-items:center;padding:6rem 8rem;margin-bottom:8rem;border-left:3rem solid #71ceff;background:rgba(28,149,208,.18);}

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Unity.Entities;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  readonly WorkQueue<Entity> loadProgressOwners=new WorkQueue<Entity>();
@@ -11,7 +11,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  int loadProgressTotal,loadProgressDone;
  long loadArcHits,loadArcMisses;
  float loadProgressFinished=-1;bool loadAwaitSettled;
- internal bool LoadProgressVisible=>loadRestorePending||progressiveLoad||loadProgressFinished>=0&&UnityEngine.Time.realtimeSinceStartup-loadProgressFinished<2;
+ internal bool LoadProgressVisible=>BlocksInitialSelection||progressiveLoad||loadProgressFinished>=0&&UnityEngine.Time.realtimeSinceStartup-loadProgressFinished<2;
  internal int LoadProgressTotal=>loadProgressTotal;
  internal int LoadProgressDone=>loadProgressDone;
  internal bool LoadProgressComplete=>!progressiveLoad&&!loadRestorePending&&loadProgressFinished>=0;

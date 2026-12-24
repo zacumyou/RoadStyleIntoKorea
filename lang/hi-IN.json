@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "लंबाई बदलें",
   "RSIK.Chevron.Offset": "पार्श्व स्थिति",
   "RSIK.Chevron.Flush": "अवरोध से सटाकर",
-  "RSIK.Chevron.Snap": "अवरोध के अंदर संरेखित करें"
+  "RSIK.Chevron.Snap": "अवरोध के अंदर संरेखित करें",
+  "RSIK.UI.LoadApplying": "सड़क शैलियाँ लागू हो रही हैं",
+  "RSIK.UI.LoadPreparing": "एसेट की जाँच हो रही है",
+  "RSIK.UI.LoadFinishing": "पूरा हो रहा है",
+  "RSIK.UI.LoadComplete": "सड़क शैलियाँ लागू हो गईं",
+  "RSIK.Parallel.Rail": "रेलिंग",
+  "RSIK.Parallel.RailOff": "बंद",
+  "RSIK.Parallel.RailInside": "अंदर",
+  "RSIK.Parallel.RailCenter": "बीच",
+  "RSIK.Parallel.RailOutside": "बाहर"
 }

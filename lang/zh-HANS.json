@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "调整长度",
   "RSIK.Chevron.Offset": "横向位置",
   "RSIK.Chevron.Flush": "紧贴隔音墙",
-  "RSIK.Chevron.Snap": "吸附到隔音墙内侧"
+  "RSIK.Chevron.Snap": "吸附到隔音墙内侧",
+  "RSIK.UI.LoadApplying": "正在应用道路样式",
+  "RSIK.UI.LoadPreparing": "正在检查资产",
+  "RSIK.UI.LoadFinishing": "即将完成",
+  "RSIK.UI.LoadComplete": "已应用道路样式",
+  "RSIK.Parallel.Rail": "护栏吸附",
+  "RSIK.Parallel.RailOff": "关闭",
+  "RSIK.Parallel.RailInside": "内侧",
+  "RSIK.Parallel.RailCenter": "居中",
+  "RSIK.Parallel.RailOutside": "外侧"
 }

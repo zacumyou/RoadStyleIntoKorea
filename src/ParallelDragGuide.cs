@@ -3,7 +3,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 
 namespace RoadStyleIntoKorea {
- internal enum ParallelAnchor { Other, Center, Outer, Curb, Shoulder, SharedRoadside }
+ internal enum ParallelAnchor { Other, Center, Outer, Curb, Shoulder, SharedRoadside, Rail }
  internal struct ParallelDragGuide {
   internal Entity Owner;
   internal Bezier4x3 Tail,Head;

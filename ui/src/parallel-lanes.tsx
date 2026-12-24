@@ -15,6 +15,7 @@ import styles from './menu.module.css';
 import fallback from './parallel-lane.svg';
 import connectIcon from './connect-ends.svg';
 import {parallelWindow} from './parallel-window';
+const rail$=bindValue<number>('RoadStyleIntoKorea','parallelRail',2);
 const both$=bindValue<boolean>('RoadStyleIntoKorea','parallelBoth',false);
 const edit$=bindValue<boolean>('RoadStyleIntoKorea','parallelEdit',false);
 const connect$=bindValue<boolean>('RoadStyleIntoKorea','parallelConnect',false);
@@ -72,7 +73,7 @@ const set=(name:string,value:string|number|boolean)=>trigger('RoadStyleIntoKorea
 export function ParallelLanes(){
  const {translate}=useLocalization();const t=localize(translate,translate('RSIK.Menu.Language','en')==='ko');
  const editing=!!useValue(trim$);
- const both=useValue(both$),edit=useValue(edit$),connect=useValue(connect$),raw=useValue(catalog$),selected=useValue(asset$),status=useValue(status$),reverse=useValue(reverse$),busy=useValue(busy$),offset=useValue(offset$),height=useValue(height$);
+ const rail=useValue(rail$),both=useValue(both$),edit=useValue(edit$),connect=useValue(connect$),raw=useValue(catalog$),selected=useValue(asset$),status=useValue(status$),reverse=useValue(reverse$),busy=useValue(busy$),offset=useValue(offset$),height=useValue(height$);
  const [query,setQuery]=React.useState(''),[onlyCSKR,setOnlyCSKR]=React.useState(true),[rows,setRows]=React.useState({first:0,end:5});
  const history=useValue(history$);
  const [recentOnly,setRecent]=React.useState(false),recent=recentOnly&&!!history;
@@ -112,7 +113,7 @@ export function ParallelLanes(){
  return <div className={styles.parallelPanel}>
   <div ref={frame} className={styles.parallelBrowser} onScrollCapture={e=>{scroll.current=e.target as HTMLElement;measure();}}>
   <Scrollable className={styles.parallelViewport} vertical horizontal={false} trackVisibility="scrollable" smooth={false}>
-  <div className={styles.modeButtons}><Button disabled={busy} selected={connect} aria-pressed={connect} onSelect={()=>set('parallelConnect',!connect)}><img className={styles.parallelConnectIcon} src={connectIcon}/>{t('RSIK.Parallel.Connect')}</Button><Button disabled={busy} selected={edit} aria-pressed={edit} onSelect={()=>set('parallelEdit',!edit)}>{t('RSIK.Parallel.Edit')}</Button></div>
+  <div className={styles.modeButtons+' '+styles.railTools}><Button disabled={busy} selected={connect} aria-pressed={connect} onSelect={()=>set('parallelConnect',!connect)}><img className={styles.parallelConnectIcon} src={connectIcon}/>{t('RSIK.Parallel.Connect')}</Button><Button disabled={busy} selected={edit} aria-pressed={edit} onSelect={()=>set('parallelEdit',!edit)}>{t('RSIK.Parallel.Edit')}</Button><Button disabled={busy||connect} selected={both&&!connect} aria-pressed={both&&!connect} onSelect={()=>set('parallelBoth',!both)}>{t('RSIK.Parallel.Both')}</Button><Button disabled={busy} selected={reverse} aria-pressed={reverse} onSelect={()=>set('parallelReverse',!reverse)}>{t('RSIK.Parallel.Reverse')}</Button></div>
   <div className={styles.parallelFilterRow}><Button className={styles.parallelToggle} role="switch" aria-checked={onlyCSKR} disabled={busy} selected={onlyCSKR} aria-pressed={onlyCSKR} onSelect={()=>{setOnlyCSKR(!onlyCSKR);}}><span className={styles.parallelToggleTrack}><span/></span>{t('RSIK.Parallel.CSKR')}</Button>
    <SortPicker value={sort} disabled={busy} label={mode=>t('RSIK.Parallel.Sort'+mode)} onChange={setSort}/></div>
   {active&&<div className={styles.parallelSelectionBar}><img src={active.icon||fallback} onError={e=>{e.currentTarget.onerror=null;e.currentTarget.src=fallback;}}/><div className={styles.parallelSelectionText}><div className={styles.parallelSelectionLabel}>{t('RSIK.UI.Selected')}</div><div className={styles.parallelSelectionName}>{label(active)}</div></div></div>}
@@ -128,6 +129,10 @@ export function ParallelLanes(){
    {visible.length===0&&<div className={styles.hint}>{t('RSIK.UI.NoResults')}</div>}
   </Scrollable></div>
   <div className={styles.parallelFooter}>
+  {!editing&&!connect&&!edit&&<div className={styles.modeButtons+' '+styles.railSnap} role="group" aria-label={t('RSIK.Parallel.Rail')}>
+   <span>{t('RSIK.Parallel.Rail')}</span>
+   {['Off','Inside','Center','Outside'].map((side,i)=><Button key={side} disabled={busy} selected={rail===i} aria-pressed={rail===i} onSelect={()=>set('parallelRail',i)}>{t('RSIK.Parallel.Rail'+side)}</Button>)}
+  </div>}
   <div className={styles.parallelAdjustments}>
    {([['parallelOffset','RSIK.Parallel.Offset',offset,.1,-10,10],['parallelHeight','RSIK.Parallel.Height',height,.1,-3,10]] as const)
     .map(([key,title,value,step,min,max])=><div key={key} role="group" aria-label={t(title)} className={styles.parallelAdjustment}>
@@ -139,7 +144,7 @@ export function ParallelLanes(){
      </div>
     </div>)}
   </div>
-  <div className={styles.modeButtons}><Button disabled={busy||connect} selected={both&&!connect} aria-pressed={both&&!connect} onSelect={()=>set('parallelBoth',!both)}>{t('RSIK.Parallel.Both')}</Button><Button disabled={busy} selected={reverse} aria-pressed={reverse} onSelect={()=>set('parallelReverse',!reverse)}>{t('RSIK.Parallel.Reverse')}</Button></div>
+
   {!editing&&!connect&&!edit&&<div className={styles.actionHint}><kbd>Ctrl</kbd><span className={styles.keyPlus}>+</span><img src="coui://rsik/RSIKMouseLeft.png" alt=""/><span>{t("RSIK.Parallel.DetailHint")}</span></div>}
   <div className={styles.hint}>{!editing&&t(edit&&status==='RSIK.Parallel.Remove'?'RSIK.Parallel.Edit':connect&&(status==='RSIK.Parallel.Pick'||status==='RSIK.Parallel.Place')?'RSIK.Parallel.ConnectHelp':status)}</div>
   </div>

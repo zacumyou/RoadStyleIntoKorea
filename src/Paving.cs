@@ -146,18 +146,24 @@ namespace RoadStyleIntoKorea
             return default;
         }
         static bool AutomaticPavingRegion(Entity edge,PavingRegion region)=>region.Automatic;
+        float nextPavingRefresh;
         bool PreparePavingBrush(bool brush,bool reset,out PavingChoice selection)
         {
             selection=new PavingChoice{Style=(int)S.PavingBrush,WorldLocked=brush&&S.PavingWorldLocked};
             if(brush&&!reset&&BrushSurface.Length>0)selection.Surface=PavingChoice.SurfaceKey(BrushSurface);
             if(!reset&&!math.any(selection.Surface!=0))
             {
-                if(assets.Named.Count==0)assets.Refresh(EntityManager,World.GetExistingSystemManaged<PrefabSystem>());
-                foreach(var name in PavingPolicy.BrushAssets(selection.Style))
-                {
+                // PavingMaterial samples the 8 m source. Other strip widths are not inputs.
+                var name=PavingPolicy.Asset(selection.Style,8);
+                bool Ready(){
                     var prefab=assets.Get(name);
-                    if(prefab==Entity.Null||!EntityManager.Exists(prefab)||!EntityManager.HasComponent<NetLaneGeometryData>(prefab)){Status="보도블록 NetLane 누락 / Missing: "+name;return false;}
+                    return prefab!=Entity.Null&&EntityManager.Exists(prefab)&&EntityManager.HasComponent<NetLaneGeometryData>(prefab);
                 }
+                if(!Ready()&&UnityEngine.Time.realtimeSinceStartup>=nextPavingRefresh){
+                    nextPavingRefresh=UnityEngine.Time.realtimeSinceStartup+2;
+                    assets.Refresh(EntityManager,World.GetExistingSystemManaged<PrefabSystem>());
+                }
+                if(!Ready()){Status="보도블록 NetLane 누락 / Missing: "+name;return false;}
             }
             if(!reset)
             {

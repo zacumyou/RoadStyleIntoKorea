@@ -709,5 +709,14 @@
   "RSIK.UI.YellowDotted": "황색 점선",
   "RSIK.UI.YellowSolid": "황색 실선",
   "RSIK.UI.YellowZigzag": "황색 지그재그",
-  "RSIK.UTurn.Help": "유턴 점선 표시만 변경 · 우클릭: 제거"
+  "RSIK.UTurn.Help": "유턴 점선 표시만 변경 · 우클릭: 제거",
+  "RSIK.UI.LoadApplying": "도로 스타일을 적용하고 있어요",
+  "RSIK.UI.LoadPreparing": "에셋을 확인하고 있어요",
+  "RSIK.UI.LoadFinishing": "마무리하고 있어요",
+  "RSIK.UI.LoadComplete": "도로 스타일을 적용했어요",
+  "RSIK.Parallel.Rail": "난간 스냅",
+  "RSIK.Parallel.RailOff": "끄기",
+  "RSIK.Parallel.RailInside": "안쪽",
+  "RSIK.Parallel.RailCenter": "중앙",
+  "RSIK.Parallel.RailOutside": "바깥쪽"
 }

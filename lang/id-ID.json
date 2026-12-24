@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "Atur panjang",
   "RSIK.Chevron.Offset": "Posisi lateral",
   "RSIK.Chevron.Flush": "Menempel pembatas",
-  "RSIK.Chevron.Snap": "Sejajarkan di sisi dalam pembatas"
+  "RSIK.Chevron.Snap": "Sejajarkan di sisi dalam pembatas",
+  "RSIK.UI.LoadApplying": "Menerapkan gaya jalan",
+  "RSIK.UI.LoadPreparing": "Memeriksa aset",
+  "RSIK.UI.LoadFinishing": "Menyelesaikan",
+  "RSIK.UI.LoadComplete": "Gaya jalan diterapkan",
+  "RSIK.Parallel.Rail": "Pagar",
+  "RSIK.Parallel.RailOff": "Mati",
+  "RSIK.Parallel.RailInside": "Dalam",
+  "RSIK.Parallel.RailCenter": "Tengah",
+  "RSIK.Parallel.RailOutside": "Luar"
 }

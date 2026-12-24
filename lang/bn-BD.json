@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "দৈর্ঘ্য ঠিক করুন",
   "RSIK.Chevron.Offset": "পার্শ্বিক অবস্থান",
   "RSIK.Chevron.Flush": "বেড়া ঘেঁষে",
-  "RSIK.Chevron.Snap": "বেড়ার ভেতরে সারিবদ্ধ করুন"
+  "RSIK.Chevron.Snap": "বেড়ার ভেতরে সারিবদ্ধ করুন",
+  "RSIK.UI.LoadApplying": "রাস্তার শৈলী প্রয়োগ করা হচ্ছে",
+  "RSIK.UI.LoadPreparing": "অ্যাসেট যাচাই করা হচ্ছে",
+  "RSIK.UI.LoadFinishing": "শেষ হচ্ছে",
+  "RSIK.UI.LoadComplete": "রাস্তার শৈলী প্রয়োগ করা হয়েছে",
+  "RSIK.Parallel.Rail": "রেলিং",
+  "RSIK.Parallel.RailOff": "বন্ধ",
+  "RSIK.Parallel.RailInside": "ভিতরে",
+  "RSIK.Parallel.RailCenter": "মাঝে",
+  "RSIK.Parallel.RailOutside": "বাইরে"
 }

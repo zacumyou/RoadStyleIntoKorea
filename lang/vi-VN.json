@@ -709,5 +709,14 @@
   "RSIK.Parallel.Edit": "Chỉnh độ dài",
   "RSIK.Chevron.Offset": "Vị trí ngang",
   "RSIK.Chevron.Flush": "Sát rào chắn",
-  "RSIK.Chevron.Snap": "Căn theo mặt trong rào chắn"
+  "RSIK.Chevron.Snap": "Căn theo mặt trong rào chắn",
+  "RSIK.UI.LoadApplying": "Đang áp dụng kiểu đường",
+  "RSIK.UI.LoadPreparing": "Đang kiểm tra tài nguyên",
+  "RSIK.UI.LoadFinishing": "Đang hoàn tất",
+  "RSIK.UI.LoadComplete": "Đã áp dụng kiểu đường",
+  "RSIK.Parallel.Rail": "Lan can",
+  "RSIK.Parallel.RailOff": "Tắt",
+  "RSIK.Parallel.RailInside": "Trong",
+  "RSIK.Parallel.RailCenter": "Giữa",
+  "RSIK.Parallel.RailOutside": "Ngoài"
 }
