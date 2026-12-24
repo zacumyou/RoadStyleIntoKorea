@@ -8,7 +8,7 @@ using Unity.Collections;
 using Unity.Entities;
 namespace RoadStyleIntoKorea {public partial class StyleSystem {
  bool loadRestorePending;
- bool waitingForAssets;
+ bool waitingForAssets,checkingLoadAssets;
  bool BlocksInitialSelection=>loadRestorePending&&!waitingForAssets;
  FrameSteps loadPreparation,loadAssetPreparation;
  bool earlyCatalogAttempted;
@@ -17,7 +17,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void CancelLoadRestore(){
   loadPreparation?.Dispose();loadPreparation=null;
   loadAssetPreparation?.Dispose();loadAssetPreparation=null;
-  earlyCatalogAttempted=false;waitingForAssets=false;loadRestorePending=false;ResetEarlyRoadRestore();CancelProgressiveLoad();
+  earlyCatalogAttempted=false;checkingLoadAssets=waitingForAssets=false;loadRestorePending=false;ResetEarlyRoadRestore();CancelProgressiveLoad();
  }
 
  // During native road rebuild, only read registered prefabs. Resume the same
@@ -63,10 +63,10 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   // Prefabs may still have registered since the read-only preload snapshot.
   if(earlyCatalogAttempted&&earlyCatalogVersion!=EntityManager.GetComponentOrderVersion<PrefabData>()){
    loadAssetPreparation?.Dispose();loadAssetPreparation=null;
-   assets.Named.Clear();assets.Names.Clear();
+   assets.Reset();
    TestTrace.Event("LOAD_PREPARE","early catalog invalidated by prefab registration");
   }
-  Mod.CurveResults?.BeginRestoreReads();ResetLoadProgress();loadRestorePending=true;waitingForAssets=false;
+  Mod.CurveResults?.BeginRestoreReads();ResetLoadProgress();loadRestorePending=true;checkingLoadAssets=waitingForAssets=false;
  }}
  // Query only saved selections; untouched roads need no restore work.
  Entity[] LoadOwners(EntityQuery query){
@@ -112,7 +112,11 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   float began=UnityEngine.Time.realtimeSinceStartup;
   while(true){
    bool available;using(TestTrace.Measure("LoadRestore.AssetReady"))available=assets.Named.Count>0&&assets.Missing(EntityManager,S).Count==0;
-   if(available){waitingForAssets=false;break;}
+   if(available){
+    if(waitingForAssets&&Status!=null&&Status.StartsWith("누락 / Missing: ",StringComparison.Ordinal))
+     Status="필요 에셋 확인 완료 / Required assets available";
+    checkingLoadAssets=waitingForAssets=false;break;
+   }
    float now=UnityEngine.Time.realtimeSinceStartup;
    if(!waitingForAssets&&now-began>=6f){
     waitingForAssets=true;
@@ -120,10 +124,11 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
     TestTrace.Event("LOAD_PREPARE","deferred "+Status);
     ReleaseCityLoading("missing-assets");
    }
-   float retry=now+2f;
+   // A slow refresh must never extend the edit lock. The tracker advances
+   // independently, even if a scan spans the deadline.
+   checkingLoadAssets=true;
+   float retry=waitingForAssets?now+1f:Math.Min(now+.5f,began+6f);
    while(UnityEngine.Time.realtimeSinceStartup<retry)yield return -1;
-   if(waitingForAssets&&assets.CatalogCurrent(EntityManager))continue;
-   foreach(var step in RefreshLoadCatalog())yield return step;
   }
   // Warm only styles requested by this save. On-demand lookup still handles later edits.
   using(TestTrace.Measure("LoadRestore.SyncWait"))EntityManager.CompleteAllTrackedJobs();

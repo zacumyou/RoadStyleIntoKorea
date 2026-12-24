@@ -53,7 +53,7 @@ namespace RoadStyleIntoKorea {
     composition==CompositionOf(s,road)&&Geometry.ExactCurve(axis,s.CurveOf(road));
   }
   // Explicit inspection only. Never block unrelated road styles or city restoration.
-  internal int MissingSignParts(out int total){
+  internal int MissingSignParts(out int total,List<string> examples=null){
    var names=new HashSet<string>(StringComparer.Ordinal);
    names.UnionWith(ModularSignCatalog.Names);names.UnionWith(ModularSignCatalog.LargeNames);
    names.UnionWith(ModularSignCatalog.LedNames);names.UnionWith(ModularSignCatalog.LargeLedNames);
@@ -62,8 +62,10 @@ namespace RoadStyleIntoKorea {
    for(int mount=0;mount<4;mount++)foreach(int size in new[]{0,ModularSignSpec.Large})
     SignParts(ModularSignSpec.Pack(mount,Array.IndexOf(ModularSignCatalog.Names,"CSKRSpeedLimitPanel50"),0)|size,
      2.05f,(name,offset)=>names.Add(name));
+   names.UnionWith(PackInventory.ExtraSigns);
+   foreach(var name in ChevronAssets)if(!string.IsNullOrEmpty(name))names.Add(name);
    total=names.Count;int missing=0;
-   foreach(var name in names)if(!RoadSignReady(name))missing++;
+   foreach(var name in names)if(!RoadSignReady(name)){missing++;if(examples!=null&&examples.Count<2)examples.Add(name);}
    return missing;
   }
   bool ModularTool(Entity road,float3 hit,Game.Rendering.OverlayRenderSystem.Buffer overlay,bool apply,bool reset,bool freeSign,SocketPick socket=default){

@@ -153,17 +153,17 @@ namespace RoadStyleIntoKorea
             if(brush&&!reset&&BrushSurface.Length>0)selection.Surface=PavingChoice.SurfaceKey(BrushSurface);
             if(!reset&&!math.any(selection.Surface!=0))
             {
-                // PavingMaterial samples the 8 m source. Other strip widths are not inputs.
-                var name=PavingPolicy.Asset(selection.Style,8);
-                bool Ready(){
-                    var prefab=assets.Get(name);
-                    return prefab!=Entity.Null&&EntityManager.Exists(prefab)&&EntityManager.HasComponent<NetLaneGeometryData>(prefab);
+                int style=selection.Style;
+                if(!pavingMaterials.ContainsKey(style)&&BrickSurface(style)==null){
+                    if(UnityEngine.Time.realtimeSinceStartup>=nextPavingRefresh){
+                        nextPavingRefresh=UnityEngine.Time.realtimeSinceStartup+2;
+                        foreach(var key in PavingPolicy.BrushAssets(style))if(assets.Probe(key)&&BrickAtWidth(key)!=null)break;
+                    }
+                    if(BrickSurface(style)==null){
+                        Status=StatusText.Korean?$"보도블록 {style}의 재질을 아직 사용할 수 없어요. 필요 에셋 확인을 눌러 주세요.":$"Paving {style} is unavailable. Select Check required assets.";
+                        return false;
+                    }
                 }
-                if(!Ready()&&UnityEngine.Time.realtimeSinceStartup>=nextPavingRefresh){
-                    nextPavingRefresh=UnityEngine.Time.realtimeSinceStartup+2;
-                    assets.Refresh(EntityManager,World.GetExistingSystemManaged<PrefabSystem>());
-                }
-                if(!Ready()){Status="보도블록 NetLane 누락 / Missing: "+name;return false;}
             }
             if(!reset)
             {

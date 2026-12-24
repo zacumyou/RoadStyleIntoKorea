@@ -100,7 +100,11 @@ namespace RoadStyleIntoKorea {
     bool ResolveFinish(PavingChoice choice,out int style,out float scale,out string identity,Entity owner=default) {
         style=choice.Style;scale=.125f;identity="brick"+style;
         if(style<1||style>PavingPolicy.StyleCount)return false;
-        if(!math.any(choice.Surface!=0))return true;
+        if(!math.any(choice.Surface!=0)){
+            if(pavingMaterials.ContainsKey(style)||BrickSurface(style)!=null)return true;
+            if(owner!=Entity.Null)WaitForBrick(style,owner);
+            return false;
+        }
         if(!surfaceCatalogReady)RefreshPavingSurfaces();
         if(!surfaceByKey.TryGetValue(choice.Surface,out var e)||e.Area==null){
             if(owner!=Entity.Null){if(!waitingForSurface.TryGetValue(choice.Surface,out var owners))waitingForSurface.Add(choice.Surface,owners=new HashSet<Entity>());owners.Add(owner);}

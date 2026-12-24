@@ -1,3 +1,17 @@
+# 0.1.598
+
+한국어
+
+- 도시를 불러올 때 보도블록 에셋이 늦게 준비되면, 준비되는 대로 저장해 둔 보도블록을 다시 그려요. 일부 폭의 재질이 없어도 같은 디자인의 다른 폭을 찾아 적용해요.
+- 설정에서 ‘필요 에셋 확인’을 누르면 보도블록, 차선, 데칼, 교통표지판 등을 종류별로 확인할 수 있어요. 누락된 항목을 더 쉽게 찾을 수 있도록 결과를 자세히 표시해요.
+- 구독한 에셋이 많을 때 같은 항목을 반복해서 찾는 작업을 줄였어요. 보도블록이나 표지판이 준비될 때 도시 전체의 차선을 불필요하게 다시 그리는 일도 줄였어요.
+
+English
+
+- If paving assets load late, the mod redraws your saved paving as soon as the assets are ready. If a material is missing for one width, it can use another width of the same design.
+- The required asset check in Settings now shows separate results for paving, lane markings, decals, traffic signs and more, so you can see which items are missing.
+- The mod spends less time searching for the same assets in large collections. It also avoids unnecessary citywide lane marking updates when paving or signs become available.
+
 # 0.1.596
 
 한국어 · 0.1.596 핫픽스

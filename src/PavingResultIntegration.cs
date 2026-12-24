@@ -12,7 +12,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
  void PreparePavingFingerprint(int style){
   if(pavingResultAssets.ContainsKey(style)||pavingFingerprints.ContainsKey(style))return;
   try{using(TestTrace.Measure("PavingCache.OpenFingerprintStreams")){
-   var source=PavingSurfaceAsset(assets.Get(PavingPolicy.Asset(style,8)));if(source==null)return;
+   var source=BrickSurface(style);if(source==null)return;
    pavingFingerprints.Add(style,new PavingAssetFingerprint(source));TestTrace.Count("paving.fingerprintStarted");
   }}catch(Exception error){pavingResultAssets[style]=null;TestTrace.Event("PAVING_CACHE","fingerprint start fallback: "+error.Message);}
  }

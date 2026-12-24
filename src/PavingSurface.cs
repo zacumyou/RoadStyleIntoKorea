@@ -43,7 +43,7 @@ namespace RoadStyleIntoKorea
         Material PavingMaterial(int style)
         {
             if(pavingMaterials.TryGetValue(style,out var existing))return existing;
-            var surface=PavingSurfaceAsset(assets.Get(PavingPolicy.Asset(style,8)));
+            var surface=BrickSurface(style);
             var resource=World.GetExistingSystemManaged<PavingWarmupSystem>()?.Take(style,surface);
             using(TestTrace.Measure(resource==null?"PavingMaterial.LazyCreate":"PavingMaterial.WarmTransfer"))
             using(resource=resource??PreparedPavingMaterial.Create(surface,style)){

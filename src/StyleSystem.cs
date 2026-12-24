@@ -98,7 +98,7 @@ namespace RoadStyleIntoKorea
         {
             // Entities from the previous world must not be interpreted in the new save.
             walls.Clear();wallIndexReady=false;chevronCenter=null;chevronHoverRoad=Entity.Null;chevronCached=false;
-            ResetSaveState();bridgeCommands.Clear();bridgeResults.Clear();bridgeObserved.Clear();ResetPresetSession();Clear();ResetFillGroupIndex();ready=false;assets.Named.Clear();assets.Names.Clear();
+            ResetSaveState();bridgeCommands.Clear();bridgeResults.Clear();bridgeObserved.Clear();ResetPresetSession();Clear();ResetFillGroupIndex();ready=false;ResetAssetTracking();assets.Reset();
             if(S!=null)S.Enabled=true;base.OnGamePreload(purpose,mode);BeginCityLoading(purpose,mode);
         }
         protected override void OnGameLoadingComplete(Purpose purpose,GameMode mode)
@@ -129,11 +129,8 @@ namespace RoadStyleIntoKorea
             assets.Refresh(EntityManager,World.GetExistingSystemManaged<PrefabSystem>());
             var missing=assets.Missing(EntityManager,S);
             if(includeSigns){
-                int count=MissingSignParts(out int total);
-                if(count!=0){
-                    missing=new List<string>(missing);
-                    missing.Add($"CS KR Modular Road Signs (172898) [{count}/{total}]");
-                }
+                Status=InspectRegisteredAssets(new List<string>(missing));
+                return;
             }
             Status=missing.Count==0?"필요 에셋 확인 완료 / Required assets available":"누락 / Missing: "+string.Join(", ",missing);
         }
@@ -147,9 +144,11 @@ namespace RoadStyleIntoKorea
         bool CachedAssetsReady()
         {
             var missing=assets.Missing(EntityManager,S);
-            if((assets.Named.Count==0||missing.Count>0)&&UnityEngine.Time.realtimeSinceStartup>=nextAssetRefresh){
+            if((assets.Named.Count==0||missing.Count>0&&!assets.CatalogCurrent(EntityManager))&&UnityEngine.Time.realtimeSinceStartup>=nextAssetRefresh){
                 nextAssetRefresh=UnityEngine.Time.realtimeSinceStartup+2;
-                assets.Refresh(EntityManager,World.GetExistingSystemManaged<PrefabSystem>());missing=assets.Missing(EntityManager,S);
+                if(assets.Named.Count==0)assets.Refresh(EntityManager,World.GetExistingSystemManaged<PrefabSystem>());
+                else foreach(var name in missing)assets.Probe(name);
+                missing=assets.Missing(EntityManager,S);
             }
             if(missing.Count==0&&assets.Named.Count>0)return true;
             Status="누락 / Missing: "+string.Join(", ",missing);return false;
@@ -172,6 +171,7 @@ namespace RoadStyleIntoKorea
         {using(TestTrace.Measure("StyleSystem.UpdateWithTrace")){
             TryBeginCityRestore();
             if(!ready||S==null||saving)return;
+            TickAssetTracking();
             TickFillEditor();
             FlushSideRoadEdgesAfterPaving();
             ReleaseDeletedStyleOwners();if(!cityLoading&&!loadRestorePending)CollectNewRoadStyles();

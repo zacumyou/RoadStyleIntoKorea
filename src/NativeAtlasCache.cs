@@ -13,7 +13,7 @@ namespace RoadStyleIntoKorea {public partial class StyleSystem {
   return digest.Result.Result;
  }
  bool AtlasPattern(int style,out TextureAsset texture){
-  texture=null;var surface=PavingSurfaceAsset(assets.Get(PavingPolicy.Asset(style,8)));if(surface==null)return false;
+  texture=null;var surface=BrickSurface(style);if(surface==null)return false;
   surface.LoadProperties(false);try{return surface.TryGetTexture("_BaseColorMap",out texture)&&texture!=null;}finally{surface.UnloadProperties();}
  }
 }}
